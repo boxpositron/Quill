@@ -219,6 +219,24 @@ test('list view has real styles', () => {
   assert.match(valueOf('.list-view .document-tile', 'padding') || '', /\d/, 'rows need vertical padding')
 })
 
+test('the library toolbar carries focus without a second border', () => {
+  // The toolbar controls used to inherit the global 3px ring. Around an
+  // already-bordered button it read as a second outline and stayed visible
+  // after a pointer click. Focus is still visible, through the control's own
+  // edge and fill instead of a halo.
+  assert.match(valueOf('.soft-button:focus-visible', 'outline') || '', /none/, 'toolbar buttons must not draw the global ring')
+  assert.match(valueOf('.soft-button:focus-visible', 'background') || '', /--hover/, 'focus still changes the button surface')
+  assert.match(valueOf('.soft-button.primary:focus-visible', 'background') || '', /--accent-hover/, 'the primary action keeps a distinct focus fill')
+  assert.match(valueOf('.view-toggle button:focus-visible', 'outline') || '', /none/, 'the grid/list toggle must not draw a ring')
+  assert.match(valueOf('.view-toggle button:focus-visible', 'background') || '', /--active/, 'the focused toggle still reads as focused')
+  assert.match(valueOf('.filter-pop button:focus-visible', 'outline') || '', /none/, 'menu rows must not draw a ring')
+
+  // The search's bright border plus halo was the third example. It now lifts
+  // its fill and edge, with no box-shadow at all.
+  assert.match(valueOf('.library-search:focus-within', 'border-color') || '', /--border-strong/, 'the search keeps a visible focus edge')
+  assert.match(valueOf('.library-search:focus-within', 'box-shadow') || '', /none/, 'the search must not draw a halo')
+})
+
 test('the dark theme is dark, with no light plates left behind', () => {
   const srgb = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
   const luminance = (hexColor) => {
