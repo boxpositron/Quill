@@ -173,24 +173,32 @@ test('the removed assistant header buttons stay removed', () => {
   assert.match(jsx, /aria-label="Toggle Sections panel"/)
 })
 
-test('the library cover carries no text', () => {
-  // A long title on a ~170px cover wrapped to five lines and `overflow: hidden`
-  // sheared the last one. The reference design solves it by moving the title off
-  // the cover entirely, so there is nothing left to clip.
-  assert.ok(!jsx.includes('cover-copy'), 'the cover must not render a title')
-  assert.ok(!css.includes('cover-copy'), 'cover-copy rules must be gone')
-  // The cover stacks badge/title/edition in flow now (book.html), so its
-  // padding is the reference's structural spacing, not a text inset.
-  assert.match(
-    valueOf('.document-cover', 'padding') || '',
-    /\d+%/,
-    'the cover keeps the reference flow padding',
+test('the library card prints its own title and excerpt', () => {
+  // The grid used to print the title twice: on the book cover and again in the
+  // row underneath, beside the word count. The card now owns both the title and
+  // the opening of the document, so there is no second row to scan.
+  assert.match(jsx, /className="cover-title"/, 'the card prints the title')
+  assert.match(jsx, /className="cover-excerpt"/, 'the card prints the opening of the document')
+  assert.match(jsx, /excerpt: plain\.slice\(0, 240\)/, 'the excerpt comes from the stripped body')
+  assert.equal(
+    valueOf('.document-cover.stacked .cover-title', '-webkit-line-clamp'),
+    '3',
+    'a long title is clamped to three lines on the card',
+  )
+  assert.equal(
+    (jsx.match(/<div className="tile-copy">/g) || []).length,
+    1,
+    'the only title row left is the one behind the list-view guard',
   )
 
-  // The title moved to the label under the cover, where it can use two lines.
-  const clamp = valueOf('.tile-copy strong', '-webkit-line-clamp')
-  assert.equal(clamp, '2', 'the label title may wrap to two lines')
-  assert.equal(valueOf('.tile-copy strong', 'display'), '-webkit-box', 'the clamp needs a box display')
+  // List view is the exception: a 34px thumbnail cannot carry text, so the row
+  // is still rendered there and the card copy is hidden in CSS.
+  assert.match(jsx, /viewMode === 'list' && <div className="tile-copy">/, 'list view keeps its title row')
+  assert.match(
+    rulesFor('.list-view .cover-excerpt').join(';'),
+    /display:\s*none/,
+    'the card copy is hidden in list view',
+  )
 
   // The new-document tile is a plus only: the placeholder has no title to
   // repeat under its cover, so the plus is the whole invitation.
@@ -290,10 +298,8 @@ test('darkness rules key on data-mode, not on the night theme id', () => {
  * swap silently misses it.
  */
 const FIXED_COLORS = {
-  '.document-cover': 'white monogram ink, and a contrast requirement of its own',
-  '.cover-ribbon': 'a physical bookmark ribbon; fixed cloth in every theme, like the ink it sits beside',
+  '.document-cover': 'the per-document card surface is mixed at paint time, and its title contrast is measured by check-contrast',
   '.mode-card.is-dark': 'the dark-mode specimen card is a fixed picture of the dark theme, shown the same in every theme so the choice reads at a glance',
-  '.tile-menu': 'sits over an arbitrary per-document cover colour, not a theme surface',
   '.avatar': 'identity colours, not theme colours',
   '.user-avatar': 'identity colours, not theme colours',
   '.presence': 'semantic status dots, fixed in every theme',

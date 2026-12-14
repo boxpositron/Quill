@@ -725,7 +725,7 @@ export async function awaitBoot() {
 
 /** Titles of the real document tiles, excluding the "New document" tile. */
 export const tileTitles = () =>
-  [...root.querySelectorAll('.document-tile:not(.new-document-tile) .tile-copy strong')]
+  [...root.querySelectorAll('.document-tile:not(.new-document-tile) .cover-title')]
     .map((node) => node.textContent)
 
 /** Every tile present, including the new-document tile. */

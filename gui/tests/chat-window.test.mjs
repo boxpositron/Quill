@@ -637,7 +637,7 @@ test('a conversation belongs to one document, not the window', async () => {
   await tick(400)
 
   const tiles = [...root.querySelectorAll('.document-tile:not(.new-document-tile)')]
-  const other = tiles.find((tile) => tile.querySelector('.tile-copy strong')?.textContent !== title)
+  const other = tiles.find((tile) => tile.querySelector('.cover-title')?.textContent !== title)
   assert.ok(other, 'the library offers a second document to switch to')
   await click(other)
   await tick(500)

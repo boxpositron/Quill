@@ -34,6 +34,7 @@ const iconPaths = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   download: '<path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/>',
   sort: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/>',
+  filter: '<path d="M4 5h16l-6.4 7.4V19l-3.2 1.4v-8L4 5Z"/>',
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   list: '<path d="M5 6h14M5 12h14M5 18h14"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15.1a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H6.2v-2.6h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2H15v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14h-.2a1.7 1.7 0 0 0-1.6 1.1Z"/>',
@@ -63,6 +64,10 @@ const iconPaths = {
   // Library navigation and import. These names have no registry file yet, so
   // the first-party paths are what the sidebar draws.
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  // The Library destination: three books standing on a shelf, the middle one
+  // leaning. It replaces the house glyph, which described a home screen rather
+  // than the shelf this screen actually is.
+  library: '<path d="M4 4.5h4v15H4zM10 3h4v16.5h-4z"/><path d="m16 6.5 3.6-1 3 15-3.6.8z"/><path d="M2.5 20.5h19"/>',
   home: '<path d="m4 10 8-6.5 8 6.5"/><path d="M6 9v10h12V9"/><path d="M10 19v-5h4v5"/>',
   upload: '<path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 16v3h14v-3"/>',
   folder: '<path d="M3.5 6.5h6l2 2h9v10h-17z"/>',

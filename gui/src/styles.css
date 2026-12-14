@@ -178,30 +178,17 @@
      night, which is the bug the old `#fff` plate was hiding.
 
      These figures are for controls that sit on the *sheet* -- the detail menu
-     in list view, the editor's own chrome. A document cover is dark cloth and
-     carries its own `--cover-ink*` family below, so nothing here decides how
-     far a cover may be lifted; that ladder is bounded by its own inks in
-     `COVER_TONES`. */
+     in list view, the editor's own chrome. A library card is not a sheet: its
+     surface comes from the page and sidebar tokens plus the document's own
+     pigment, so its edge is the only fixed colour it needs. */
   --sheet-ink: rgba(45, 36, 24, 0.62);
   --sheet-ink-strong: rgba(35, 27, 17, 0.86);
   --sheet-control: rgba(58, 45, 28, 0.06);
   --sheet-control-hover: rgba(58, 45, 28, 0.13);
-  /* A cover is bound in cloth, and cloth is cloth in every theme: the shelf
-     does not turn cream because the desk is dark. So the whole
-     cover family is fixed here rather than per theme, unlike the sheet it is
-     printed on. `--cover-cloth` is near-black with a trace of warmth; the
-     document's pigment is dyed into it at the ratio `cover.js` emits, and the
-     per-document ladder lifts it back toward `--sheet-face`. The pale inks and
-     the white plate are the only inks that carry text on a black book. */
-  --cover-cloth: #171412;
+  /* A hairline of light separates a card from the page it rests on. The rest of
+     the card is mixed from theme tokens at paint time, so a custom theme
+     re-binds the shelf without touching this rule. */
   --cover-edge: rgba(255, 255, 255, 0.17);
-  --cover-ink: rgba(255, 250, 241, 0.74);
-  --cover-ink-strong: rgba(255, 251, 243, 0.95);
-  --cover-plate: rgba(255, 255, 255, 0.09);
-  --cover-plate-hover: rgba(255, 255, 255, 0.17);
-  --cover-sheen: rgba(255, 255, 255, 0.09);
-  --cover-spine: rgba(0, 0, 0, 0.4);
-  --cover-spine-edge: rgba(255, 255, 255, 0.11);
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --mono: "DM Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --reading-font: Arial, Helvetica, sans-serif;
@@ -548,6 +535,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .library-main h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
 .library-main-head p { margin: 8px 0 0; color: var(--text-2); font-size: 12.5px; }
 .library-main-tools { display: flex; align-items: center; gap: 8px; }
+.library-main-tools .soft-button { white-space: nowrap; }
 .soft-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-md); padding: 0 var(--space-sm); color: var(--text-1); background: var(--main); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); font-size: var(--text-sm); font-weight: 600; transition: color var(--dur-short) var(--ease-out), background var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out); }
 .soft-button:hover { color: var(--text-1); background: var(--hover); border-color: var(--border-strong); }
 /* The primary action's hover used to be a 12% darkening of the accent. On Night
@@ -558,16 +546,37 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .soft-button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); transition: color 0.2s var(--ease), background 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.16s var(--ease), transform 0.16s var(--ease); }
 .soft-button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); transform: translateY(-1px); }
 .soft-button.primary:active { transform: translateY(0); }
-.library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 26px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-.library-count { color: var(--text-2); font-size: 12px; }
+.library-toolbar { display: flex; align-items: center; gap: 10px; margin-top: 24px; padding-bottom: 15px; border-bottom: 1px solid var(--border); }
+.library-search { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 160px; min-height: 36px; padding: 0 10px; color: var(--text-3); background: var(--main); border: 1px solid var(--border); border-radius: 9px; transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease); }
+.library-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.library-search input { flex: 1; min-width: 0; height: 34px; padding: 0; color: var(--text-1); background: transparent; border: 0; outline: 0; font-size: 12.5px; }
+.library-search input::placeholder { color: var(--text-3); }
+.library-search input::-webkit-search-cancel-button { display: none; }
+.library-search button { display: grid; place-items: center; width: 20px; height: 20px; flex: none; color: var(--text-3); background: var(--hover); border-radius: 999px; }
+.library-search button:hover { color: var(--text-1); background: var(--active); }
 .library-controls, .view-toggle, .density-toggle { display: flex; align-items: center; gap: 8px; }
+.library-controls { flex: none; }
+.library-filter { position: relative; }
+.library-filter-button.is-active { border-color: var(--accent); }
+.library-filter-button .filter-chevron { margin-left: -2px; color: var(--text-3); transition: transform 0.16s var(--ease); }
+.library-filter-button[aria-expanded="true"] .filter-chevron { transform: rotate(180deg); }
+.filter-scrim { position: fixed; inset: 0; z-index: 41; }
+.filter-pop { position: absolute; z-index: 42; top: calc(100% + 8px); right: 0; width: min(260px, calc(100vw - 36px)); max-height: min(430px, 62vh); padding: 6px; overflow-y: auto; background: var(--main); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-2); scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+.filter-pop button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 10px; color: var(--text-2); background: transparent; border-radius: 8px; font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left; }
+.filter-pop button:hover { color: var(--text-1); background: var(--hover); }
+.filter-pop button[aria-checked="true"] { color: var(--text-1); background: var(--accent-soft); font-weight: 600; }
+.filter-pop button span { flex: 1; min-width: 0; }
+.filter-check { color: var(--accent); opacity: 0; }
+.filter-pop button[aria-checked="true"] .filter-check { opacity: 1; }
+.filter-pop-label { padding: 10px 10px 4px; color: var(--text-3); font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; }
 .view-toggle, .density-toggle { gap: 3px; padding: 3px; background: var(--sidebar); border-radius: 8px; }
 .view-toggle button { display: grid; place-items: center; width: 27px; height: 25px; color: var(--text-2); background: transparent; border-radius: 5px; }
 .view-toggle button.active, .density-toggle button.active { color: var(--text-1); background: var(--main); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .density-toggle button { min-height: 25px; padding: 0 8px; color: var(--text-2); background: transparent; border-radius: 5px; font-size: 10.5px; font-weight: 600; }
-/* A tile is a book: the cover carries the title, so the label underneath only
-   needs the category and length. Wider minimum than before, because a 150px
-   cover forced long titles to wrap and then clip against the cover edge. */
+/* The grid is cards: each card prints its title and the opening of the
+   document, so there is no second text row underneath. The minimum is wider
+   than the old book shelf because a card needs room for both blocks without
+   clamping the title after two words. */
 /* The books fade in when the screen changes.
    This is the replacement for fifteen per-tile framer-motion springs, and it is
    one keyframe on the grid's children plus a stagger -- no rAF, no per-element
@@ -593,8 +602,8 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
    crosses it is a grid that is being read, not looked at. The entrance stagger
    above is untouched: arriving is not reacting. */
 
-.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 32px 28px; align-content: start; min-height: 0; margin-top: 24px; padding: 3px 4px 24px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
-.library-grid.compact { grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 24px 20px; }
+.library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 26px 22px; align-content: start; min-height: 0; margin-top: 24px; padding: 3px 4px 24px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+.library-grid.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; }
 .library-grid.list-view { grid-template-columns: 1fr; gap: 6px; }
 /* The empty filter state. `grid-column: 1 / -1` spans the auto-fill columns the
    grid computes, so the note sits across the shelf rather than in one cell of
@@ -613,134 +622,26 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
    only give it a book-shaped frame and a label line to land in. */
 .library-loading { pointer-events: none; }
 .loading-tile { cursor: default; }
-.book-skeleton { position: relative; aspect-ratio: 3 / 4; overflow: hidden; background: var(--sidebar); border: 1px solid var(--border); border-radius: 3px 6px 6px 3px; }
+.book-skeleton { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: var(--sidebar); border: 1px solid var(--border); border-radius: 12px; }
 .book-skeleton > * { display: block; width: 100%; height: 100%; }
 .skeleton-line { display: block; width: 68%; height: 9px; margin-top: 10px; background: var(--hover); border-radius: 4px; }
 .document-tile { position: relative; min-width: 0; cursor: pointer; outline: none; }
-/* A cover is a bound book: dark cloth, dyed per document, with the title
-   printed on it in light ink.
-
-   It used to be a tinted sheet -- `--sheet-face` mixed toward a pigment -- and
-   that made the shelf a row of pale cream rectangles. The mix is inverted now:
-   the base is `--cover-cloth`, a near-black fixed once in `:root`, the
-   document's pigment is dyed into it at `--cover-tint` (a constant, so the hue
-   is a property of the cloth rather than of the book), and the per-document
-   ladder lifts the result back toward `--sheet-face` by `--cover-lighten`.
-
-   Both numbers arrive as custom properties from `src/library/cover.js`, which
-   derives the pigment and the lift from the document id; the colour is mixed
-   *here*, over tokens, so a theme change re-binds all fifteen covers without
-   React rendering anything. The fallbacks are the plain cloth, undyed and
-   unlifted -- a black book, which is still a book.
-
-   The border is `--cover-edge`, not `--sheet-edge`: a light hairline is what
-   separates a black book from the page it lies on, and `--sheet-edge` is dark
-   ink drawn for a light sheet. */
-.document-cover { position: relative; aspect-ratio: 4 / 5; overflow: hidden; padding: 0; background: color-mix(in srgb, var(--sheet-face) var(--cover-lighten, 0%), color-mix(in srgb, var(--cover-pigment, var(--accent)) var(--cover-tint, 0%), var(--cover-cloth))); border: 1px solid var(--cover-edge); border-radius: var(--sheet-radius); box-shadow: var(--sheet-shadow); }
-/* On a dark shelf the cloth is almost the colour of the space behind it, so the
-   book reads as a hole rather than an object. A hairline of the theme's own ink
-   gives it an edge without recolouring it. */
-[data-mode="dark"] .document-cover { box-shadow: var(--sheet-shadow), inset 0 0 0 1px color-mix(in srgb, var(--text-1) 10%, transparent); }
-/* Cloth and lamplight, in two layers over the face.
-
-   The sheen is the reason a cover reads as a solid object rather than as a
-   swatch: a flat fill has no light on it, and a gradient from the top-left is
-   the cheapest possible evidence that there is a lamp somewhere above the
-   shelf. It is `--cover-sheen`, a low white, because the cloth is dark in every
-   theme -- the old mix toward `--sheet-face` was written for a light face and
-   would wash the lightness ladder out entirely on black.
-
-   The grain is `textures/grain.svg`, the editor's own paper texture, at its
-   bundled 5.5% black. It tiles at its own 180px so the speckle is the size it
-   was drawn at rather than stretched. */
-.document-cover::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(158deg, var(--cover-sheen), transparent 62%), url("/textures/grain.svg"); background-size: auto, 180px 180px; pointer-events: none; }
-/* The rule above the title is `--cover-ink-strong` at a third, not a hairline of
-   `--border`: a printer's rule is ink that was laid down on the cover, and the
-   cover's own ink is the light stamp on dark cloth. Drawing it in the token the
-   title is printed in is what keeps the two reading as the same hand. */
-.cover-title { position: absolute; z-index: 1; display: -webkit-box; overflow: hidden; padding-top: 8px; color: var(--cover-ink-strong); border-top: 1px solid color-mix(in srgb, var(--cover-ink-strong) 34%, transparent); font-weight: 700; overflow-wrap: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
-/* Two layouts, both chosen per document, because alignment is the one
-   book-cover variable that costs a class and nothing else.
-
-   `stacked` is the centred type-on-a-cover stack; `ruled` is the left-hand
-   title with a spine down the binding edge, which is how a cloth-bound book
-   looks from above. Four lines is the clamp: at ~168px wide a long title needs
-   about that many, and the older cover text sheared its last line against the
-   edge because nothing clamped it. */
-.document-cover.stacked .cover-title { right: 13px; bottom: 15px; left: 13px; font-size: 12px; line-height: 1.3; text-align: center; }
-.document-cover.ruled .cover-title { right: 13px; bottom: 15px; left: 19px; font-size: 12.5px; line-height: 1.28; text-align: left; }
-/* The spine, on the binding edge only, and one pixel of highlight down its
-   right-hand side so it reads as a fold catching light rather than as a bar
-   painted on the cover. On dark cloth the fold is a shadow with a light catch;
-   mixed from `--sheet-shade` it was invisible, which is what the spine used to
-   look like on a black cover. */
-.document-cover.ruled::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 8px; background: var(--cover-spine); box-shadow: 1px 0 0 var(--cover-spine-edge); }
-/* The sheet rests. It keeps its contact shadow -- a book lying on a desk has one
-   -- and its cut edge does not firm up under the pointer either, because the two
-   travelled together and a cue that lifts the shadow alone reads as a rendering
-   fault rather than as a hover. */
-
-/* The kebab, on cloth.
-
-   It was white on a dark plate, then ink on a light sheet. The covers are black
-   again, so it is light ink on a wash of white with a light hairline. Naming the
-   cover family rather than reusing the sheet's ink is the part worth keeping:
-   the two panes are independent, and borrowing one for the other is how the
-   control went invisible the last time the cover changed colour.
-
-   `opacity` is absent rather than re-tuned: dimming ink is how you make a
-   control illegible, not how you make it recede. The affordance rests on the
-   wash and the border. */
-.tile-menu { position: absolute; z-index: 2; top: 10px; right: 10px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--cover-ink); background: var(--cover-plate); border: 1px solid var(--cover-edge); border-radius: 8px; transition: color 0.16s var(--ease), background 0.16s var(--ease); }
-.tile-menu:hover { color: var(--cover-ink-strong); background: var(--cover-plate-hover); }
-/* The download trigger, in the kebab's row and to its left.
-
-   It is a `HoldButton` because a download writes a file: a stray click while
-   scanning the shelf should not start an export, and a 900ms hold is enough of
-   a confirmation to be deliberate without being a chore. The tile supplies the
-   cloth colours, so the control belongs to the cover rather than floating over
-   it in the app's chrome palette. `.document-tile` prefix is what outranks the
-   component's own `--sm` size, which is a pill and far too wide for a 28px
-   icon slot. */
-.document-tile .tile-download { position: absolute; z-index: 2; top: 10px; right: 46px; width: 28px; height: 28px; min-width: 0; padding: 0; }
-.list-view .tile-download { position: static; width: 26px; height: 26px; }
-/* The delete trigger, on the cover's top-left corner.
-
-   It had no rule at all, which left it a static inline-block sitting in the
-   tile's flow -- below the book, above its label, as a stray bare cross. A
-   control that removes a document belongs on the book it removes, at the top
-   where the other corner control already is.
-
-   It is placed opposite the kebab (top-right) so the destructive control never
-   sits flush against the one people reach for most, and it borrows the cover's
-   own ink and plate rather than the sheet's, for the reason spelled out on
-   `.tile-menu`. */
-.tile-delete { position: absolute; z-index: 2; top: 10px; left: 10px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--cover-ink); background: var(--cover-plate); border: 1px solid var(--cover-edge); border-radius: 8px; transition: color 0.16s var(--ease), background 0.16s var(--ease); }
-.tile-delete:hover { color: var(--cover-ink-strong); background: var(--cover-plate-hover); }
-/* List view lays its tiles out as a grid of columns, so a floating corner would
-   land on the row's own padding. It joins the other two triggers as a static
-   cell, the way `.tile-menu` does there. */
-.list-view .tile-delete { position: static; width: 26px; height: 26px; }
-/* The label carries the title in both views, and so does the cover -- but for
-   different jobs, and that is the point of keeping both. The cover is what makes
-   the grid read as a shelf of books; the label is what makes it usable, because
-   a 12px title printed on a 168px cover is not something anyone reads while
-   scanning. So the label is where the title is *read* and the cover is where it
-   is *recognised*, and the cover's copy is `aria-hidden` so the tile's own
-   accessible name stays the single announcement. `-webkit-box` plus the clamp
-   needs `min-width: 0` to actually shrink. */
+/* List view is the one place the separate text row still exists: its cover is
+   a 34px spine with no room for copy. The card rules hide `.cover-title`,
+   `.cover-excerpt` and `.cover-edition` in this view; this row carries the title
+   the thumbnail cannot. */
 .tile-copy { display: grid; gap: 4px; min-width: 0; padding: 13px 3px 0; }
 .tile-copy strong { display: -webkit-box; overflow: hidden; color: var(--text-1); font-size: 13.5px; font-weight: 700; line-height: 1.32; overflow-wrap: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .tile-copy span { overflow: hidden; color: var(--text-3); font-size: 11.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.library-grid:not(.list-view) .tile-copy { padding-top: 10px; }
 /* Grid tiles were the one control in the library with no pointer state at all:
    list rows tinted, the blank-sheet tile tinted, and the books beside them did
    nothing. A small lift and the title taking the accent says "this opens" before
    the click, without pretending the cover is a button. */
 .library-grid:not(.list-view) .document-tile { transition: transform 0.16s var(--ease); }
-.library-grid:not(.list-view) .document-tile:hover { transform: translateY(-2px); }
-.library-grid:not(.list-view) .document-tile:hover .tile-copy strong { color: var(--accent); }
-.library-grid:not(.list-view) .document-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 6px; }
+.library-grid:not(.list-view) .document-tile:hover { transform: translateY(-3px); }
+.library-grid:not(.list-view) .document-tile:hover .cover-title { color: var(--accent); }
+.library-grid:not(.list-view) .document-tile:hover .document-cover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.library-grid:not(.list-view) .document-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 14px; }
 body.reduce-motion .library-grid:not(.list-view) .document-tile,
 body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transform: none; }
 /* The blank sheet. Same family, and still unprinted: transparent rather than
@@ -761,12 +662,12 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
    The dashed edge stays `--border-strong` and is the one edge in the library
    that is read against the *page* rather than against a sheet, so it is the one
    that has to be themed: at :root's warm 17% it is invisible on night's desk. */
-.new-document-tile .new-cover { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; aspect-ratio: 4 / 5; overflow: hidden; color: var(--text-3); background: transparent; border: 1.5px dashed var(--border-strong); border-radius: var(--sheet-radius); box-shadow: var(--sheet-shadow); transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background 0.16s var(--ease); }
+.new-document-tile .new-cover { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; aspect-ratio: 4 / 5; overflow: hidden; color: var(--text-3); background: transparent; border: 1.5px dashed var(--border-strong); border-radius: 12px; box-shadow: var(--sheet-shadow); transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background 0.16s var(--ease); }
 .new-document-tile .new-cover::before { content: ""; position: absolute; inset: 0; background-image: url("/textures/grain.svg"); background-size: 180px 180px; pointer-events: none; }
-/* No label on the cover, in either view. The tile already carries
-   `.tile-copy strong` as its name, and a second copy here would say the same
-   two words twice on one tile while telling the reader nothing the label has not
-   already said. The rules that used to set a font size on it are gone with it. */
+/* No label on the cover, in either view. The grid card already prints the
+   document's title, and list view has its own `.tile-copy` row, so a second
+   copy here would say the same words twice on one tile. The rules that used to
+   set a font size on it are gone with it. */
 /* The invitation keeps its hover -- a colour and an edge, which cost nothing and
    tell a pointer that this tile is different from the books beside it -- but not
    the lift. A tile that grows a shadow under the pointer while every book next
@@ -793,44 +694,36 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
 .list-view .document-tile:hover,
 .list-view .new-document-tile:hover { background: var(--hover); }
 .list-view .document-cover, .list-view .new-cover { aspect-ratio: 3 / 4; padding: 0; border-radius: 4px; }
-.list-view .cover-title, .list-view .document-cover::after { display: none; }
 .list-view .tile-copy { display: grid; gap: 2px; padding: 0; }
 .list-view .tile-copy strong { display: block; }
-.list-view .tile-menu { position: static; width: 26px; height: 26px; color: var(--text-2); background: transparent; border-color: transparent; }
-.list-view .tile-menu:hover { color: var(--text-1); background: var(--active); }
 .list-view .new-cover svg { width: 22px; height: 22px; }
 
-/* --- The library as books, ported from book.html ----------------------------
-   The reader's own design: cloth with a turbulence-noise overlay and a spine
-   groove, a ribbon standing above the top edge (behind the cloth), the mark on
-   a badge flush with the top edge, and title + edition stacked in the
-   reference's flex flow with its type metrics.
+/* --- Library cards ----------------------------------------------------------
+   The shelf's books became cards. The per-document cloth and dye stay -- they
+   are what make one document recognisable from another at a glance -- but the
+   raised 3-D shadow and the ribbon above the edge are gone, because a card is a
+   flat object resting on the page rather than a book standing on a shelf.
 
-   The cloth is mixed from the theme's own surfaces: the sidebar is the cloth,
-   `cover.js` dyes a per-document pigment into it, and the tone lifts it toward
-   `--main`. Ribbon and badge use `--accent`, and the printed title uses
-   `--text-1`, so a custom theme such as Catppuccin re-binds the whole shelf --
-   background, ribbon and ink -- instead of only recolouring the page around a
-   fixed navy book.
-   The tile's padding-top is the room the ribbon stands in. */
+   The card prints its own title and the opening of the document, so the grid no
+   longer repeats the title and word count in a row underneath. List view keeps
+   that row because a 34px thumbnail cannot carry text; the rules below hide the
+   card copy there and reveal `.tile-copy` instead. */
 .document-cover {
-  aspect-ratio: 3 / 4;
-  overflow: visible;
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 9% 8% 10%;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 18px 16px 15px 20px;
   background: color-mix(in srgb, var(--main) var(--cover-lighten, 0%), color-mix(in srgb, var(--cover-pigment, var(--accent)) var(--cover-tint, 0%), var(--sidebar)));
-  border: 0;
-  border-radius: 3px 6px 6px 3px;
-  box-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.5),
-    -18px 22px 40px rgba(0, 0, 0, 0.65),
-    -4px 6px 12px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--cover-edge);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 14px 26px rgba(0, 0, 0, 0.22);
+  transition: border-color 0.16s var(--ease);
 }
-/* Cloth noise: the reference's turbulence overlay at the same .09 strength,
-   replacing the old sheen/grain pair on this surface. */
+/* Cloth noise, kept from the book design at the reference's .09 strength. */
 .document-cover::before {
   content: "";
   position: absolute;
@@ -840,8 +733,8 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
   mix-blend-mode: overlay;
   pointer-events: none;
 }
-/* The hinge/spine groove down the left edge -- takes over from the ruled
-   layout's spine so both layouts carry the reference's binding. */
+/* The spine is now a strip of binding down the left edge -- enough to keep the
+   book metaphor without turning the card back into a 3-D object. */
 .document-cover::after,
 .document-cover.stacked::after,
 .document-cover.ruled::after {
@@ -850,57 +743,66 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
   top: 0;
   bottom: 0;
   left: 0;
-  width: 7%;
-  background: linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.45) 0%,
-    rgba(0, 0, 0, 0.15) 55%,
-    rgba(255, 255, 255, 0.05) 72%,
-    rgba(0, 0, 0, 0.28) 88%,
-    transparent 100%
-  );
+  width: 5px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(255, 255, 255, 0.06));
   pointer-events: none;
 }
-/* z-index: -1 keeps the ribbon behind the cloth: only the part above the
-   top edge shows, which is how the reference's bookmark behaves. */
-.cover-ribbon {
-  position: absolute;
-  z-index: -1;
-  top: -9%;
-  left: 14%;
-  width: 11%;
-  height: 22%;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 82%, black), var(--accent) 40%, color-mix(in srgb, var(--accent) 82%, black));
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 88%, 0 100%);
-}
-/* Title and edition ride the reference's flex flow rather than absolute
-   corners; these selectors match the layout rules' specificity and come later,
-   so they win over the old positioning. */
 .document-cover.stacked .cover-title,
 .document-cover.ruled .cover-title {
   position: static;
+  z-index: 1;
+  display: -webkit-box;
   width: 100%;
   margin: 0;
-  padding-top: 0;
+  padding: 0;
+  overflow: hidden;
   color: var(--text-1);
-  border-top: 0;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.045em;
-  text-align: center;
+  border: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  text-align: left;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.cover-excerpt {
+  position: relative;
+  z-index: 1;
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--text-1) 72%, transparent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .cover-edition {
-  margin-top: 8%;
-  color: color-mix(in srgb, var(--text-2) 82%, transparent);
-  font-size: 11.5px;
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding-top: 12px;
+  color: color-mix(in srgb, var(--text-1) 58%, transparent);
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-align: center;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
 }
-.list-view .cover-ribbon,
-.list-view .cover-edition { display: none; }
-.document-tile { padding-top: 34px; }
+.cover-edition.is-danger { color: var(--danger); }
+.document-tile { padding-top: 0; }
+/* List view is a row, not a card. The 34px thumbnail has no room for type, so
+   the separate `.tile-copy` row carries the title and the card's own copy is
+   hidden here. This sits after the card rules because `.document-cover.stacked
+   .cover-title` would otherwise outrank `.list-view .cover-title` and print the
+   title inside the thumbnail. */
+.list-view .document-cover .cover-title,
+.list-view .cover-excerpt,
+.list-view .cover-edition,
+.list-view .document-cover::after { display: none; }
 
 /* Right-click menu: the three floating tile buttons (details, download,
    delete) live here instead of as chrome parked over every cover. */
@@ -1908,13 +1810,34 @@ kbd { padding: 2px 4px; color: var(--text-2); background: var(--sidebar); border
   .status-hints { display: none; }
   .tag-popover { right: 20px; }
 }
+@media (max-width: 860px) {
+  /* The search is the widest control on the page, so when the row can no
+     longer hold it beside the filter, sort and view controls it takes a row of
+     its own rather than squeezing every control into a strip too narrow to
+     read. */
+  .library-toolbar { flex-wrap: wrap; }
+  .library-search { flex: 1 0 100%; }
+  .library-controls { flex: 0 0 100%; flex-wrap: wrap; }
+}
 @media (max-width: 560px) {
   .library-main { padding: 24px 18px 22px; }
-  .library-main-head { align-items: flex-start; }
+  .library-main-head { align-items: flex-start; flex-wrap: wrap; }
   .library-main h1 { font-size: 23px; }
+  /* The title keeps the first line; the tools take a row of their own so the
+     primary action never has to wrap its label into two lines. */
+  .library-main-tools { width: 100%; }
+  .library-main-tools .soft-button.primary { margin-left: auto; }
   .library-main-tools .soft-button:not(.primary) span { display: none; }
   .library-main-tools .soft-button:not(.primary) { width: 34px; padding: 0; }
   .library-toolbar { margin-top: 20px; }
+  .library-toolbar { flex-wrap: wrap; }
+  .library-search { flex-basis: 100%; }
+  .library-controls { width: 100%; }
+  .library-controls .library-sort span { display: none; }
+  /* Density is a Settings preference as well; on a phone the two text pills
+     cost more room than the extra card per row is worth. */
+  .library-controls .density-toggle { display: none; }
+  .library-filter-button span { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .library-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; margin-top: 16px; }
   .editor-page { padding: 22px 18px 140px; }
   .format-toolbar { padding-inline: 9px; }
@@ -3504,78 +3427,57 @@ section#settings-assistant.settings-section {
 .notfound-home { min-height: 40px; padding: 0 18px; color: var(--screen-primary-ink); background: var(--screen-paper); border-radius: 9px; font-size: 12.5px; font-weight: 700; }
 .notfound-home:hover { background: var(--screen-paper-hover); }
 
-/* --- Library search, labels, Trash and templates ---------------------------
-   The sidebar now carries the whole home: a search field, the workspace
-   filters, status, the labels documents actually use, and the two file
-   actions. The nav scrolls between the fixed brand row and the fixed footer,
-   so a library with many labels cannot push Settings off the window. */
-.sidebar-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  margin-top: 22px;
-  padding: 0 10px;
-  color: var(--text-3);
-  background: var(--main);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
-}
-.sidebar-search:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
-.sidebar-search input {
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  padding: 0;
-  color: var(--text-1);
-  background: transparent;
-  border: 0;
-  outline: 0;
-  font-size: 12.5px;
-}
-.sidebar-search input::placeholder { color: var(--text-3); }
-.sidebar-search input::-webkit-search-cancel-button { display: none; }
-.sidebar-search button {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--text-3);
-  background: var(--hover);
-  border-radius: 999px;
-}
-.sidebar-search button:hover { color: var(--text-1); background: var(--active); }
+/* --- Library navigation, labels and Trash ----------------------------------
+   The nav no longer owns the search or the file action: both live on the
+   library page. What is left is the shelf's own table of contents, with Status
+   and Labels foldable so a library with many labels does not become a wall of
+   rows. Trash sits at the foot, away from the everyday destinations. */
 .library-sidebar .library-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   flex: 1;
   min-height: 0;
   margin-top: 16px;
   padding-right: 2px;
   overflow-y: auto;
-  align-content: start;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
+.nav-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nav-group--bottom { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+.nav-group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 8px 6px; color: var(--text-3); background: transparent; border: 0; border-radius: 7px; font: inherit; text-align: left; cursor: pointer; }
+.nav-group-toggle:hover { color: var(--text-1); background: var(--hover); }
+.nav-group-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+.nav-group-toggle > span:first-child { flex: 1; }
+.nav-group-chevron { color: currentColor; transition: transform 0.16s var(--ease); }
+.nav-group-chevron.is-collapsed { transform: rotate(-90deg); }
+/* The glyphs move on hover and when their row is current. Each destination
+   gets a motion borrowed from what it means: the books lift, the pen writes,
+   the discard arrow turns, the tag swings, the bin rocks. Reduced motion turns
+   all of it off; the label carries the meaning either way. */
+.nav-icon { display: inline-flex; width: 15px; height: 15px; flex: none; transform-origin: 50% 60%; }
+.nav-icon > span, .nav-icon > svg { display: block; width: 100%; height: 100%; }
+@keyframes nav-icon-lift { 0%, 100% { transform: none; } 45% { transform: translateY(-3px); } }
+@keyframes nav-icon-fan { 0%, 100% { transform: none; } 40% { transform: translateY(-2px) rotate(-5deg); } }
+@keyframes nav-icon-write { 0%, 100% { transform: none; } 35% { transform: rotate(-11deg) translate(1px, -1px); } 70% { transform: rotate(4deg); } }
+@keyframes nav-icon-turn { 0%, 100% { transform: none; } 55% { transform: rotate(110deg); } }
+@keyframes nav-icon-page { 0%, 100% { transform: none; } 45% { transform: translateY(-2px) rotate(-5deg); } }
+@keyframes nav-icon-swing { 0%, 100% { transform: none; } 30% { transform: rotate(13deg); } 65% { transform: rotate(-7deg); } }
+@keyframes nav-icon-rock { 0%, 100% { transform: none; } 30% { transform: rotate(-9deg); } 62% { transform: rotate(7deg); } }
+.nav-item:hover .nav-icon--library, .nav-item:focus-visible .nav-icon--library, .nav-item.active .nav-icon--library { animation: nav-icon-lift 0.42s var(--ease); }
+.nav-item:hover .nav-icon--layers, .nav-item:focus-visible .nav-icon--layers, .nav-item.active .nav-icon--layers { animation: nav-icon-fan 0.42s var(--ease); }
+.nav-item:hover .nav-icon--draft, .nav-item:focus-visible .nav-icon--draft, .nav-item.active .nav-icon--draft { animation: nav-icon-write 0.46s var(--ease); }
+.nav-item:hover .nav-icon--revise, .nav-item:focus-visible .nav-icon--revise, .nav-item.active .nav-icon--revise { animation: nav-icon-turn 0.5s var(--ease); }
+.nav-item:hover .nav-icon--published, .nav-item:focus-visible .nav-icon--published, .nav-item.active .nav-icon--published { animation: nav-icon-page 0.42s var(--ease); }
+.nav-item:hover .nav-icon--tag, .nav-item:focus-visible .nav-icon--tag, .nav-item.active .nav-icon--tag { animation: nav-icon-swing 0.44s var(--ease); }
+.nav-item:hover .nav-icon--trash, .nav-item:focus-visible .nav-icon--trash, .nav-item.active .nav-icon--trash { animation: nav-icon-rock 0.46s var(--ease); }
+body.reduce-motion .nav-icon { animation: none !important; }
 .sidebar-footer { display: grid; gap: 8px; margin-top: 14px; }
 .sidebar-footer .sidebar-settings { margin-top: 0; }
-.sidebar-import {
-  justify-content: flex-start;
-  gap: 10px;
-  min-height: 42px;
-  padding: 0 12px;
-  color: var(--text-1);
-  background: var(--main);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-weight: 500;
-}
 .nav-item--trash .nav-count { color: var(--danger); }
 .trashed-tile .document-cover { filter: saturate(0.35); opacity: 0.82; }
-.trashed-tile .tile-copy span { color: var(--danger); }
+.trashed-tile .tile-copy span, .trashed-tile .cover-excerpt { color: var(--danger); }
 
 /* The template picker. Each choice is drawn as the sheet it produces: the
    title page, its rule and the first sections, on the same paper material as
@@ -4602,9 +4504,9 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
 .library-selection button:hover:not(:disabled) { color: var(--text-1); background: var(--active); }
 .library-selection button.danger { color: var(--danger); }
 .library-selection button:disabled { opacity: 0.35; cursor: not-allowed; }
-.select-button { color: var(--text-2); }
 .document-tile.select-mode { cursor: pointer; }
 .document-tile.select-mode .document-cover { transition: box-shadow 0.16s var(--ease), filter 0.16s var(--ease); }
+.library-grid:not(.list-view) .document-tile.select-mode .document-cover { padding-top: 46px; }
 .document-tile.select-mode:hover .document-cover { filter: brightness(1.06); }
 .document-tile.is-selected .document-cover { box-shadow: 0 0 0 2px var(--accent), var(--sheet-shadow); }
 .select-check {
@@ -4623,10 +4525,10 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
   box-shadow: var(--shadow-1);
 }
 .select-check.is-on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.list-view .select-check { position: static; grid-column: 1; width: 20px; height: 20px; }
+.list-view .select-check { top: 5px; left: 6px; width: 18px; height: 18px; }
 @media (max-width: 560px) {
   .library-selection { width: 100%; }
-  .library-toolbar { align-items: flex-start; flex-direction: column; }
+  .library-toolbar { align-items: stretch; }
 }
 
 

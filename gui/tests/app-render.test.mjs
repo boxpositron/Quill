@@ -263,21 +263,74 @@ test('the sidebar counts describe the whole library, not the filtered view', asy
   await clickNav('All documents')
 })
 
-test('a tile reports a word count for its own document', () => {
-  // The count is memoised per filtered list now, so a lookup miss would render
-  // "0 words" rather than an exception.
-  const wordCountFor = (title) => {
-    const tile = [...root.querySelectorAll('.document-tile')].find((node) =>
-      node.querySelector('strong')?.textContent === title,
-    )
-    assert.ok(tile, `no tile for ${title}`)
-    const label = tile.querySelector('.tile-copy span').textContent
-    const words = Number(label.match(/·\s*(\d+)\s*words/)[1])
-    assert.ok(words > 0, `${title} reported ${words} words: ${label}`)
-    return words
-  }
-  assert.ok(wordCountFor('Stub Document') > 0)
-  assert.ok(wordCountFor('Stub Chapter') > 0)
+test('the filter menu applies a status filter from the library page', async () => {
+  const trigger = root.querySelector('.library-filter-button')
+  assert.ok(trigger, 'the library page owns a filter button')
+  trigger.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(20)
+
+  const option = [...root.querySelectorAll('.filter-pop [role="menuitemradio"]')]
+    .find((node) => node.textContent.includes('Published'))
+  assert.ok(option, 'the menu offers the status filters')
+  option.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(80)
+
+  assert.deepEqual(tileTitles(), ['Stub Chapter'], 'Published narrows the grid')
+  await clickNav('All documents')
+})
+
+test('Status and Labels fold away without losing their filters', async () => {
+  const labelsToggle = [...root.querySelectorAll('.nav-group-toggle')]
+    .find((node) => node.textContent.includes('Labels'))
+  assert.ok(labelsToggle, 'Labels has a fold control')
+  labelsToggle.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(20)
+  assert.equal(
+    [...root.querySelectorAll('.nav-item')].some((node) => node.textContent.includes('Essays')),
+    false,
+    'a folded group hides its rows',
+  )
+  labelsToggle.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(20)
+  assert.ok(navButton('Essays'), 'unfolding restores them')
+})
+
+test('Select lives in the card menu, not in the toolbar', async () => {
+  assert.equal(root.querySelector('.select-button'), null, 'the toolbar has no Select button')
+
+  const tile = root.querySelector('.document-tile:not(.new-document-tile)')
+  tile.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+    bubbles: true, cancelable: true, clientX: 120, clientY: 120,
+  }))
+  await tick(20)
+
+  const select = [...root.querySelectorAll('.tile-context [role="menuitem"]')]
+    .find((node) => node.textContent === 'Select')
+  assert.ok(select, 'the right-click menu offers Select')
+  select.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(20)
+
+  const selection = root.querySelector('.library-selection')
+  assert.ok(selection, 'Select enters the bulk-selection bar')
+  assert.match(selection.textContent, /1 selected/)
+
+  const cancel = [...selection.querySelectorAll('button')]
+    .find((node) => node.textContent === 'Cancel')
+  cancel.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await tick(20)
+  assert.equal(root.querySelector('.library-selection'), null, 'Cancel leaves selection mode')
+})
+
+test('a card carries its title and excerpt, with no duplicate label row', () => {
+  // The title used to be printed twice: once on the cover and again in a row of
+  // text underneath it, together with the word count. The card now carries the
+  // title and the opening of the document, and the row below is gone.
+  const tile = [...root.querySelectorAll('.document-tile')].find((node) =>
+    node.querySelector('.cover-title')?.textContent === 'Stub Document',
+  )
+  assert.ok(tile, 'no card for Stub Document')
+  assert.equal(tile.querySelector('.tile-copy'), null, 'the grid has no text row below the card')
+  assert.match(tile.querySelector('.cover-excerpt').textContent, /Heading Body text/, 'the card prints the opening of the document')
 })
 
 // --- renaming the document from its title ----------------------------------
