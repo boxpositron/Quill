@@ -205,3 +205,10 @@ test('no control hardcodes a foreground that its theme background breaks', () =>
 test('the fake window traffic lights are gone', () => {
   assert.ok(!css.includes('traffic-dots'), 'traffic-dots styling must be removed')
 })
+
+test('prose headings wrap at full width instead of balancing into a narrow column', () => {
+  const rule = css.match(/\.document-prose h1,\s*\.document-prose h2,\s*\.document-prose h3,\s*\.document-prose h4\s*\{[^}]*\}/)
+  assert.ok(rule, 'the prose heading rule is present')
+  assert.match(rule[0], /text-wrap:\s*wrap/, 'headings must use normal full-width wrapping')
+  assert.doesNotMatch(rule[0], /text-wrap:\s*balance/, 'balancing makes WebKitGTK wrap headings too narrowly')
+})
