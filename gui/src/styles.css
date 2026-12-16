@@ -1255,6 +1255,7 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
 .document-prose h2,
 .document-prose h3,
 .document-prose h4 {
+  max-width: none;
   color: var(--text-1);
   font-weight: 700;
   /* Headings sit tight to the text they introduce. */

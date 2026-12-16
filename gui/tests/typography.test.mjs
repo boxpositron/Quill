@@ -211,4 +211,5 @@ test('prose headings wrap at full width instead of balancing into a narrow colum
   assert.ok(rule, 'the prose heading rule is present')
   assert.match(rule[0], /text-wrap:\s*wrap/, 'headings must use normal full-width wrapping')
   assert.doesNotMatch(rule[0], /text-wrap:\s*balance/, 'balancing makes WebKitGTK wrap headings too narrowly')
+  assert.match(rule[0], /max-width:\s*none/, 'base.css caps h1/h2 at 20ch/30ch; prose headings must override it')
 })
