@@ -1,6 +1,6 @@
 [package]
 name = "quill"
-version = "0.35.5"
+version = "0.35.6"
 description = "Quill — a desktop editor for long-form writing"
 authors = ["Quill"]
 license = "MIT"
@@ -55,6 +55,9 @@ tempfile = "3"
 # one lockfile with no C dependencies.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2", "stream"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "2"
 
 [features]
 default = ["custom-protocol"]

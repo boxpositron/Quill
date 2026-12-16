@@ -24,6 +24,29 @@ pub mod ydoc;
 
 use tauri::Manager;
 
+/// WebKitGTK treats media requests as undecided unless a host handler answers,
+/// and Tauri's builder hook is not reached on every WebKitGTK build. Attach the
+/// audio-only allowance directly to the webview as well; camera requests fall
+/// through to the cross-platform handler, which denies them.
+#[cfg(target_os = "linux")]
+fn allow_microphone(window: &tauri::WebviewWindow) {
+    use webkit2gtk::glib::Cast;
+    use webkit2gtk::{PermissionRequestExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt};
+
+    let _ = window.with_webview(|webview| {
+        let view = webview.inner();
+        let _ = view.connect_permission_request(|_, request| {
+            if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
+                if media.is_for_audio_device() && !media.is_for_video_device() {
+                    request.allow();
+                    return true;
+                }
+            }
+            false
+        });
+    });
+}
+
 /// Managed application state held by the Tauri core process.
 pub struct AppState {
     pub pool: sqlx::SqlitePool,
@@ -83,6 +106,10 @@ pub fn run() {
             // Optional, off the main thread, and never fatal: research degrades
             // to its scraper fallback when this cannot start.
             search::ensure_local_search(app.handle().clone());
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                allow_microphone(&window);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -149,7 +149,7 @@ def record_generation(**metrics) -> dict:
         "runId": str(metrics.pop("run_id", "") or uuid.uuid4().hex),
         "createdAt": int(time.time() * 1000),
         "source": "quill",
-        "appVersion": os.environ.get("QUILL_APP_VERSION", "0.35.5"),
+        "appVersion": os.environ.get("QUILL_APP_VERSION", "0.35.6"),
         # Defaults keep a partial caller (or a smoke test) ingestible; the
         # pipeline always supplies the real numbers.
         "task": "WRITE",

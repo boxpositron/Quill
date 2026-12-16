@@ -943,6 +943,9 @@ function ChatComposer({ input, setInput, send, mode, setMode, variant, setVarian
         rows="1"
         disabled={busy}
       />
+      {voiceState === 'error' && voiceError && (
+        <p className="chat-voice-error" role="alert">{voiceError}</p>
+      )}
       <div className="chat-controls">
         <div className="chat-control-left">
           <input
@@ -967,9 +970,9 @@ function ChatComposer({ input, setInput, send, mode, setMode, variant, setVarian
           >
             <Icon name={voiceState === 'recording' ? 'mic-off' : 'mic'} size={15} />
           </button>
-          {voiceState !== 'idle' && (
+          {voiceState !== 'idle' && voiceState !== 'error' && (
             <span className="chat-voice-status" role="status">
-              {voiceState === 'recording' ? 'Listening…' : voiceState === 'transcribing' ? 'Transcribing…' : voiceError || 'Microphone'}
+              {voiceState === 'recording' ? 'Listening…' : 'Transcribing…'}
             </span>
           )}
           {importing && (

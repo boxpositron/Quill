@@ -1435,7 +1435,7 @@ kbd { padding: 2px 4px; color: var(--text-2); background: var(--sidebar); border
 .chat-suggestion { position: relative; z-index: 1; min-height: 26px; padding: 0 9px; color: var(--text-2); background: var(--main); border: 1px solid var(--border); border-radius: 999px; font-size: 10.5px; }
 .chat-suggestion:hover { color: var(--text-1); background: var(--hover); }
 .chat-box { padding: 9px; background: var(--main); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-1); }
-.chat-box textarea { display: block; width: 100%; min-height: 30px; max-height: 110px; resize: none; padding: 3px 4px; color: var(--text-1); background: transparent; border: 0; outline: 0; font-size: 12.5px; line-height: 1.45; }
+.chat-box textarea { display: block; width: 100%; min-height: 30px; max-height: 110px; resize: none; padding: 3px 4px; color: var(--text-1); caret-color: var(--text-1); background: transparent; border: 0; outline: 0; font-size: 12.5px; line-height: 1.45; }
 .chat-box textarea::placeholder { color: var(--text-3); }
 .chat-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; }
 .chat-control-left { display: flex; align-items: center; gap: 3px; }
@@ -4267,6 +4267,7 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
 .chat-voice.is-recording { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .chat-voice:disabled { opacity: 0.4; cursor: not-allowed; }
 .chat-voice-status { max-width: 120px; overflow: hidden; color: var(--text-3); font-family: var(--mono); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-voice-error { margin: 6px 0 0; color: var(--danger); font-size: 11.5px; line-height: 1.45; }
 /* Reading a PDF/DOCX goes through an external converter, so the pause can be
    long enough to look like nothing happened. The spinner sits in the attach
    button and the status names the work; both disappear when the chips land. */
