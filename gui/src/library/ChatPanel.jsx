@@ -445,66 +445,62 @@ function ToolbarSelect({
  * plus TextStyle and Highlight. Alignment and tables would need extra
  * extensions and are deliberately not stubbed in.
  */
+/** The four alignment glyphs, drawn once each so the button can change face. */
+function AlignIcon({ align }) {
+  const paths = {
+    left: 'M4 6h16M4 12h10M4 18h13',
+    center: 'M4 6h16M7 12h10M6 18h12',
+    right: 'M4 6h16M10 12h10M7 18h13',
+    justify: 'M4 6h16M4 12h16M4 18h16',
+  }
+  return (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d={paths[align] || paths.left} />
+    </svg>
+  )
+}
+
 function FormatToolbar({ editor, runCommand, onFont, onSize, defaultFont = DEFAULT_FONT, tagsOpen, onToggleTags, applyTag }) {
   useSelectionTick(editor)
   // Before the early return: hooks must run unconditionally.
   const toolbarRef = useRef(null)
-  const moreButtonRef = useRef(null)
-  const moreMenuRef = useRef(null)
-  const [moreOpen, setMoreOpen] = useState(false)
-  const [moreRect, setMoreRect] = useState(null)
-
-  useEffect(() => {
-    if (!moreOpen) return undefined
-    const place = () => {
-      const box = moreButtonRef.current?.getBoundingClientRect()
-      if (!box) return
-      const width = 224
-      const left = Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8))
-      setMoreRect({ left, top: box.bottom + 6 })
-    }
-    place()
-    const onPointerDown = (event) => {
-      if (moreMenuRef.current?.contains(event.target)) return
-      if (moreButtonRef.current?.contains(event.target)) return
-      setMoreOpen(false)
-    }
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return
-      setMoreOpen(false)
-      moreButtonRef.current?.focus()
-    }
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [moreOpen])
 
   if (!editor) return null
 
   const keepSelection = (event) => event.preventDefault()
-  const read = () => {
-    const textStyle = editor.getAttributes('textStyle')
-    const currentFont = String(textStyle.fontFamily || defaultFont || DEFAULT_FONT)
-      .replace(/["']/g, '')
-      .split(',')[0]
-      .trim()
-    const currentSize = String(textStyle.fontSize || `${DEFAULT_SIZE}pt`).replace(/(?:px|pt)$/i, '').trim()
-    const headingLevel = [1, 2, 3].find((level) => editor.isActive('heading', { level }))
-    return { currentFont, currentSize, currentStyle: headingLevel ? `Heading ${headingLevel}` : 'Normal text' }
-  }
-  const { currentFont, currentSize, currentStyle } = read()
 
+  // The menus that read their value straight off the document, so the toolbar
+  // shows what the selection actually has rather than the last thing clicked.
+  const ALIGNMENTS = ['left', 'center', 'right', 'justify']
+  const currentAlign = ALIGNMENTS.find((a) => editor.isActive({ textAlign: a })) || 'left'
+  const cycleAlign = () => {
+    const at = ALIGNMENTS.indexOf(currentAlign)
+    runCommand('setTextAlign', ALIGNMENTS[(at + 1) % ALIGNMENTS.length])
+  }
+
+  // Read the family and size straight off the caret, the same way alignment
+  // and spacing are read. Keeping them in local state meant the picker showed
+  // whatever was last applied (and "Inter"/"16" before anything was). When no
+  // mark is present the document default is reported instead: Arial at 12pt,
+  // which is what `.editor-page` actually paints.
+  const textStyle = editor.getAttributes('textStyle')
+  const currentFont = String(textStyle.fontFamily || defaultFont || DEFAULT_FONT)
+    .replace(/["']/g, '')
+    .split(',')[0]
+    .trim()
+  // Stored without units so it matches the fixed list; the unit is added back
+  // when the command runs. Older documents may still carry pixels, so both
+  // units are stripped and the number is what the picker compares.
+  const currentSize = String(textStyle.fontSize || `${DEFAULT_SIZE}pt`).replace(/(?:px|pt)$/i, '').trim()
+
+  // A family or size applied elsewhere can be absent from the fixed lists; the
+  // applied value joins its own list instead of being blank in the trigger.
   const fontOptions = [...READING_FONTS]
   if (currentFont && !fontOptions.includes(currentFont)) fontOptions.unshift(currentFont)
   const sizeOptions = [...READING_SIZES]
   if (currentSize && !sizeOptions.includes(currentSize)) sizeOptions.unshift(currentSize)
+
+  const headingLevel = [1, 2, 3].find((level) => editor.isActive('heading', { level }))
   const styleOptions = [
     { value: 'Normal text', label: 'Normal text' },
     { value: 'Heading 1', label: 'Heading 1' },
@@ -516,34 +512,40 @@ function FormatToolbar({ editor, runCommand, onFont, onSize, defaultFont = DEFAU
     else runCommand('toggleHeading', { level: Number(value.replace(/\D/g, '')) })
   }
 
-  const currentAlign = ['left', 'center', 'right', 'justify'].find((a) => editor.isActive({ textAlign: a })) || 'left'
-  const tableSize = readTableSize(editor)
-
-  const moreGroups = [
-    [
-      { key: 'strike', label: 'Strikethrough', active: editor.isActive('strike'), run: () => runCommand('toggleStrike') },
-      { key: 'bullet', label: 'Bulleted list', active: editor.isActive('bulletList'), run: () => runCommand('toggleBulletList') },
-      { key: 'ordered', label: 'Numbered list', active: editor.isActive('orderedList'), run: () => runCommand('toggleOrderedList') },
-      { key: 'quote', label: 'Blockquote', active: editor.isActive('blockquote'), run: () => runCommand('toggleBlockquote') },
-      { key: 'code', label: 'Code block', active: editor.isActive('codeBlock'), run: () => runCommand('toggleCodeBlock') },
-      { key: 'rule', label: 'Horizontal rule', active: false, run: () => runCommand('setHorizontalRule') },
-    ],
-    ['left', 'center', 'right', 'justify'].map((align) => ({
-      key: `align-${align}`,
-      label: `Align ${align === 'center' ? 'centre' : align}`,
-      active: currentAlign === align,
-      run: () => runCommand('setTextAlign', align),
-    })),
-    [
-      { key: 'undo', label: 'Undo', hint: '⌘Z', active: false, enabled: editor.can().undo(), run: () => runCommand('undo') },
-      { key: 'redo', label: 'Redo', hint: '⇧⌘Z', active: false, enabled: editor.can().redo(), run: () => runCommand('redo') },
-      { key: 'clear', label: 'Clear formatting', active: false, run: () => runCommand('unsetAllMarks') },
-    ],
+  const toolGroups = [
+    { label: 'Text', items: [
+      { key: 'bold', label: 'Bold', shortcut: '⌘B', text: <strong>B</strong>, active: editor.isActive('bold'), run: () => runCommand('toggleBold') },
+      { key: 'italic', label: 'Italic', shortcut: '⌘I', text: <em>I</em>, active: editor.isActive('italic'), run: () => runCommand('toggleItalic') },
+      { key: 'underline', label: 'Underline', shortcut: '⌘U', text: <u>U</u>, active: editor.isActive('underline'), run: () => runCommand('toggleUnderline') },
+      { key: 'strike', label: 'Strikethrough', text: <s>S</s>, active: editor.isActive('strike'), run: () => runCommand('toggleStrike') },
+    ] },
+    { label: 'Blocks', items: [
+      { key: 'bullet', label: 'Bulleted list', icon: 'list', active: editor.isActive('bulletList'), run: () => runCommand('toggleBulletList') },
+      { key: 'ordered', label: 'Numbered list', icon: 'sort', active: editor.isActive('orderedList'), run: () => runCommand('toggleOrderedList') },
+      { key: 'quote', label: 'Blockquote', icon: 'revise', active: editor.isActive('blockquote'), run: () => runCommand('toggleBlockquote') },
+      { key: 'code', label: 'Code block', icon: 'draft', active: editor.isActive('codeBlock'), run: () => runCommand('toggleCodeBlock') },
+      { key: 'rule', label: 'Horizontal rule', icon: 'minus', run: () => runCommand('setHorizontalRule') },
+    ] },
+    { label: 'History', items: [
+      { key: 'undo', label: 'Undo', shortcut: '⌘Z', icon: 'undo', run: () => runCommand('undo'), enabled: editor.can().undo() },
+      { key: 'redo', label: 'Redo', shortcut: '⇧⌘Z', icon: 'redo', run: () => runCommand('redo'), enabled: editor.can().redo() },
+    ] },
   ]
 
-  const runMore = (entry) => {
-    entry.run()
-    setMoreOpen(false)
+  // Table editing, only while the cursor is inside one. A grid is inserted at a
+  // fixed 3x3, and without these the reader had no way to shrink it to 3x2, 2x2
+  // or 1x1 or remove it again -- the shape had to be right on the first try.
+  // Rows and columns are separate actions because they are separate dimensions:
+  // "delete row" cannot answer "make it two columns".
+  const tableSize = readTableSize(editor)
+  if (editor.isActive('table')) {
+    toolGroups.push({ label: 'Table', items: [
+      { key: 'row-after', label: 'Add row below', title: 'Add row below', icon: 'plus', run: () => runCommand('addRowAfter') },
+      { key: 'col-after', label: 'Add column right', title: 'Add column right', icon: 'plus', run: () => runCommand('addColumnAfter') },
+      { key: 'row-del', label: 'Delete row', title: 'Delete row', icon: 'minus', run: () => runCommand('deleteRow') },
+      { key: 'col-del', label: 'Delete column', title: 'Delete column', icon: 'minus', run: () => runCommand('deleteColumn') },
+      { key: 'table-del', label: 'Delete table', title: 'Delete table', icon: 'trash', run: () => runCommand('deleteTable') },
+    ] })
   }
 
   return (
@@ -569,45 +571,46 @@ function FormatToolbar({ editor, runCommand, onFont, onSize, defaultFont = DEFAU
         />
         <ToolbarSelect
           label="Text style"
-          value={currentStyle}
+          value={headingLevel ? `Heading ${headingLevel}` : 'Normal text'}
           placeholder="Style"
           options={styleOptions}
           onChange={applyStyle}
         />
       </div>
 
-      <div className="tool-group" role="group" aria-label="Text">
+      <div className="tool-group" role="group" aria-label="Alignment">
         <button
           type="button"
-          className={`format-button letter ${editor.isActive('bold') ? 'active' : ''}`}
-          data-tip="Bold"
-          data-key="⌘B"
-          aria-label="Bold"
-          aria-pressed={editor.isActive('bold')}
+          className="format-button align-button"
+          data-tip={`Align ${currentAlign}`}
+          aria-label={`Alignment: ${currentAlign}. Click to change.`}
           onMouseDown={keepSelection}
-          onClick={() => runCommand('toggleBold')}
-        ><strong>B</strong></button>
-        <button
-          type="button"
-          className={`format-button letter ${editor.isActive('italic') ? 'active' : ''}`}
-          data-tip="Italic"
-          data-key="⌘I"
-          aria-label="Italic"
-          aria-pressed={editor.isActive('italic')}
-          onMouseDown={keepSelection}
-          onClick={() => runCommand('toggleItalic')}
-        ><em>I</em></button>
-        <button
-          type="button"
-          className={`format-button letter ${editor.isActive('underline') ? 'active' : ''}`}
-          data-tip="Underline"
-          data-key="⌘U"
-          aria-label="Underline"
-          aria-pressed={editor.isActive('underline')}
-          onMouseDown={keepSelection}
-          onClick={() => runCommand('toggleUnderline')}
-        ><u>U</u></button>
+          onClick={cycleAlign}
+        >
+          <AlignIcon align={currentAlign} />
+        </button>
       </div>
+
+      {toolGroups.map((group) => (
+        <div className="tool-group" key={group.label} role="group" aria-label={group.label}>
+          {group.items.map((tool) => (
+            <button
+              key={tool.key}
+              type="button"
+              className={`format-button ${tool.text ? 'letter' : ''} ${tool.active ? 'active' : ''}`}
+              data-tip={tool.label}
+              data-key={tool.shortcut || ''}
+              aria-label={tool.label}
+              aria-pressed={tool.active ?? false}
+              disabled={tool.enabled === false}
+              onMouseDown={keepSelection}
+              onClick={tool.run}
+            >
+              {tool.text ?? <Icon name={tool.icon} size={15} />}
+            </button>
+          ))}
+        </div>
+      ))}
 
       {tableSize && (
         <div className="tool-group table-size" role="group" aria-label="Table size">
@@ -631,11 +634,24 @@ function FormatToolbar({ editor, runCommand, onFont, onSize, defaultFont = DEFAU
       )}
 
       <div className="tool-group" role="group" aria-label="Highlight">
+        {HIGHLIGHT_TAGS.map((tag) => (
+          <button
+            key={tag.name}
+            type="button"
+            className={`swatch-button ${editor.isActive('highlight', { color: tag.color }) ? 'active' : ''}`}
+            title={`Highlight ${tag.name.toLowerCase()}`}
+            aria-label={`Highlight ${tag.name.toLowerCase()}`}
+            aria-pressed={editor.isActive('highlight', { color: tag.color })}
+            onMouseDown={keepSelection}
+            onClick={() => applyTag(tag.color)}
+          >
+            <span className="tag-swatch" style={{ background: tag.color }} />
+          </button>
+        ))}
         <button
           type="button"
-          className={`format-button ${tagsOpen ? 'active' : ''}`}
-          data-tip="Highlight tags"
-          title="Highlight tags"
+          className="format-button"
+          title="More highlight tags"
           aria-label="More highlight tags"
           aria-expanded={tagsOpen}
           onMouseDown={keepSelection}
@@ -645,81 +661,12 @@ function FormatToolbar({ editor, runCommand, onFont, onSize, defaultFont = DEFAU
         </button>
       </div>
 
-      <div className="tool-group" role="group" aria-label="More formatting">
-        <button
-          type="button"
-          ref={moreButtonRef}
-          className={`format-button ${moreOpen ? 'active' : ''}`}
-          data-tip="More formatting"
-          title="More formatting"
-          aria-label="More formatting"
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          onMouseDown={keepSelection}
-          onClick={() => setMoreOpen((value) => !value)}
-        >
-          <Icon name="more" size={15} />
-        </button>
+      <div className="tool-group" role="group" aria-label="Text colour">
+        <label className="color-control" title="Text colour">
+          <span className="color-dot" />
+          <input type="color" defaultValue="#1A1A1A" aria-label="Choose text color" onChange={(event) => runCommand('setColor', event.target.value)} />
+        </label>
       </div>
-
-      {moreOpen && moreRect && createPortal(
-        <div
-          className="format-more-menu"
-          role="menu"
-          aria-label="More formatting"
-          ref={moreMenuRef}
-          style={{ left: moreRect.left, top: moreRect.top }}
-        >
-          {moreGroups.map((group, index) => (
-            <React.Fragment key={`more-group-${index}`}>
-              {index > 0 && <span className="format-more-sep" role="separator" />}
-              {group.map((entry) => (
-                <button
-                  key={entry.key}
-                  type="button"
-                  role="menuitem"
-                  className={`format-more-item${entry.active ? ' is-active' : ''}`}
-                  disabled={entry.enabled === false}
-                  onMouseDown={keepSelection}
-                  onClick={() => runMore(entry)}
-                >
-                  <span>{entry.label}</span>
-                  {entry.hint && <kbd>{entry.hint}</kbd>}
-                </button>
-              ))}
-            </React.Fragment>
-          ))}
-          <span className="format-more-sep" role="separator" />
-          <div className="format-more-swatches">
-            <span className="format-more-label">Highlight</span>
-            {HIGHLIGHT_TAGS.map((tag) => (
-              <button
-                key={tag.name}
-                type="button"
-                className={`swatch-button ${editor.isActive('highlight', { color: tag.color }) ? 'active' : ''}`}
-                title={`Highlight ${tag.name.toLowerCase()}`}
-                aria-label={`Highlight ${tag.name.toLowerCase()}`}
-                aria-pressed={editor.isActive('highlight', { color: tag.color })}
-                onMouseDown={keepSelection}
-                onClick={() => { applyTag(tag.color); setMoreOpen(false) }}
-              >
-                <span className="tag-swatch" style={{ background: tag.color }} />
-              </button>
-            ))}
-          </div>
-          <label className="format-more-color" title="Text colour">
-            <span className="color-dot" />
-            <span>Text colour</span>
-            <input
-              type="color"
-              defaultValue="#1A1A1A"
-              aria-label="Choose text color"
-              onChange={(event) => runCommand('setColor', event.target.value)}
-            />
-          </label>
-        </div>,
-        document.body,
-      )}
     </div>
   )
 }
