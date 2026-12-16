@@ -58,7 +58,7 @@ export const BUILT_IN_THEMES = {
       '--publish-hover': '#63C496',
       '--scrollbar-thumb': 'rgba(255, 255, 255, 0.18)',
       '--backdrop-gradient': 'radial-gradient(ellipse 55% 34% at 50% 8%, rgba(48, 48, 48, 0.6), rgba(10, 10, 10, 0) 72%), linear-gradient(180deg, #151515, #0A0A0A 56%, #060606)',
-      '--scrim': 'rgba(16, 22, 38, 0.46)',
+      '--scrim': 'rgba(0, 0, 0, 0.72)',
       '--brand-filter': 'invert(1)',
       '--accent-hover': 'color-mix(in srgb, var(--accent) 88%, #000)',
       '--highlight-bg': '#E5E7EB',

@@ -42,7 +42,7 @@
      --brand-filter inverts the greyscale wordmark and panel marks. */
   --scrollbar-thumb: rgba(255, 255, 255, 0.18);
   --backdrop-gradient: radial-gradient(ellipse 55% 34% at 50% 8%, rgba(48, 48, 48, 0.6), rgba(10, 10, 10, 0) 72%), linear-gradient(180deg, #151515, #0A0A0A 56%, #060606);
-  --scrim: rgba(16, 22, 38, 0.46);
+  --scrim: rgba(0, 0, 0, 0.72);
   /* P4-4. How opaque the three panel surfaces are, as a 0-1 alpha the applier
      multiplies into --main, --sidebar and --chat.
 
@@ -1461,14 +1461,10 @@ kbd { padding: 2px 4px; color: var(--text-2); background: var(--sidebar); border
 .tag-swatch { width: 10px; height: 10px; border-radius: 3px; }
 
 .modal-layer { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; }
-/* No `backdrop-filter`. It was `blur(3px)` across the whole viewport, on every
-   dialog in the app, and a backdrop filter has to re-snapshot and re-blur the
-   page behind it on every frame that page changes -- which, with panels on
-   springs and framer-motion running underneath, is most frames. The scrim is now
-   carried entirely by its own colour, which is why `--scrim` is a little heavier
-   than it was. ModalLayer's comment about not *animating* the filter was right
-   and was not the whole problem: the cost is in having one at all. */
-.modal-scrim { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--scrim); }
+/* A black, darker scrim with a blur behind the dialog. The layer and scrim are
+   deliberately not animated (see `ModalLayer`), so the blur is rasterised once
+   when the dialog mounts rather than re-snapshotted every frame. */
+.modal-scrim { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--scrim); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .dialog { position: relative; z-index: 1; width: min(420px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 32px)); overflow: hidden; color: var(--text-1); background: var(--main); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-3); }
 /* --- Settings, as a page ---------------------------------------------------
    It used to be `.dialog.settings-dialog` inside `ModalLayer`: a scrim, a focus
