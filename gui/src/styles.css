@@ -908,8 +908,8 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
 .left-panel {
   top: 50%;
   bottom: auto;
-  left: 50%;
-  width: min(340px, calc(100vw - 32px));
+  left: 8px;
+  width: min(280px, calc(100vw - 24px));
   height: min(70%, 620px);
   min-height: 280px;
   max-height: none;
@@ -919,7 +919,7 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
   box-shadow: var(--shadow-2);
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, calc(-50% + 16px)) scale(0.94);
+  transform: translate(calc(-100% - 20px), -50%) scale(0.96);
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s var(--ease);
 }
 /* The assistant slides; the sections panel does not. The assistant is the one
@@ -931,7 +931,7 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
    it is the editor's panel wrapper, not the assistant's own subtree, so it does
    not carry `.reduce-motion-exempt` and the panel appears rather than travels. */
 .right-panel { right: 0; width: var(--panel-right); background: var(--surface); border-left: 1px solid var(--border); transform: translateX(102%); transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.app-shell.left-open .left-panel { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+.app-shell.left-open .left-panel { opacity: 1; pointer-events: auto; transform: translate(0, -50%) scale(1); }
 .app-shell.right-open .right-panel { transform: translateX(0); }
 /* Below 1200px the two panels stop reserving columns and overlay the page.
    They reserved 282 + 430 = 712px of a 1,300px window, which left the writing
