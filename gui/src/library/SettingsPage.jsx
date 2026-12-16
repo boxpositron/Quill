@@ -16,11 +16,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon.jsx";
 import { ModalLayer } from "../ModalLayer.jsx";
-import { getProviderSecretStatus, isLocalEndpoint, listProviderModels, slugify, usageStats, systemStatus, pipelineStatus, pipelineStart } from "../platform/store.js";
+import { getProviderSecretStatus, isLocalEndpoint, listProviderModels, slugify, systemStatus, pipelineStatus, pipelineStart } from "../platform/store.js";
 
 import BackgroundPicker from "./BackgroundPicker.jsx";
+import { SettingsGroup, SettingsRow } from "./settings-ui.jsx";
 import { UsagePanel } from "./UsagePanel.jsx";
-import { UsageChart } from "./UsageChart.jsx";
 import { CopyButton } from "./interior/CopyButton.jsx";
 import ThemePicker from "./ThemePicker.jsx";
 import { Button } from './ui/button.jsx'
@@ -58,6 +58,7 @@ const SETTINGS_SECTIONS = [
     id: "settings-assistant",
     icon: "sparkle",
     label: "Assistant",
+    group: "Workspace",
     title: "Bring your own provider",
     note: "Use your own key for assistant actions.",
     Panel: AssistantPanel,
@@ -66,6 +67,7 @@ const SETTINGS_SECTIONS = [
     id: "settings-connectors",
     icon: "share",
     label: "Connectors",
+    group: "Workspace",
     title: "Connectors",
     note: "Connect services that provide models, data or an account.",
     Panel: ConnectorsPanel,
@@ -74,6 +76,7 @@ const SETTINGS_SECTIONS = [
     id: "settings-usage",
     icon: "grid",
     label: "Usage",
+    group: "Workspace",
     title: "Token usage",
     note: "What today's writing has asked the model to do, and what it cost.",
     Panel: UsagePanel,
@@ -82,6 +85,7 @@ const SETTINGS_SECTIONS = [
     id: "settings-appearance",
     icon: "eye",
     label: "Appearance",
+    group: "Preferences",
     title: "Appearance",
     note: "Keep the writing surface comfortable while you change the mood of the workspace.",
     Panel: AppearancePanel,
@@ -90,6 +94,7 @@ const SETTINGS_SECTIONS = [
     id: "settings-writing",
     icon: "draft",
     label: "Writing",
+    group: "Preferences",
     title: "Writing preferences",
     note: "Small defaults that make a long session feel less noisy.",
     Panel: WritingPanel,
@@ -98,11 +103,14 @@ const SETTINGS_SECTIONS = [
     id: "settings-system",
     icon: "layers",
     label: "System",
+    group: "System",
     title: "This machine",
     note: "The services Quill needs here, and what to do when one is not answering.",
     Panel: SystemPanel,
   },
 ];
+
+const SETTINGS_GROUPS = [...new Set(SETTINGS_SECTIONS.map((section) => section.group))];
 
 /**
  * The two library densities, with the copy their cards show.
@@ -125,7 +133,6 @@ const DENSITIES = [
     note: "More documents on one screen.",
   },
 ];
-
 
 /**
  * How long the save toast says so, and how long it then takes to go.
@@ -488,7 +495,7 @@ function ConnectorsPanel({
   const summaryConnected = (connected ? 1 : 0) + (puterConnected ? 1 : 0);
 
   return (
-    <>
+    <div className="settings-panel-stack">
       <div className="connector-summary">
         <div className="connector-summary-copy">
           <strong>{summaryConnected} connected</strong>
@@ -500,8 +507,11 @@ function ConnectorsPanel({
         </div>
       </div>
 
-      <div className="connectors-grid">
-        <article className={`keys-card connector-card${connected ? " is-connected" : ""}`}>
+      <SettingsGroup
+        title="Model accounts"
+        note="Accounts that carry your own model access."
+      >
+        <article className={`connector-row${connected ? " is-connected" : ""}`}>
           <div className="connector-head">
             <div className="connector-mark connector-mark--logo" aria-hidden="true"><Icon name="openrouter-icon" size={26} /></div>
             <div className="connector-copy">
@@ -560,7 +570,7 @@ function ConnectorsPanel({
           {testResult && <p className={`connector-result${/OK/.test(testResult) ? " is-ok" : ""}`} role="status">{testResult}</p>}
         </article>
 
-        <article className={`keys-card connector-card${puterConnected ? " is-connected" : ""}`}>
+        <article className={`connector-row${puterConnected ? " is-connected" : ""}`}>
           <div className="connector-head">
             <div className="connector-mark" style={{ background: "#6d5dfc" }} aria-hidden="true">P</div>
             <div className="connector-copy">
@@ -601,9 +611,14 @@ function ConnectorsPanel({
             </div>
           </div>
         </article>
+      </SettingsGroup>
 
+      <SettingsGroup
+        title="Library and research"
+        note="Services that provide data or an account while you write."
+      >
         {AVAILABLE_CONNECTORS.map((connector) => (
-          <article className="keys-card connector-card" key={connector.id}>
+          <article className="connector-row" key={connector.id}>
             <div className="connector-head">
               <div
                 className={`connector-mark${connector.icon ? " connector-mark--logo" : ""}`}
@@ -630,9 +645,8 @@ function ConnectorsPanel({
             </div>
           </article>
         ))}
-
-      </div>
-    </>
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -848,116 +862,123 @@ function SettingsPage({
           <div className="settings-page-title">
             <h1 id="settings-title">Settings</h1>
           </div>
-        </header>
-        <div className="settings-tabbar">
-          {/* The whole tab bar, derived from the one list. `aria-controls` points
-              at the panel id, the panel points back with `aria-labelledby`, and
-              only the selected tab is `tabIndex={0}` -- the roving tabindex is
-              what makes Tab enter the strip once and then Arrow move within it,
-              rather than three separate stops before the panels. */}
-          <div
-            className="settings-tabs"
-            role="tablist"
-            aria-label="Settings sections"
-            onKeyDown={onTabKeys}
+          {/* The library sidebar is the wide-screen route back; below 940px it
+              is hidden, so the page carries its own exit alongside Escape. */}
+          <button
+            type="button"
+            className="settings-close"
+            aria-label="Close settings"
+            onClick={onClose}
           >
-            {SETTINGS_SECTIONS.map((section) => (
-              <button
-                key={section.id}
-                ref={(node) => {
-                  tabRefs.current[section.id] = node;
-                }}
-                id={`${section.id}-tab`}
-                type="button"
-                role="tab"
-                className={`settings-tab ${
-                  section.id === activeTab ? "active" : ""
-                }`}
-                aria-selected={section.id === activeTab}
-                aria-controls={section.id}
-                tabIndex={section.id === activeTab ? 0 : -1}
-                onClick={() => setActiveTab(section.id)}
-                title={section.label}
-              >
-                {/* The rail is icons: six words stacked down a 64px column read
-                    as a second table of contents beside the library's own. The
-                    label stays in the DOM for the accessible name and the tests,
-                    and in `title` for the pointer. */}
-                <Icon name={section.icon} size={17} />
-                <span className="visually-hidden">{section.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="settings-form" ref={formRef}>
-          {/* One object, spread into whichever panel is showing. Each panel takes
-              the state it uses and ignores the rest, which reads better here than
-              three hand-written prop lists that have to be kept in step with the
-              state above. */}
-          {(() => {
-            const panelProps = {
-              draft,
-              update,
-              // The panels are module-scope components, so they cannot reach
-              // `setDraft` -- only what this object hands them. `BackgroundPicker`
-              // changes several settings in one patch rather than one key, so it
-              // needs the whole-object merge `update` cannot express.
-              applyPatch: (changes) =>
-                setDraft((current) => ({ ...current, ...changes })),
-              theme,
-              customThemes,
-              onApplyTheme,
-              onCustomThemesChange,
-              apiKey,
-              setApiKey,
-              keyVisible,
-              setKeyVisible,
-              connectionState,
-              setConnectionState,
-              connect,
-              activeProvider,
-              providers,
-              onSelectProvider,
-              onDisconnect,
-              onSelectModel,
-              localTools,
-              onAdoptTool,
-              onSaveProvider,
-              onCreateProvider,
-              onConnectOpenRouter,
-              onDisconnectOpenRouter,
-              onOpenAssistant: () => setActiveTab("settings-assistant"),
-              documents,
-            };
-            return SETTINGS_SECTIONS.map((section) => {
-              const Panel = section.Panel;
-              // The tab already names the panel. A heading that repeats the tab
-              // ("Connectors" over the Connectors panel) is one label too many;
-              // only a title that says something the tab does not -- "Bring your
-              // own provider", "This machine" -- earns a heading.
-              const repeated = section.title
-                .toLowerCase()
-                .includes(section.label.toLowerCase());
-              return (
-                <section
-                  key={section.id}
-                  id={section.id}
-                  className="settings-section"
-                  role="tabpanel"
-                  aria-labelledby={`${section.id}-tab`}
-                  hidden={section.id !== activeTab}
-                >
-                  {repeated ? null : (
-                    <div className="settings-section-head">
-                      <h3>{section.title}</h3>
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+        <div className="settings-layout">
+          <nav className="settings-nav" aria-label="Settings sections">
+            {/* The whole tab bar, derived from the one list. `aria-controls`
+                points at the panel id, the panel points back with
+                `aria-labelledby`, and only the selected tab is `tabIndex={0}`
+                -- the roving tabindex is what makes Tab enter the strip once
+                and then Arrow move within it, rather than six separate stops
+                before the panels. */}
+            <div
+              className="settings-tabs"
+              role="tablist"
+              aria-label="Settings sections"
+              onKeyDown={onTabKeys}
+            >
+              {SETTINGS_GROUPS.map((group) => (
+                <div className="settings-nav-group" key={group}>
+                  <span className="settings-nav-label">{group}</span>
+                  {SETTINGS_SECTIONS.filter(
+                    (section) => section.group === group,
+                  ).map((section) => (
+                    <button
+                      key={section.id}
+                      ref={(node) => {
+                        tabRefs.current[section.id] = node;
+                      }}
+                      id={`${section.id}-tab`}
+                      type="button"
+                      role="tab"
+                      className={`settings-tab ${
+                        section.id === activeTab ? "active" : ""
+                      }`}
+                      aria-selected={section.id === activeTab}
+                      aria-controls={section.id}
+                      tabIndex={section.id === activeTab ? 0 : -1}
+                      onClick={() => setActiveTab(section.id)}
+                    >
+                      <Icon name={section.icon} size={16} />
+                      <span className="settings-tab-label">{section.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </nav>
+          <div className="settings-form" ref={formRef}>
+            {/* One object, spread into whichever panel is showing. Each panel
+                takes the state it uses and ignores the rest, which reads better
+                here than six hand-written prop lists that have to be kept in
+                step with the state above. */}
+            {(() => {
+              const panelProps = {
+                draft,
+                update,
+                // The panels are module-scope components, so they cannot reach
+                // `setDraft` -- only what this object hands them.
+                // `BackgroundPicker` changes several settings in one patch
+                // rather than one key, so it needs the whole-object merge
+                // `update` cannot express.
+                applyPatch: (changes) =>
+                  setDraft((current) => ({ ...current, ...changes })),
+                theme,
+                customThemes,
+                onApplyTheme,
+                onCustomThemesChange,
+                apiKey,
+                setApiKey,
+                keyVisible,
+                setKeyVisible,
+                connectionState,
+                setConnectionState,
+                connect,
+                activeProvider,
+                providers,
+                onSelectProvider,
+                onDisconnect,
+                onSelectModel,
+                localTools,
+                onAdoptTool,
+                onSaveProvider,
+                onCreateProvider,
+                onConnectOpenRouter,
+                onDisconnectOpenRouter,
+                onOpenAssistant: () => setActiveTab("settings-assistant"),
+                documents,
+              };
+              return SETTINGS_SECTIONS.map((section) => {
+                const Panel = section.Panel;
+                return (
+                  <section
+                    key={section.id}
+                    id={section.id}
+                    className="settings-section"
+                    role="tabpanel"
+                    aria-labelledby={`${section.id}-tab`}
+                    hidden={section.id !== activeTab}
+                  >
+                    <header className="settings-section-head">
+                      <h2>{section.title}</h2>
                       <p>{section.note}</p>
-                    </div>
-                  )}
-                  <Panel {...panelProps} active={section.id === activeTab} />
-                </section>
-              );
-            });
-          })()}
+                    </header>
+                    <Panel {...panelProps} active={section.id === activeTab} />
+                  </section>
+                );
+              });
+            })()}
+          </div>
         </div>
         {/* Always mounted, and empty until a write happens.
             A live region has to be in the document *before* its content changes
@@ -1037,16 +1058,6 @@ const PROVIDER_PRESETS = [
   { key: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
 ];
 
-// Provider list price, USD per million tokens (input / output). The on_demand
-// tier this app's Groq account runs on bills $0 -- the figure is what the
-// model costs off the free tier, so a reader can compare before leaving it.
-// A model without an entry shows an em dash rather than a guessed number.
-const MODEL_PRICING = {
-  "openai/gpt-oss-120b": "$0.15 / $0.60",
-  "openai/gpt-oss-20b": "$0.10 / $0.50",
-};
-const modelPrice = (model) => MODEL_PRICING[model] ?? "—";
-
 function AssistantPanel({
   draft,
   update,
@@ -1057,7 +1068,6 @@ function AssistantPanel({
   connectionState,
   setConnectionState,
   connect,
-  theme,
   activeProvider,
   providers,
   onSelectProvider,
@@ -1105,31 +1115,6 @@ function AssistantPanel({
     const updated = await onSaveProvider?.({ baseUrl: next });
     if (updated) setEndpointDraft(updated.baseUrl ?? next);
   };
-
-  const [usage, setUsage] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    usageStats()
-      .then((data) => {
-        if (!cancelled && data && typeof data === "object") setUsage(data);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  const usageRows = usage && usage.models
-    ? Object.entries(usage.models).map(([model, value]) => {
-        const row = typeof value === "number" ? { total: value, prompt: 0, completion: 0, calls: value ? 1 : 0 } : (value || {});
-        return {
-          model,
-          total: Number(row.total) || 0,
-          prompt: Number(row.prompt) || 0,
-          completion: Number(row.completion) || 0,
-          calls: Number(row.calls) || 0,
-        };
-      }).sort((a, b) => b.total - a.total)
-    : [];
 
   const requestMicrophone = async () => {
     try {
@@ -1219,64 +1204,65 @@ function AssistantPanel({
   };
 
   return (
-    <>
-      <div className="keys-head">
-        <div className="keys-head-copy">
-          <h2 className="keys-title">{isCli ? "Provider" : "API keys"}</h2>
-          <p className="keys-sub">
-            {isCli
-              ? "This tool runs on this machine and uses its own login."
-              : "Manage your BYOK (Bring Your Own Key) vault securely."}
-          </p>
-        </div>
+    <div className="settings-panel-stack">
+      <div className="assistant-notes">
         {!isCli && (
-          <button type="button" className="keys-primary" onClick={focusKeyField}>
-            <Icon name="plus" size={15} />
-            <span>Add API key</span>
-          </button>
-        )}
-      </div>
-
-      <div className="keys-banners">
-        {!isCli && (
-          <div className="settings-banner keys-banner" role="note">
-            <span className="settings-banner-mark" aria-hidden="true">
-              <Icon name="check" size={16} />
+          <div className="settings-note-card" role="note">
+            <span className="settings-note-mark" aria-hidden="true">
+              <Icon name="check" size={15} />
             </span>
             <div>
               <strong>Your keys are encrypted at rest</strong>
-              <div className="settings-banner-sub">API keys are stored in a secure vault and never exposed in logs.</div>
+              <p>API keys are stored in a secure vault and never exposed in logs.</p>
             </div>
           </div>
         )}
-        <div className="settings-banner keys-banner is-violet" role="note">
-          <span className="settings-banner-mark" aria-hidden="true">
-            <Icon name="sparkle" size={16} />
+        <div className="settings-note-card" role="note">
+          <span className="settings-note-mark" aria-hidden="true">
+            <Icon name="sparkle" size={15} />
           </span>
-          <div className="keys-banner-copy">
+          <div>
             <strong>Local models need no key</strong>
-            <div className="settings-banner-sub">Ollama and CLI tools answer from this machine, with nothing to paste.</div>
+            <p>Ollama and CLI tools answer from this machine, with nothing to paste.</p>
           </div>
           <button
             type="button"
-            className="keys-banner-action"
+            className="soft-button"
             onClick={() => localToolsRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
           >
+            <Icon name="layers" size={14} />
             Local tools
           </button>
         </div>
       </div>
 
-      <div className="assistant-keys-grid">
-        <article className="keys-card keys-provider-card">
-          <div className="keys-provider-head">
-            <div className="keys-provider-avatar" aria-hidden="true">{providerMonogram(activeProvider)}</div>
-            <div className="keys-provider-meta">
-              <div className="keys-provider-name">{activeProvider?.label || activeProvider?.id || "Provider"}</div>
-              <div className="keys-provider-endpoint">{activeProvider?.baseUrl || "No endpoint configured"}</div>
+      <SettingsGroup
+        title={isCli ? "Provider" : "API keys"}
+        note={
+          isCli
+            ? "This tool runs on this machine and uses its own login."
+            : "Manage your BYOK (Bring Your Own Key) vault securely."
+        }
+        action={
+          !isCli && (
+            <button type="button" className="keys-primary" onClick={focusKeyField}>
+              <Icon name="plus" size={15} />
+              <span>Add API key</span>
+            </button>
+          )
+        }
+      >
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <div className="keys-provider-head">
+              <div className="keys-provider-avatar" aria-hidden="true">{providerMonogram(activeProvider)}</div>
+              <div className="keys-provider-meta">
+                <div className="keys-provider-name">{activeProvider?.label || activeProvider?.id || "Provider"}</div>
+                <div className="keys-provider-endpoint">{activeProvider?.baseUrl || "No endpoint configured"}</div>
+              </div>
             </div>
           </div>
-          <div className="keys-provider-status">
+          <div className="settings-row-control keys-status-control">
             <span className={`keys-pill ${ready ? "is-active" : ""}`}>
               {ready && <Icon name="check" size={12} />}
               {ready ? (isCli ? "CLI ready" : "Active") : "Inactive"}
@@ -1291,256 +1277,285 @@ function AssistantPanel({
                     : "Not connected"}
             </span>
           </div>
-          {isCli ? (
-            <p className="keys-hint">
-              The command below is the tool's one-shot invocation. Its own login
-              is the credential; no API key is stored in Quill.
-            </p>
-          ) : (
-            <>
-              <div className="keys-secret">
-                <span className="keys-secret-text">
-                  {apiKey
-                    ? keyVisible
-                      ? apiKey
-                      : "•".repeat(12)
-                    : "sk-••••••••••••"}
-                </span>
-                <button
-                  type="button"
-                  className="keys-iconbtn"
-                  onClick={() => setKeyVisible((value) => !value)}
-                  aria-label={keyVisible ? "Hide key" : "Show key"}
-                >
-                  <Icon name={keyVisible ? "eye-off" : "eye"} size={17} />
-                </button>
-                <CopyButton value={apiKey} className="keys-iconbtn" label="Copy key" />
-              </div>
-              <div className="keys-actions">
-                <Button className="keys-btn keys-btn-solid" type="button" onClick={connect} disabled={!activeProvider}>
-                  Connect provider
-                </Button>
-                <Button
-                  className="keys-btn"
-                  type="button"
-                  onClick={onDisconnect}
-                  disabled={!activeProvider || !ready}
-                >
-                  Remove key
-                </Button>
-              </div>
-              {isOpenRouter && !ready && (
-                <div className="keys-openrouter">
-                  <p className="keys-hint">
-                    OpenRouter issues keys only to a signed-in account. Connect once and
-                    Quill stores the key it receives.
-                  </p>
-                  <Button
-                    className="keys-btn keys-btn-solid"
-                    type="button"
-                    onClick={connectOpenRouter}
-                    disabled={openRouterState === "waiting"}
-                  >
-                    {openRouterState === "waiting"
-                      ? "Waiting for OpenRouter…"
-                      : openRouterState === "error"
-                        ? "Try OpenRouter again"
-                        : "Connect to OpenRouter"}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </article>
+        </div>
 
-        <article className="keys-card keys-form-card">
-          <div className="keys-card-head">
-            <h3 className="keys-card-title">{isCli ? "Provider and model" : "Add or update key"}</h3>
-            <p className="keys-card-sub">
-              {isCli
-                ? "Choose the model this CLI should run. Its own login is the credential."
-                : "Configure the provider, model, endpoint and key."}
-            </p>
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="provider">Provider</label>
-            <Select
-              value={activeProvider?.id ?? ""}
-              onValueChange={async (value) => {
-                if (value.startsWith("preset:")) {
-                  const preset = PROVIDER_PRESETS.find((p) => p.key === value.slice(7));
-                  if (!preset) return;
-                  const sameEndpoint = (p) =>
-                    String(p.baseUrl || "").replace(/\/+$/, "") === preset.baseUrl.replace(/\/+$/, "");
-                  const existing = providers.find(sameEndpoint);
-                  const row =
-                    existing ??
-                    (await onCreateProvider?.({
-                      id: slugify(preset.label),
-                      label: preset.label,
-                      vendor: "compatible",
-                      protocol: "openai_chat",
-                      baseUrl: preset.baseUrl,
-                      defaultModel: preset.model,
-                      models: preset.models ?? [],
-                    }));
-                  if (!row) return;
-                  update("provider", row.id);
-                  setEndpointDraft(preset.baseUrl);
-                  setApiKey("");
-                  setConnectionState("idle");
-                  const ready = await onSelectProvider(row.id);
-                  setConnectionState(ready ? "ready" : "idle");
-                  return;
-                }
-                update("provider", value);
+        <SettingsRow
+          label="Provider"
+          htmlFor="provider"
+          description="The provider row requests are sent to."
+          controlClassName="grow"
+        >
+          <Select
+            value={activeProvider?.id ?? ""}
+            onValueChange={async (value) => {
+              if (value.startsWith("preset:")) {
+                const preset = PROVIDER_PRESETS.find((p) => p.key === value.slice(7));
+                if (!preset) return;
+                const sameEndpoint = (p) =>
+                  String(p.baseUrl || "").replace(/\/+$/, "") === preset.baseUrl.replace(/\/+$/, "");
+                const existing = providers.find(sameEndpoint);
+                const row =
+                  existing ??
+                  (await onCreateProvider?.({
+                    id: slugify(preset.label),
+                    label: preset.label,
+                    vendor: "compatible",
+                    protocol: "openai_chat",
+                    baseUrl: preset.baseUrl,
+                    defaultModel: preset.model,
+                    models: preset.models ?? [],
+                  }));
+                if (!row) return;
+                update("provider", row.id);
+                setEndpointDraft(preset.baseUrl);
                 setApiKey("");
                 setConnectionState("idle");
-                const ready = await onSelectProvider(value);
+                const ready = await onSelectProvider(row.id);
                 setConnectionState(ready ? "ready" : "idle");
-              }}
-            >
-              <SelectTrigger id="provider" className="keys-select">
-                <SelectValue placeholder="Select provider" />
-              </SelectTrigger>
-              <SelectContent>
-                {providers.map((provider) => (
-                  <SelectItem key={provider.id} value={provider.id}>
-                    {provider.label || provider.id}
-                  </SelectItem>
-                ))}
-                {PROVIDER_PRESETS.map((preset) => (
-                  <SelectItem key={preset.key} value={`preset:${preset.key}`}>
-                    {preset.label}…
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="model">Model</label>
-            <Select
-              value={activeProvider?.defaultModel ?? ""}
-              disabled={!providerId || !modelOptions.length}
-              onValueChange={(value) => onSelectModel?.(value)}
-            >
-              <SelectTrigger id="model" className="keys-select">
-                <SelectValue placeholder={modelsState === "loading" ? "Reading…" : "Select model"} />
-              </SelectTrigger>
-              <SelectContent>
-                {modelOptions.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {modelsState === "error" && !isPuter && (
-              <button className="keys-link" type="button" onClick={() => setModelsRevision((value) => value + 1)}>
-                Retry
-              </button>
-            )}
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="custom-model">Use another model</label>
-            <div className="keys-secret-row">
-              <input
-                id="custom-model"
-                className="keys-input"
-                type="text"
-                autoComplete="off"
-                spellCheck="false"
-                placeholder={isPuter ? "e.g. gpt-5.5 or claude-sonnet-5-5" : "provider/model"}
-                value={customModel}
-                onChange={(event) => setCustomModel(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    const value = customModel.trim();
-                    if (value) {
-                      onSelectModel?.(value);
-                      setCustomModel("");
-                    }
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="keys-btn keys-btn-solid"
-                disabled={!customModel.trim()}
-                onClick={() => {
-                  const value = customModel.trim();
-                  if (!value) return;
-                  onSelectModel?.(value);
-                  setCustomModel("");
-                }}
-              >
-                Use
-              </button>
-            </div>
-            {isPuter && (
-              <p className="keys-hint">
+                return;
+              }
+              update("provider", value);
+              setApiKey("");
+              setConnectionState("idle");
+              const ready = await onSelectProvider(value);
+              setConnectionState(ready ? "ready" : "idle");
+            }}
+          >
+            <SelectTrigger id="provider" className="keys-select">
+              <SelectValue placeholder="Select provider" />
+            </SelectTrigger>
+            <SelectContent>
+              {providers.map((provider) => (
+                <SelectItem key={provider.id} value={provider.id}>
+                  {provider.label || provider.id}
+                </SelectItem>
+              ))}
+              {PROVIDER_PRESETS.map((preset) => (
+                <SelectItem key={preset.key} value={`preset:${preset.key}`}>
+                  {preset.label}…
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label="Model"
+          htmlFor="model"
+          description="The model the assistant asks for by default."
+          controlClassName="grow"
+        >
+          <Select
+            value={activeProvider?.defaultModel ?? ""}
+            disabled={!providerId || !modelOptions.length}
+            onValueChange={(value) => onSelectModel?.(value)}
+          >
+            <SelectTrigger id="model" className="keys-select">
+              <SelectValue placeholder={modelsState === "loading" ? "Reading…" : "Select model"} />
+            </SelectTrigger>
+            <SelectContent>
+              {modelOptions.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {modelsState === "error" && !isPuter && (
+            <button className="keys-link" type="button" onClick={() => setModelsRevision((value) => value + 1)}>
+              Retry
+            </button>
+          )}
+        </SettingsRow>
+
+        <SettingsRow
+          label="Use another model"
+          htmlFor="custom-model"
+          description={
+            isPuter ? (
+              <>
                 Puter's full catalogue is at{' '}
-                <button className="link-button" type="button" onClick={() => openExternal("https://developer.puter.com/ai/models/")}>
+                <button
+                  className="link-button"
+                  type="button"
+                  onClick={() => openExternal("https://developer.puter.com/ai/models/")}
+                >
                   developer.puter.com/ai/models
                 </button>
                 . Any id there works here.
-              </p>
-            )}
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="thinking-model">Thinking model</label>
-            <Select
-              value={activeProvider?.thinkingModel || "__same__"}
-              disabled={!providerId || !modelOptions.length}
-              onValueChange={(value) => onSaveProvider?.({ thinkingModel: value === "__same__" ? "" : value })}
-            >
-              <SelectTrigger id="thinking-model" className="keys-select">
-                <SelectValue placeholder="Same as chat model" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__same__">Same as chat model</SelectItem>
-                {roleModelOptions.map((option) => (
-                  <SelectItem key={`thinking-${option}`} value={option}>{option}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="writing-model">Writing model</label>
-            <Select
-              value={activeProvider?.writingModel || "__same__"}
-              disabled={!providerId || !modelOptions.length}
-              onValueChange={(value) => onSaveProvider?.({ writingModel: value === "__same__" ? "" : value })}
-            >
-              <SelectTrigger id="writing-model" className="keys-select">
-                <SelectValue placeholder="Same as chat model" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__same__">Same as chat model</SelectItem>
-                {roleModelOptions.map((option) => (
-                  <SelectItem key={`writing-${option}`} value={option}>{option}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="keys-hint">Leave both on “Same as chat model” to use one model for thinking and writing.</p>
-          </div>
-          <div className="keys-field">
-            <label className="keys-label" htmlFor="endpoint">{isCli ? "Command" : "Endpoint"}</label>
+              </>
+            ) : (
+              "Type any model id the provider accepts."
+            )
+          }
+          controlClassName="grow"
+        >
+          <div className="keys-secret-row">
             <input
-              id="endpoint"
+              id="custom-model"
               className="keys-input"
-              type={isCli ? "text" : "url"}
-              value={endpointDraft}
-              placeholder={isCli ? "/path/to/tool run --format json" : "https://api.example.com/v1"}
-              onChange={(event) => setEndpointDraft(event.target.value)}
-              onBlur={saveEndpoint}
+              type="text"
+              autoComplete="off"
+              spellCheck="false"
+              placeholder={isPuter ? "e.g. gpt-5.5 or claude-sonnet-5-5" : "provider/model"}
+              value={customModel}
+              onChange={(event) => setCustomModel(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  const value = customModel.trim();
+                  if (value) {
+                    onSelectModel?.(value);
+                    setCustomModel("");
+                  }
+                }
+              }}
             />
+            <button
+              type="button"
+              className="keys-btn keys-btn-solid keys-use-btn"
+              disabled={!customModel.trim()}
+              onClick={() => {
+                const value = customModel.trim();
+                if (!value) return;
+                onSelectModel?.(value);
+                setCustomModel("");
+              }}
+            >
+              Use
+            </button>
           </div>
-          {!isCli && (
-            <>
-              <div className="keys-field">
-                <label className="keys-label" htmlFor="api-key">API key</label>
+        </SettingsRow>
+
+        <SettingsRow
+          label="Thinking model"
+          htmlFor="thinking-model"
+          description="Used for planning and research. Same as the chat model by default."
+          controlClassName="grow"
+        >
+          <Select
+            value={activeProvider?.thinkingModel || "__same__"}
+            disabled={!providerId || !modelOptions.length}
+            onValueChange={(value) => onSaveProvider?.({ thinkingModel: value === "__same__" ? "" : value })}
+          >
+            <SelectTrigger id="thinking-model" className="keys-select">
+              <SelectValue placeholder="Same as chat model" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__same__">Same as chat model</SelectItem>
+              {roleModelOptions.map((option) => (
+                <SelectItem key={`thinking-${option}`} value={option}>{option}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label="Writing model"
+          htmlFor="writing-model"
+          description="Leave both on “Same as chat model” to use one model for thinking and writing."
+          controlClassName="grow"
+        >
+          <Select
+            value={activeProvider?.writingModel || "__same__"}
+            disabled={!providerId || !modelOptions.length}
+            onValueChange={(value) => onSaveProvider?.({ writingModel: value === "__same__" ? "" : value })}
+          >
+            <SelectTrigger id="writing-model" className="keys-select">
+              <SelectValue placeholder="Same as chat model" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__same__">Same as chat model</SelectItem>
+              {roleModelOptions.map((option) => (
+                <SelectItem key={`writing-${option}`} value={option}>{option}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label={isCli ? "Command" : "Endpoint"}
+          htmlFor="endpoint"
+          description={isCli ? "The one-shot invocation Quill runs for each turn." : "The API base URL requests are sent to."}
+          controlClassName="grow"
+        >
+          <input
+            id="endpoint"
+            className="keys-input"
+            type={isCli ? "text" : "url"}
+            value={endpointDraft}
+            placeholder={isCli ? "/path/to/tool run --format json" : "https://api.example.com/v1"}
+            onChange={(event) => setEndpointDraft(event.target.value)}
+            onBlur={saveEndpoint}
+          />
+        </SettingsRow>
+
+        {isCli ? (
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <span className="settings-row-label">Authentication</span>
+              <small>
+                The command above is the tool's one-shot invocation. Its own login is the
+                credential; no API key is stored in Quill.
+              </small>
+            </div>
+            <div className="settings-row-control">
+              <span className={`settings-status${ready ? " connected" : ""}`}>
+                {ready ? "CLI ready" : "Login required"}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-label">Stored key</span>
+                <small>Masked until you reveal it. Copy it without editing the field below.</small>
+              </div>
+              <div className="settings-row-control grow">
+                <div className="keys-secret">
+                  <span className="keys-secret-text">
+                    {apiKey
+                      ? keyVisible
+                        ? apiKey
+                        : "•".repeat(12)
+                      : "sk-••••••••••••"}
+                  </span>
+                  <button
+                    type="button"
+                    className="keys-iconbtn"
+                    onClick={() => setKeyVisible((value) => !value)}
+                    aria-label={keyVisible ? "Hide key" : "Show key"}
+                  >
+                    <Icon name={keyVisible ? "eye-off" : "eye"} size={17} />
+                  </button>
+                  <CopyButton value={apiKey} className="keys-iconbtn" label="Copy key" />
+                </div>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <label className="settings-row-label" htmlFor="api-key">API key</label>
+                <small>
+                  The key is written to your operating system's credential store and used
+                  for requests to the provider above.
+                </small>
+                {isPuter && (
+                  <small>
+                    Puter bills model usage to your own account.{' '}
+                    <button
+                      className="link-button"
+                      type="button"
+                      onClick={() => openExternal("https://puter.com/dashboard#account")}
+                    >
+                      Create an auth token
+                    </button>{' '}
+                    in your dashboard, then paste it here.
+                  </small>
+                )}
+              </div>
+              <div className="settings-row-control grow keys-key-control">
                 <div className="keys-secret-row">
                   <input
                     id="api-key"
@@ -1554,180 +1569,149 @@ function AssistantPanel({
                       setConnectionState("idle");
                     }}
                   />
-                  <button type="button" className="keys-iconbtn" onClick={() => setKeyVisible((value) => !value)} aria-label={keyVisible ? "Hide key" : "Show key"}>
+                  <button
+                    type="button"
+                    className="keys-iconbtn"
+                    onClick={() => setKeyVisible((value) => !value)}
+                    aria-label={keyVisible ? "Hide key" : "Show key"}
+                  >
                     <Icon name={keyVisible ? "eye-off" : "eye"} size={17} />
                   </button>
                 </div>
+                <div className="keys-actions">
+                  <Button className="keys-btn keys-btn-solid" type="button" onClick={connect} disabled={!activeProvider}>
+                    Connect provider
+                  </Button>
+                  <Button
+                    className="keys-btn"
+                    type="button"
+                    onClick={onDisconnect}
+                    disabled={!activeProvider || !ready}
+                  >
+                    Remove key
+                  </Button>
+                </div>
+                {isOpenRouter && !ready && (
+                  <div className="keys-openrouter">
+                    <p className="keys-hint">
+                      OpenRouter issues keys only to a signed-in account. Connect once and
+                      Quill stores the key it receives.
+                    </p>
+                    <Button
+                      className="keys-btn keys-btn-solid"
+                      type="button"
+                      onClick={connectOpenRouter}
+                      disabled={openRouterState === "waiting"}
+                    >
+                      {openRouterState === "waiting"
+                        ? "Waiting for OpenRouter…"
+                        : openRouterState === "error"
+                          ? "Try OpenRouter again"
+                          : "Connect to OpenRouter"}
+                    </Button>
+                  </div>
+                )}
               </div>
-              <p className="keys-note">The key is written to your operating system's credential store and used for requests to the provider above.</p>
-              {isPuter && (
-                <p className="keys-hint">
-                  Puter bills model usage to your own account.{' '}
-                  <button className="link-button" type="button" onClick={() => openExternal("https://puter.com/dashboard#account")}>
-                    Create an auth token
-                  </button>{' '}
-                  in your dashboard, then paste it here.
-                </p>
-              )}
-            </>
-          )}
-        </article>
-      </div>
-      {/* One card for the behaviour rows, the way the reference closes its keys
-          page: a titled panel whose rows are divided rather than spaced. */}
-      <div className="keys-card keys-rows-card" ref={localToolsRef}>
-        <div className="keys-card-head">
-          <h3 className="keys-card-title">How keys are used</h3>
-          <p className="keys-card-sub">Usage, local tools and anything already installed on this machine.</p>
-        </div>
-      {/* Usage, in the shape of the reference table: the model, a segmented
-          spend bar against the daily cap, the raw numbers, and the provider's
-          list price. The bar is the number a reader can act on; the rest is
-          context for it. Price is the list rate per million (input/output) --
-          the on_demand tier bills $0. */}
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Usage</span>
-          <small>
-            {usage?.date && Number(usage.limit) > 0
-              ? `Tokens used today (${usage.date}), per model, against ${Number(usage.limit).toLocaleString()}.`
-              : "Tokens used today against the daily limit."}
-          </small>
-        </div>
-        <div className="settings-row-control">
-          <span className={`settings-status${usageRows.length ? " connected" : ""}`}>
-            {usageRows.length ? "Today" : "None yet"}
-          </span>
-        </div>
-      </div>
-      {usageRows.length > 0 && (
-        <div className="usage-table" aria-label="Token usage today">
-          {usageRows.map(({ model, total: used, prompt, completion, calls }) => {
-            const limit = Math.max(1, Number(usage?.limit) || 1);
-            const pct = Math.min(100, Math.round((used / limit) * 100));
-            return (
-              <div className="usage-row" key={model}>
-                <span className="usage-model" title={model}>{model}</span>
-                <span className="usage-bar" aria-hidden="true">
-                  <i data-level={pct > 75 ? "high" : "low"} style={{ width: `${Math.max(pct, 2)}%` }} />
-                </span>
-                <span className="usage-tokens">
-                  {used.toLocaleString()} <em>/ {limit.toLocaleString()}</em>
-                  <small>{prompt.toLocaleString()} in · {completion.toLocaleString()} out · {calls} call{calls === 1 ? "" : "s"}</small>
-                </span>
-                <span className="usage-price">{modelPrice(model)}</span>
-              </div>
-            );
-          })}
-          <div className="usage-mini-chart">
-            <UsageChart models={usageRows} theme={theme} width={520} compact />
-          </div>
-        </div>
-      )}
-      {/* Detection is a choice, not a fixture: off stops the probe entirely
-          (the same setting gates the scan in the shell) and hides the rows
-          below, so a reader who never wants local agents pays for none of it. */}
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Microphone</span>
-          <small>
-            Voice notes use the microphone only while the mic button is active.
-            Grant it now so the first recording does not stop for a permission prompt.
-          </small>
-        </div>
-        <div className="settings-row-control">
-          <span className={`settings-status${micState === "granted" ? " connected" : ""}`}>
-            {micState === "granted" ? "Granted" : micState === "denied" ? "Blocked" : micState === "unsupported" ? "Unsupported" : "Ask on first use"}
-          </span>
-          <button className="soft-button" type="button" onClick={requestMicrophone} disabled={micState === "granted"}>
-            {micState === "granted" ? "Ready" : "Allow microphone"}
-          </button>
-        </div>
-      </div>
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Local tools</span>
-          <small>Scan this machine for CLIs and local servers (Ollama, opencode, Codex, …).</small>
-        </div>
-        <div className="settings-row-control">
-          <Switch
-            checked={draft.localTools !== false}
-            onCheckedChange={(value) => update("localTools", value)}
-          />
-        </div>
-      </div>
-      {draft.localTools !== false && (<>
-      {/*
-        What is already installed, reported rather than offered as a menu of
-        things to install.
+            </div>
+          </>
+        )}
+      </SettingsGroup>
 
-        Both kinds are adoptable now, through different transports. A server
-        (Ollama, LM Studio) has an endpoint, so adopting it gives the picker
-        its model list. A CLI like `codex` or `opencode` has no endpoint but
-        has an `exec` -- its one-shot invocation -- and the sidecar's `cli`
-        protocol runs a turn through it directly, so adopting it creates a
-        provider that answers from the CLI's own login and needs no key.
-      */}
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">On this machine</span>
-          <small>
-            {local.length
-              ? "Found in your PATH and on the usual local ports."
-              : "A local model server needs no key, so it can answer with nothing else set up."}
-          </small>
-        </div>
-        <div className="settings-row-control">
-          <span className="settings-status">
-            {localTools.length
-              ? `${localTools.length} found`
-              : "None found"}
-          </span>
-        </div>
-      </div>
-      {localTools.map((tool) => {
-        // A CLI provider carries no baseUrl; it is routable through `exec`.
-        const adopted =
-          activeProvider?.id === tool.id && !!(tool.baseUrl || tool.exec);
-        const routable = !!(tool.models.length || tool.exec);
-        return (
-          <div className="settings-row" key={tool.id}>
-            <div className="settings-row-copy">
-              <span className="settings-row-label">{tool.label}</span>
-              <small>
-                {[
-                  tool.models.length
-                    ? `${tool.models.length} ${tool.models.length === 1 ? "model" : "models"}`
-                    : tool.exec
-                      ? "Answers turns through the CLI itself — no key needed"
-                      : "CLI only — nothing to route a turn to",
-                  tool.version && `v${tool.version}`,
-                  tool.command || (tool.models.length ? "running" : ""),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
+      <SettingsGroup
+        title="Local tools"
+        note="Installed CLIs and servers this machine can lend to Quill."
+        groupRef={localToolsRef}
+      >
+        <ToggleRow
+          id="local-tools"
+          label="Scan this machine"
+          description="Scan this machine for CLIs and local servers (Ollama, opencode, Codex, …)."
+          checked={draft.localTools !== false}
+          onChange={(value) => update("localTools", value)}
+        />
+        {draft.localTools !== false && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <span className="settings-row-label">On this machine</span>
+                <small>
+                  {local.length
+                    ? "Found in your PATH and on the usual local ports."
+                    : "A local model server needs no key, so it can answer with nothing else set up."}
+                </small>
+              </div>
+              <div className="settings-row-control">
+                <span className="settings-status">
+                  {localTools.length
+                    ? `${localTools.length} found`
+                    : "None found"}
+                </span>
+              </div>
             </div>
-            <div className="settings-row-control">
-              {routable ? (
-                <Button
-                  className="soft-button"
-                  type="button"
-                  onClick={() => onAdoptTool?.(tool)}
-                  title={adopted ? "Re-read the tool's model list" : "Use this tool"}
-                >
-                  {adopted ? "Refresh models" : "Use"}
-                </Button>
-              ) : (
-                <span className="settings-status">Not routable</span>
-              )}
-            </div>
+            {localTools.map((tool) => {
+              // A CLI provider carries no baseUrl; it is routable through `exec`.
+              const adopted =
+                activeProvider?.id === tool.id && !!(tool.baseUrl || tool.exec);
+              const routable = !!(tool.models.length || tool.exec);
+              return (
+                <div className="settings-row" key={tool.id}>
+                  <div className="settings-row-copy">
+                    <span className="settings-row-label">{tool.label}</span>
+                    <small>
+                      {[
+                        tool.models.length
+                          ? `${tool.models.length} ${tool.models.length === 1 ? "model" : "models"}`
+                          : tool.exec
+                            ? "Answers turns through the CLI itself — no key needed"
+                            : "CLI only — nothing to route a turn to",
+                        tool.version && `v${tool.version}`,
+                        tool.command || (tool.models.length ? "running" : ""),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </div>
+                  <div className="settings-row-control">
+                    {routable ? (
+                      <Button
+                        className="soft-button"
+                        type="button"
+                        onClick={() => onAdoptTool?.(tool)}
+                        title={adopted ? "Re-read the tool's model list" : "Use this tool"}
+                      >
+                        {adopted ? "Refresh models" : "Use"}
+                      </Button>
+                    ) : (
+                      <span className="settings-status">Not routable</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Voice"
+        note="Voice notes use the microphone only while the mic button is active. Grant it now so the first recording does not stop for a permission prompt."
+      >
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <span className="settings-row-label">Microphone</span>
+            <small>Asked for on first use unless granted here.</small>
           </div>
-        );
-      })}
-      </>)}
-      </div>
-    </>
+          <div className="settings-row-control">
+            <span className={`settings-status${micState === "granted" ? " connected" : ""}`}>
+              {micState === "granted" ? "Granted" : micState === "denied" ? "Blocked" : micState === "unsupported" ? "Unsupported" : "Ask on first use"}
+            </span>
+            <button className="soft-button" type="button" onClick={requestMicrophone} disabled={micState === "granted"}>
+              {micState === "granted" ? "Ready" : "Allow microphone"}
+            </button>
+          </div>
+        </div>
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -1757,10 +1741,11 @@ function AppearancePanel({
   onCustomThemesChange,
 }) {
   return (
-    <>
+    <div className="settings-panel-stack">
       {/* Full width and first: it is the one control here that cannot be judged
-          from a list of words. */}
-      <div className="settings-block">
+          from a list of words. A theme shelf needs the room; the group has no
+          heading of its own because ThemePicker names itself. */}
+      <SettingsGroup bodyClassName="settings-group-inset settings-group-theme">
         {/* `aria-labelledby` rather than `htmlFor`, and that is not a downgrade:
             a `<label for>` may only point at a labelable element, and the control
             here is a `role="radiogroup"` div. The association still exists, it is
@@ -1780,20 +1765,23 @@ function AppearancePanel({
           }}
           onCustomThemesChange={onCustomThemesChange}
         />
-      </div>
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <label className="settings-row-label" htmlFor="font">
-            Reading font
-          </label>
-          <small>Set in the editor and the library alike.</small>
-        </div>
-        <div className="settings-row-control">
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Reading"
+        note="Type and density for the editor and the library alike."
+      >
+        <SettingsRow
+          label="Reading font"
+          htmlFor="font"
+          description="Set in the editor and the library alike."
+          controlClassName="grow"
+        >
           <Select
             value={draft.font}
             onValueChange={(value) => update("font", value)}
           >
-            <SelectTrigger id="font" className="dialog-select">
+            <SelectTrigger id="font" className="keys-select">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1804,45 +1792,54 @@ function AppearancePanel({
               <SelectItem value="DM Mono">DM Mono</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-      </div>
-      <div className="settings-block">
-        <span className="field-label" id="density-label">
-          Library density
-        </span>
-        {/* Radix's own group, so the two cards are announced as one control with a
-            value rather than as two buttons -- the same reason the theme cards
-            below are a group and not a list. */}
-        <RadioGroup
-          id="density"
-          className="choice-cards density-cards"
-          aria-labelledby="density-label"
-          value={draft.density}
-          onValueChange={(value) => update("density", value)}
+        </SettingsRow>
+        <SettingsRow
+          label="Library density"
+          labelId="density-label"
+          description="How much of the shelf fits on one screen."
+          controlClassName="grow settings-row-control--cards"
         >
-          {DENSITIES.map((density) => (
-            <RadioGroupItem
-              key={density.id}
-              value={density.id}
-              indicator={false}
-              className="choice-card"
-            >
-              <DensityThumb density={density.id} />
-              <span className="choice-card-name">{density.label}</span>
-              <span className="choice-card-note">{density.note}</span>
-              <ChoiceBadge />
-            </RadioGroupItem>
-          ))}
-        </RadioGroup>
-      </div>
-      <BackgroundPicker
-        settings={draft}
-        onChange={applyPatch}
-        onPreview={onApplyTheme}
-        themeTokens={theme.tokens}
-        themeMode={theme.mode}
-      />
-    </>
+          {/* Radix's own group, so the two cards are announced as one control with a
+              value rather than as two buttons -- the same reason the theme cards
+              below are a group and not a list. */}
+          <RadioGroup
+            id="density"
+            className="choice-cards density-cards"
+            aria-labelledby="density-label"
+            value={draft.density}
+            onValueChange={(value) => update("density", value)}
+          >
+            {DENSITIES.map((density) => (
+              <RadioGroupItem
+                key={density.id}
+                value={density.id}
+                indicator={false}
+                className="choice-card"
+              >
+                <DensityThumb density={density.id} />
+                <span className="choice-card-name">{density.label}</span>
+                <span className="choice-card-note">{density.note}</span>
+                <ChoiceBadge />
+              </RadioGroupItem>
+            ))}
+          </RadioGroup>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Background"
+        note="Paper texture behind the editor and wallpaper behind the whole app."
+        bodyClassName="settings-group-inset"
+      >
+        <BackgroundPicker
+          settings={draft}
+          onChange={applyPatch}
+          onPreview={onApplyTheme}
+          themeTokens={theme.tokens}
+          themeMode={theme.mode}
+        />
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -1964,48 +1961,50 @@ function WritingPanel({ draft, update, documents = [] }) {
   };
 
   return (
-    <>
-      <ToggleRow
-        id="autosave"
-        label="Autosave edits"
-        description="Saves shortly after you stop typing."
-        checked={draft.autosave}
-        onChange={(value) => update("autosave", value)}
-      />
-      <ToggleRow
-        id="spellcheck"
-        label="Spellcheck"
-        description="Uses the system spellchecker."
-        checked={draft.spellcheck}
-        onChange={(value) => update("spellcheck", value)}
-      />
-      <ToggleRow
-        id="word-count"
-        label="Show word count"
-        description="In the editor status bar."
-        checked={draft.wordCount}
-        onChange={(value) => update("wordCount", value)}
-      />
-      <ToggleRow
-        id="natural-voice"
-        label="Natural voice"
-        description="Shorter sentences, active voice, no formulaic transitions."
-        checked={draft.naturalVoice !== false}
-        onChange={(value) => update("naturalVoice", value)}
-      />
-      <ToggleRow
-        id="completions"
-        label="Inline completions"
-        description="Ghost text after a pause. Tab accepts, Esc dismisses."
-        checked={draft.completions !== false}
-        onChange={(value) => update("completions", value)}
-      />
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <label className="settings-row-label">Completion pause</label>
-          <small>How long typing must stop before a suggestion is requested.</small>
-        </div>
-        <div className="settings-row-control">
+    <div className="settings-panel-stack">
+      <SettingsGroup
+        title="Editor"
+        note="How the writing surface behaves while you work."
+      >
+        <ToggleRow
+          id="autosave"
+          label="Autosave edits"
+          description="Saves shortly after you stop typing."
+          checked={draft.autosave}
+          onChange={(value) => update("autosave", value)}
+        />
+        <ToggleRow
+          id="spellcheck"
+          label="Spellcheck"
+          description="Uses the system spellchecker."
+          checked={draft.spellcheck}
+          onChange={(value) => update("spellcheck", value)}
+        />
+        <ToggleRow
+          id="word-count"
+          label="Show word count"
+          description="In the editor status bar."
+          checked={draft.wordCount}
+          onChange={(value) => update("wordCount", value)}
+        />
+        <ToggleRow
+          id="natural-voice"
+          label="Natural voice"
+          description="Shorter sentences, active voice, no formulaic transitions."
+          checked={draft.naturalVoice !== false}
+          onChange={(value) => update("naturalVoice", value)}
+        />
+        <ToggleRow
+          id="completions"
+          label="Inline completions"
+          description="Ghost text after a pause. Tab accepts, Esc dismisses."
+          checked={draft.completions !== false}
+          onChange={(value) => update("completions", value)}
+        />
+        <SettingsRow
+          label="Completion pause"
+          description="How long typing must stop before a suggestion is requested."
+        >
           <div className="settings-choice-group" role="group" aria-label="Completion pause">
             {[600, 900, 1400].map((delay) => (
               <button
@@ -2019,32 +2018,32 @@ function WritingPanel({ draft, update, documents = [] }) {
               </button>
             ))}
           </div>
-        </div>
-      </div>
-      <ToggleRow
-        id="format-imports"
-        label="Tidy imported formatting"
-        description="Strips Word and LaTeX leftovers on import."
-        checked={draft.formatOnImport !== false}
-        onChange={(value) => update("formatOnImport", value)}
-      />
-      <ToggleRow
-        id="reduce-motion"
-        label="Reduce motion"
-        description="Quieter transitions. The assistant keeps animating."
-        checked={draft.reduceMotion}
-        onChange={(value) => update("reduceMotion", value)}
-      />
-      <div className="settings-profile-card">
-        <div className="settings-profile-head">
-          <div>
-            <strong>Writing profile</strong>
-            <p>Studies only the documents in this library. It refreshes automatically each week and when your library changes, and is used to steer generated prose. When empty, long-form writing uses the built-in C6 readability profile.</p>
-          </div>
+        </SettingsRow>
+        <ToggleRow
+          id="format-imports"
+          label="Tidy imported formatting"
+          description="Strips Word and LaTeX leftovers on import."
+          checked={draft.formatOnImport !== false}
+          onChange={(value) => update("formatOnImport", value)}
+        />
+        <ToggleRow
+          id="reduce-motion"
+          label="Reduce motion"
+          description="Quieter transitions. The assistant keeps animating."
+          checked={draft.reduceMotion}
+          onChange={(value) => update("reduceMotion", value)}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Writing profile"
+        note="Studies only the documents in this library. It refreshes automatically each week and when your library changes, and is used to steer generated prose. When empty, long-form writing uses the built-in C6 readability profile."
+        action={
           <button className="soft-button" type="button" onClick={studyWriting} disabled={profileState === "loading"}>
             {profileState === "loading" ? "Studying…" : "Refresh now"}
           </button>
-        </div>
+        }
+      >
         {profileState === "error" && <p className="settings-profile-error">{profileError}</p>}
         {savedProfile ? (
           <div className="settings-profile-metrics">
@@ -2058,46 +2057,48 @@ function WritingPanel({ draft, update, documents = [] }) {
         ) : (
           <p className="settings-profile-empty">No personal profile yet. Long-form writing uses the built-in C6 readability profile. Build one to replace it with your own rhythm and vocabulary.</p>
         )}
-      </div>
-      <div className="settings-update-card">
-        <div>
-          <strong>Updates</strong>
-          <p>Check the public release feed. Quill never installs an update without showing you the version first.</p>
-          {updateInfo && (
-            <p className="settings-update-result">
-              {updateInfo.error
-                ? updateInfo.error
-                : updateInfo.available
-                  ? `Quill ${updateInfo.latest} is available (you have ${updateInfo.current}).`
-                  : `You are on the latest version (${updateInfo.current}).`}
-              {updateInfo?.available && !pendingUpdate && updateInfo.url && (
-                <> <button className="link-button" type="button" onClick={() => openExternal(updateInfo.url)}>Open release</button></>)}
-            </p>
-          )}
-          {installState === "downloading" && (
-            <p className="settings-update-result">
-              Downloading… {installProgress.total
-                ? `${Math.min(100, Math.round((installProgress.downloaded / installProgress.total) * 100))}%`
-                : `${Math.round(installProgress.downloaded / 1024)} KB`}
-            </p>
-          )}
-          {installState === "error" && (
-            <p className="settings-update-result">The download did not finish. Try again.</p>
-          )}
-        </div>
-        {pendingUpdate && installState !== "ready" ? (
-          <button className="soft-button" type="button" onClick={downloadUpdate} disabled={installState === "downloading"}>
-            {installState === "downloading" ? "Installing…" : "Download and install"}
-          </button>
-        ) : installState === "ready" ? (
-          <button className="soft-button" type="button" onClick={restartApp}>Restart Quill</button>
-        ) : (
-          <button className="soft-button" type="button" onClick={lookForUpdates} disabled={updateState === "loading"}>
-            {updateState === "loading" ? "Checking…" : "Check for updates"}
-          </button>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Updates"
+        note="Check the public release feed. Quill never installs an update without showing you the version first."
+        action={
+          pendingUpdate && installState !== "ready" ? (
+            <button className="soft-button" type="button" onClick={downloadUpdate} disabled={installState === "downloading"}>
+              {installState === "downloading" ? "Installing…" : "Download and install"}
+            </button>
+          ) : installState === "ready" ? (
+            <button className="soft-button" type="button" onClick={restartApp}>Restart Quill</button>
+          ) : (
+            <button className="soft-button" type="button" onClick={lookForUpdates} disabled={updateState === "loading"}>
+              {updateState === "loading" ? "Checking…" : "Check for updates"}
+            </button>
+          )
+        }
+      >
+        {updateInfo && (
+          <p className="settings-update-result">
+            {updateInfo.error
+              ? updateInfo.error
+              : updateInfo.available
+                ? `Quill ${updateInfo.latest} is available (you have ${updateInfo.current}).`
+                : `You are on the latest version (${updateInfo.current}).`}
+            {updateInfo?.available && !pendingUpdate && updateInfo.url && (
+              <> <button className="link-button" type="button" onClick={() => openExternal(updateInfo.url)}>Open release</button></>)}
+          </p>
         )}
-      </div>
-    </>
+        {installState === "downloading" && (
+          <p className="settings-update-result">
+            Downloading… {installProgress.total
+              ? `${Math.min(100, Math.round((installProgress.downloaded / installProgress.total) * 100))}%`
+              : `${Math.round(installProgress.downloaded / 1024)} KB`}
+          </p>
+        )}
+        {installState === "error" && (
+          <p className="settings-update-result">The download did not finish. Try again.</p>
+        )}
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -2160,32 +2161,34 @@ function SystemPanel({ active = true } = {}) {
   const checking = state === "loading";
 
   return (
-    <>
-      <div className="settings-banner" role="note">
-        <span className="settings-banner-mark" aria-hidden="true">
-          <Icon name="check" size={16} />
+    <div className="settings-panel-stack">
+      <div className="settings-note-card" role="note">
+        <span className="settings-note-mark" aria-hidden="true">
+          <Icon name="check" size={15} />
         </span>
         <div>
           <strong>These checks describe this computer</strong>
-          <div className="settings-banner-sub">
+          <p>
             They do not travel with a document. On a new machine, an API key or a
             local model is the only thing a reader has to set up before writing.
-          </div>
+          </p>
         </div>
       </div>
 
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Writing service</span>
-          <small>
-            {checking
+      <SettingsGroup
+        title="Services"
+        note="What this installation can reach right now."
+      >
+        <SettingsRow
+          label="Writing service"
+          description={
+            checking
               ? "Checking the local pipeline…"
               : serviceReady
                 ? "Running here. Quill starts it with the app and stops it on exit."
-                : "Not answering. Writing, chat and research all need it."}
-          </small>
-        </div>
-        <div className="settings-row-control">
+                : "Not answering. Writing, chat and research all need it."
+          }
+        >
           <span className={`settings-status${serviceReady ? " connected" : " error"}`}>
             {checking ? "Checking" : serviceReady ? "Running" : "Not running"}
           </span>
@@ -2197,15 +2200,13 @@ function SystemPanel({ active = true } = {}) {
           >
             {busy ? "Starting…" : "Restart"}
           </button>
-        </div>
-      </div>
-      {pipeline?.detail && <p className="system-detail">{pipeline.detail}</p>}
+        </SettingsRow>
+        {pipeline?.detail && <p className="system-detail">{pipeline.detail}</p>}
 
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Research search</span>
-          <small>
-            {checking
+        <SettingsRow
+          label="Research search"
+          description={
+            checking
               ? "Probing the configured search instance…"
               : !report
                 ? "The writing service is not running, so it cannot report the search backend yet."
@@ -2213,10 +2214,9 @@ function SystemPanel({ active = true } = {}) {
                   ? "SearXNG answered a live query. Research uses it before the scrapers."
                   : search?.configured
                     ? "SearXNG is not answering, so research falls back to DuckDuckGo and Bing."
-                    : "Search is switched off for this install."}
-          </small>
-        </div>
-        <div className="settings-row-control">
+                    : "Search is switched off for this install."
+          }
+        >
           <span className={`settings-status${searchOk ? " connected" : report && search?.configured ? " error" : ""}`}>
             {checking ? "Checking" : !report ? "Unknown" : searchOk ? "SearXNG" : search?.configured ? "Scrapers" : "Off"}
           </span>
@@ -2228,25 +2228,24 @@ function SystemPanel({ active = true } = {}) {
           >
             Check again
           </button>
-        </div>
-      </div>
-      {search && (
-        <p className="system-detail">
-          {searchOk
-            ? `${search.results} result${search.results === 1 ? "" : "s"} from ${search.url}`
-            : search.detail || search.url || "No search backend configured."}
-        </p>
-      )}
+        </SettingsRow>
+        {search && (
+          <p className="system-detail">
+            {searchOk
+              ? `${search.results} result${search.results === 1 ? "" : "s"} from ${search.url}`
+              : search.detail || search.url || "No search backend configured."}
+          </p>
+        )}
+      </SettingsGroup>
 
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">Generation ledger</span>
-          <small>
-            Every long-form write records one metadata row here. The prompt is
-            hashed, never copied.
-          </small>
-        </div>
-        <div className="settings-row-control">
+      <SettingsGroup
+        title="Records"
+        note="Local bookkeeping kept on this machine, not synced with your documents."
+      >
+        <SettingsRow
+          label="Generation ledger"
+          description="Every long-form write records one metadata row here. The prompt is hashed, never copied."
+        >
           <span className={`settings-status${report?.telemetry?.convexConfigured ? " connected" : ""}`}>
             {!report
               ? "Unknown"
@@ -2254,29 +2253,26 @@ function SystemPanel({ active = true } = {}) {
                 ? "Local + Convex"
                 : "Local only"}
           </span>
-        </div>
-      </div>
-      {report?.telemetry?.ledger && (
-        <p className="system-detail">{report.telemetry.ledger}</p>
-      )}
+        </SettingsRow>
+        {report?.telemetry?.ledger && (
+          <p className="system-detail">{report.telemetry.ledger}</p>
+        )}
 
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">This machine</span>
-          <small>
-            {report?.pipeline
+        <SettingsRow
+          label="This machine"
+          description={
+            report?.pipeline
               ? `${report.pipeline.platform} · Python ${report.pipeline.python} · app ${report.pipeline.version}`
-              : "Waiting for the writing service to report."}
-          </small>
-        </div>
-        <div className="settings-row-control">
+              : "Waiting for the writing service to report."
+          }
+        >
           <span className="settings-status">{checking ? "Checking" : state === "ready" ? "Reported" : "No report"}</span>
-        </div>
-      </div>
-      {report?.pipeline?.workspace && (
-        <p className="system-detail">{report.pipeline.workspace}</p>
-      )}
-    </>
+        </SettingsRow>
+        {report?.pipeline?.workspace && (
+          <p className="system-detail">{report.pipeline.workspace}</p>
+        )}
+      </SettingsGroup>
+    </div>
   );
 }
 
@@ -2294,17 +2290,9 @@ function SystemPanel({ active = true } = {}) {
  */
 function ToggleRow({ id, label, description, checked, onChange }) {
   return (
-    <div className="settings-row">
-      <div className="settings-row-copy">
-        <label className="settings-row-label" htmlFor={id}>
-          {label}
-        </label>
-        <small>{description}</small>
-      </div>
-      <div className="settings-row-control">
-        <Switch id={id} checked={checked} onCheckedChange={onChange} />
-      </div>
-    </div>
+    <SettingsRow label={label} htmlFor={id} description={description}>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </SettingsRow>
   );
 }
 

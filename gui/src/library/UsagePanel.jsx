@@ -3,6 +3,7 @@ import { Icon } from '../Icon.jsx'
 import { SegmentedControl } from './interior/SegmentedControl.jsx'
 import { ValueFlash } from './interior/ValueFlash.jsx'
 import { UsageChart, UsageHistoryChart } from './UsageChart.jsx'
+import { SettingsGroup, SettingsRow } from './settings-ui.jsx'
 import { Switch } from './ui/switch.jsx'
 import { usageStats } from '../platform/store.js'
 
@@ -61,11 +62,6 @@ function normaliseRow(model, value) {
     calls: Number(value.calls) || 0,
     estimated_calls: Number(value.estimated_calls) || 0,
   }
-}
-
-function shortModel(value) {
-  const text = String(value || '')
-  return text.length > 34 ? `${text.slice(0, 33)}…` : text
 }
 
 export function UsagePanel({ draft = {}, update } = {}) {
@@ -127,57 +123,66 @@ export function UsagePanel({ draft = {}, update } = {}) {
 
   if (state === 'loading' && !usage) {
     return (
-      <div className="usage-panel" aria-busy="true">
-        <div className="usage-summary">
-          {[0, 1, 2, 3].map((index) => <div className="usage-stat usage-stat--skeleton" key={index}><span /></div>)}
-        </div>
-        <div className="usage-card usage-card--skeleton"><span /></div>
+      <div className="settings-panel-stack" aria-busy="true">
+        <SettingsGroup title="Today" note="Tokens spent so far this UTC day.">
+          <div className="usage-summary">
+            {[0, 1, 2, 3].map((index) => <div className="usage-stat usage-stat--skeleton" key={index}><span /></div>)}
+          </div>
+        </SettingsGroup>
+        <SettingsGroup title="Usage by model" note="Today's calls grouped by the model that answered.">
+          <div className="usage-card usage-card--skeleton"><span /></div>
+        </SettingsGroup>
       </div>
     )
   }
 
   return (
-    <div className="usage-panel">
-      <div className="usage-summary">
-        <div className="usage-stat">
-          <span className="usage-stat-label">Total tokens</span>
-          <ValueFlash value={totals.total.toLocaleString()} />
-          <small>{usage?.date || 'No calls yet'}</small>
-        </div>
-        <div className="usage-stat">
-          <span className="usage-stat-label">Prompt / completion</span>
-          <strong className="usage-split">
-            <span>{totals.prompt.toLocaleString()}</span>
-            <em>/</em>
-            <span>{totals.completion.toLocaleString()}</span>
-          </strong>
-          <small>{totals.calls.toLocaleString()} call{totals.calls === 1 ? '' : 's'}</small>
-        </div>
-        <div className="usage-stat">
-          <span className="usage-stat-label">Estimated cost</span>
-          <ValueFlash value={formatCost(estimatedCost)} />
-          <small>{knownCosts.length ? 'list rates, not billed amounts' : 'no list price for these models'}</small>
-        </div>
-        <div className="usage-stat">
-          <span className="usage-stat-label">Daily limit</span>
-          <ValueFlash value={limit ? `${Math.round(share * 100)}%` : '—'} />
-          <div className="usage-limit" aria-hidden="true">
-            <i style={{ width: `${Math.max(share * 100, totals.total ? 2 : 0)}%` }} data-level={share > 0.75 ? 'high' : 'low'} />
+    <div className="settings-panel-stack">
+      <SettingsGroup
+        title="Today"
+        note="Tokens spent so far this UTC day, as the provider reports them."
+      >
+        <div className="usage-summary">
+          <div className="usage-stat">
+            <span className="usage-stat-label">Total tokens</span>
+            <ValueFlash value={totals.total.toLocaleString()} />
+            <small>{usage?.date || 'No calls yet'}</small>
           </div>
-          <small>{limit ? `${limit.toLocaleString()} tokens` : 'no limit configured'}</small>
+          <div className="usage-stat">
+            <span className="usage-stat-label">Prompt / completion</span>
+            <strong className="usage-split">
+              <span>{totals.prompt.toLocaleString()}</span>
+              <em>/</em>
+              <span>{totals.completion.toLocaleString()}</span>
+            </strong>
+            <small>{totals.calls.toLocaleString()} call{totals.calls === 1 ? '' : 's'}</small>
+          </div>
+          <div className="usage-stat">
+            <span className="usage-stat-label">Estimated cost</span>
+            <ValueFlash value={formatCost(estimatedCost)} />
+            <small>{knownCosts.length ? 'list rates, not billed amounts' : 'no list price for these models'}</small>
+          </div>
+          <div className="usage-stat">
+            <span className="usage-stat-label">Daily limit</span>
+            <ValueFlash value={limit ? `${Math.round(share * 100)}%` : '—'} />
+            <div className="usage-limit" aria-hidden="true">
+              <i style={{ width: `${Math.max(share * 100, totals.total ? 2 : 0)}%` }} data-level={share > 0.75 ? 'high' : 'low'} />
+            </div>
+            <small>{limit ? `${limit.toLocaleString()} tokens` : 'no limit configured'}</small>
+          </div>
         </div>
-      </div>
+      </SettingsGroup>
 
-      <div className="usage-card">
-        <div className="usage-card-head">
-          <div>
-            <h3>Usage by model</h3>
-            <p>
-              {usage?.date ? `Today, ${usage.date}` : 'Today'}
-              {activeDays ? ` · ${activeDays} active day${activeDays === 1 ? '' : 's'} in the last 14` : ''}
-              {totals.estimated_calls ? ` · ${totals.estimated_calls} estimated call${totals.estimated_calls === 1 ? '' : 's'}` : ''}
-            </p>
-          </div>
+      <SettingsGroup
+        title="Usage by model"
+        note={
+          <>
+            {usage?.date ? `Today, ${usage.date}` : 'Today'}
+            {activeDays ? ` · ${activeDays} active day${activeDays === 1 ? '' : 's'} in the last 14` : ''}
+            {totals.estimated_calls ? ` · ${totals.estimated_calls} estimated call${totals.estimated_calls === 1 ? '' : 's'}` : ''}
+          </>
+        }
+        action={
           <div className="usage-card-actions">
             <SegmentedControl
               label="Usage chart range"
@@ -192,8 +197,8 @@ export function UsagePanel({ draft = {}, update } = {}) {
               <Icon name="revise" size={13} />
             </button>
           </div>
-        </div>
-
+        }
+      >
         {!models.length ? (
           <div className="usage-empty">
             <Icon name="grid" size={20} />
@@ -240,29 +245,27 @@ export function UsagePanel({ draft = {}, update } = {}) {
             </div>
           </>
         )}
-      </div>
+      </SettingsGroup>
 
       {/* A budget switch, not a second assistant. It trims the draft, caps the
           answer and skips the optional gap-research round, so the same turn
           costs fewer tokens without changing which model answered. */}
-      <div className="usage-card usage-saving">
-        <div className="usage-saving-copy">
-          <span className="usage-stat-label">Token saving mode</span>
-          <strong>Spend less on every turn</strong>
-          <p>
-            Sends a shorter draft, caps the answer at about 900 tokens and skips the optional
-            second research pass. Answers are shorter; the model is the same.
-          </p>
-        </div>
-        <div className="usage-saving-control">
-          <Switch
-            id="token-saving"
-            checked={Boolean(draft.tokenSaving)}
-            onCheckedChange={(value) => update?.('tokenSaving', value)}
-          />
-          <label htmlFor="token-saving">{draft.tokenSaving ? 'On' : 'Off'}</label>
-        </div>
-      </div>
+      <SettingsGroup title="Token saving mode">
+        <SettingsRow
+          label="Spend less on every turn"
+          htmlFor="token-saving"
+          description="Sends a shorter draft, caps the answer at about 900 tokens and skips the optional second research pass. Answers are shorter; the model is the same."
+        >
+          <div className="usage-saving-control">
+            <Switch
+              id="token-saving"
+              checked={Boolean(draft.tokenSaving)}
+              onCheckedChange={(value) => update?.('tokenSaving', value)}
+            />
+            <span className="usage-toggle-state" aria-hidden="true">{draft.tokenSaving ? 'On' : 'Off'}</span>
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
 
       <p className="usage-footnote">
         Prompt / completion are split as the provider reports them. Calls marked * had no provider usage and are estimated
