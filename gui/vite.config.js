@@ -3,6 +3,14 @@ import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
 const host = process.env.TAURI_DEV_HOST
+const sidecarTarget = process.env.QUILL_API_URL || 'http://127.0.0.1:8000'
+const sidecarProxy = {
+  '/api': {
+    target: sidecarTarget,
+    changeOrigin: true,
+    rewrite: (path) => path.replace(/^\/api/, ''),
+  },
+}
 
 export default defineConfig({
   plugins: [tailwindcss()],
@@ -28,6 +36,10 @@ export default defineConfig({
     watch: {
       ignored: ['**/src-tauri/**'],
     },
+    proxy: sidecarProxy,
+  },
+  preview: {
+    proxy: sidecarProxy,
   },
   envPrefix: ['VITE_', 'TAURI_ENV_PLATFORM', 'TAURI_'],
   build: {

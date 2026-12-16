@@ -35,6 +35,21 @@ import { RadioGroup, RadioGroupItem } from './ui/radio-group.jsx'
 import { Switch } from './ui/switch.jsx'
 import { profileWritingStyle, checkUpdates, openExternal, updateAvailable, installUpdate, restartApp } from '../platform/store.js'
 import { notify } from './toast.js'
+import dropboxConnector from "./connectors/dropbox.js";
+import orcidConnector, {
+  connectOrcid,
+  disconnectOrcid,
+  describeOrcidStatus,
+  getOrcidStatus,
+  orcidProfileUrl,
+  testOrcidConnection,
+} from "./connectors/orcid.js";
+import zoteroConnector, {
+  connect as connectZotero,
+  disconnect as disconnectZotero,
+  status as getZoteroStatus,
+  test as testZoteroConnection,
+} from "./connectors/zotero.js";
 
 /**
  * The sections, and the only list of them.
@@ -340,30 +355,457 @@ const AVAILABLE_CONNECTORS = [
     description: "Import and export documents without leaving the desk.",
     setup: "https://drive.google.com",
   },
-  {
-    id: "dropbox",
-    name: "Dropbox",
-    icon: "dropbox",
-    description: "Back up the library and restore older versions.",
-    setup: "https://www.dropbox.com/home",
-  },
-  {
-    id: "zotero",
-    name: "Zotero",
-    mark: "Z",
-    color: "#cc2936",
-    description: "Pull references and citations straight into the bibliography.",
-    setup: "https://www.zotero.org/settings/keys",
-  },
-  {
-    id: "orcid",
-    name: "ORCID",
-    mark: "iD",
-    color: "#6f8f1f",
-    description: "Link your author identity and publication record.",
-    setup: "https://orcid.org/",
-  },
 ]
+
+const LIBRARY_CONNECTOR_COUNT = 4
+
+const connectorError = (failure, fallback) => (
+  typeof failure === "string" && failure.trim()
+    ? failure
+    : failure?.message || fallback
+)
+
+function ConnectorHeader({ connector, connected, link, idleLabel = "Not connected" }) {
+  return (
+    <div className="connector-head">
+      <div
+        className={`connector-mark${connector.icon ? " connector-mark--logo" : ""}`}
+        style={connector.icon ? undefined : { background: connector.color }}
+        aria-hidden="true"
+      >
+        {connector.icon ? <Icon name={connector.icon} size={26} /> : connector.mark}
+      </div>
+      <div className="connector-copy">
+        <div className="connector-title-row">
+          <strong>{connector.name}</strong>
+          {link && (
+            <button className="connector-link" type="button" onClick={() => openExternal(link.url)}>
+              {link.label} <span aria-hidden="true">↗</span>
+            </button>
+          )}
+        </div>
+        <p>{connector.description}</p>
+      </div>
+      <span className={`connector-pill ${connected ? "is-connected" : "is-idle"}`}>
+        {connected ? "Connected" : idleLabel}
+      </span>
+    </div>
+  )
+}
+
+function DropboxCard({ onConnected }) {
+  const [status, setStatus] = useState({ connected: false, accountName: null, email: null, updatedAt: null });
+  const [state, setState] = useState("idle");
+  const [error, setError] = useState("");
+  const [testResult, setTestResult] = useState(null);
+  const connectedRef = useRef(onConnected);
+  connectedRef.current = onConnected;
+
+  useEffect(() => {
+    let cancelled = false;
+    dropboxConnector.getStatus()
+      .then((value) => {
+        if (cancelled) return;
+        const next = { connected: false, accountName: null, email: null, updatedAt: null, ...(value || {}) };
+        setStatus(next);
+        connectedRef.current?.(Boolean(next.connected));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const connect = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      const next = await dropboxConnector.connect();
+      const merged = { connected: true, accountName: null, email: null, ...(next || {}) };
+      setStatus(merged);
+      onConnected?.(Boolean(merged.connected));
+      setState("ready");
+    } catch (failure) {
+      setError(connectorError(failure, "Dropbox sign-in failed."));
+      setState("error");
+    }
+  };
+
+  const disconnect = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      await dropboxConnector.disconnect();
+      setStatus({ connected: false, accountName: null, email: null, updatedAt: null });
+      onConnected?.(false);
+      setState("idle");
+    } catch (failure) {
+      setError(connectorError(failure, "Could not disconnect Dropbox."));
+      setState("error");
+    }
+  };
+
+  const test = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      const result = await dropboxConnector.testConnection();
+      setTestResult(result);
+      if (result?.ok) setStatus((current) => ({
+        ...current,
+        connected: true,
+        accountName: result.accountName ?? current.accountName,
+        email: result.email ?? current.email,
+      }));
+    } catch (failure) {
+      setError(connectorError(failure, "Dropbox connection test failed."));
+    } finally {
+      setState("idle");
+    }
+  };
+
+  return (
+    <article className={`connector-row${status.connected ? " is-connected" : ""}`}>
+      <ConnectorHeader
+        connector={dropboxConnector}
+        connected={status.connected}
+        link={{ label: "Dropbox console", url: dropboxConnector.setup }}
+      />
+      <div className="connector-meta">
+        <span>{status.connected
+          ? `Signed in as ${status.accountName || "Dropbox account"}${status.email ? ` · ${status.email}` : ""}`
+          : "OAuth 2 with PKCE; register the loopback redirect URI in the Dropbox console"}</span>
+        <span>{status.connected ? "Token stored in the system credential vault" : "Needs QUILL_DROPBOX_APP_KEY"}</span>
+      </div>
+      <div className="connector-footer">
+        <span className="connector-soon">{status.connected ? "Enabled" : "Not connected"}</span>
+        <div className="connector-actions">
+          {status.connected && (
+            <>
+              <button className="connector-action" type="button" onClick={test} disabled={state === "waiting"}>
+                <Icon name="check" size={13} /> {state === "waiting" ? "Testing…" : "Test connection"}
+              </button>
+              <button className="connector-action" type="button" onClick={disconnect} disabled={state === "waiting"}>
+                Disconnect
+              </button>
+            </>
+          )}
+          {!status.connected && (
+            <button className="connector-cta" type="button" onClick={connect} disabled={state === "waiting"}>
+              <Icon name="sparkle" size={14} />
+              {state === "waiting" ? "Waiting for your browser…" : "Connect with Dropbox"}
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <p className="settings-profile-error" role="alert">{error}</p>}
+      {testResult && (
+        <p className={`connector-result${testResult.ok ? " is-ok" : ""}`} role="status">
+          {testResult.message || (testResult.ok ? "Dropbox connection OK" : "Dropbox connection test failed.")}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function ZoteroCard({ onConnected }) {
+  const [status, setStatus] = useState({ connected: false, userID: null, username: null, libraryType: null, libraryID: null });
+  const [apiKey, setApiKey] = useState("");
+  const [userID, setUserID] = useState("");
+  const [libraryType, setLibraryType] = useState("user");
+  const [libraryID, setLibraryID] = useState("");
+  const [state, setState] = useState("idle");
+  const [error, setError] = useState("");
+  const [testResult, setTestResult] = useState(null);
+  const connectedRef = useRef(onConnected);
+  connectedRef.current = onConnected;
+
+  useEffect(() => {
+    let cancelled = false;
+    getZoteroStatus()
+      .then((value) => {
+        if (cancelled) return;
+        const next = { connected: false, userID: null, username: null, libraryType: null, libraryID: null, ...(value || {}) };
+        setStatus(next);
+        connectedRef.current?.(Boolean(next.connected));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const connect = async (event) => {
+    event.preventDefault();
+    setState("connecting");
+    setError("");
+    setTestResult(null);
+    try {
+      const next = await connectZotero({ apiKey, userID, libraryType, libraryID });
+      setStatus({ connected: false, userID: null, username: null, libraryType: null, libraryID: null, ...(next || {}) });
+      onConnected?.(Boolean(next?.connected ?? true));
+      setApiKey("");
+      setUserID("");
+      setLibraryID("");
+      setState("ready");
+    } catch (failure) {
+      setError(connectorError(failure, "Zotero connection failed."));
+      setState("error");
+    }
+  };
+
+  const disconnect = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      await disconnectZotero();
+      setStatus({ connected: false, userID: null, username: null, libraryType: null, libraryID: null });
+      onConnected?.(false);
+      setState("idle");
+    } catch (failure) {
+      setError(connectorError(failure, "Could not disconnect Zotero."));
+      setState("error");
+    }
+  };
+
+  const test = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      const result = await testZoteroConnection();
+      setTestResult(result);
+    } catch (failure) {
+      setError(connectorError(failure, "Zotero connection test failed."));
+    } finally {
+      setState("idle");
+    }
+  };
+
+  const libraryLabel = status.libraryType === "group" && status.libraryID
+    ? `Group library ${status.libraryID}`
+    : "Personal library";
+
+  return (
+    <article className={`connector-row${status.connected ? " is-connected" : ""}`}>
+      <ConnectorHeader
+        connector={zoteroConnector}
+        connected={status.connected}
+        link={{ label: "Create API key", url: zoteroConnector.setupUrl || zoteroConnector.setup }}
+      />
+      <div className="connector-meta">
+        <span>{status.connected
+          ? `Signed in as ${status.username || `user ${status.userID}`}${status.userID ? ` · ${status.userID}` : ""}`
+          : "API key connection · Zotero offers OAuth 1.0a only, not OAuth 2.0"}</span>
+        <span>{status.connected ? `${libraryLabel} · key stored in the system credential vault` : "Key is stored in the system credential vault"}</span>
+      </div>
+      {!status.connected && (
+        <form className="connector-form" onSubmit={connect}>
+          <p className="connector-note">
+            {zoteroConnector.auth?.note || "Zotero connects with an API key you create on zotero.org."}{" "}
+            <button className="link-button" type="button" onClick={() => openExternal(zoteroConnector.setupUrl || "https://www.zotero.org/settings/keys/new")}>
+              Create a Zotero API key
+            </button>
+          </p>
+          <div className="connector-field-grid">
+            <label className="connector-field" htmlFor="zotero-api-key">
+              <span>Zotero API key</span>
+              <input
+                id="zotero-api-key"
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder="Paste your Zotero API key"
+                autoComplete="off"
+                required
+              />
+            </label>
+            <label className="connector-field" htmlFor="zotero-user-id">
+              <span>User ID (optional)</span>
+              <input
+                id="zotero-user-id"
+                type="text"
+                inputMode="numeric"
+                value={userID}
+                onChange={(event) => setUserID(event.target.value)}
+                placeholder="Detected from the key"
+                autoComplete="off"
+              />
+            </label>
+            <label className="connector-field" htmlFor="zotero-library-type">
+              <span>Library</span>
+              <select id="zotero-library-type" value={libraryType} onChange={(event) => setLibraryType(event.target.value)}>
+                <option value="user">Personal library</option>
+                <option value="group">Group library</option>
+              </select>
+            </label>
+            {libraryType === "group" && (
+              <label className="connector-field" htmlFor="zotero-library-id">
+                <span>Group ID</span>
+                <input
+                  id="zotero-library-id"
+                  type="text"
+                  inputMode="numeric"
+                  value={libraryID}
+                  onChange={(event) => setLibraryID(event.target.value)}
+                  placeholder="Numeric group ID"
+                  required
+                />
+              </label>
+            )}
+          </div>
+          <div className="connector-actions">
+            <button className="connector-cta" type="submit" disabled={state === "connecting" || state === "waiting"}>
+              <Icon name="sparkle" size={14} />
+              {state === "connecting" ? "Checking key…" : "Connect Zotero"}
+            </button>
+          </div>
+        </form>
+      )}
+      <div className="connector-footer">
+        <span className="connector-soon">{status.connected ? "Enabled" : "Not connected"}</span>
+        <div className="connector-actions">
+          {status.connected && (
+            <>
+              <button className="connector-action" type="button" onClick={test} disabled={state === "waiting"}>
+                <Icon name="check" size={13} /> {state === "waiting" ? "Testing…" : "Test connection"}
+              </button>
+              <button className="connector-action" type="button" onClick={() => openExternal(zoteroConnector.accountUrl || "https://www.zotero.org/settings/keys")}>
+                <Icon name="share" size={13} /> Manage keys
+              </button>
+              <button className="connector-action" type="button" onClick={disconnect} disabled={state === "waiting"}>
+                Disconnect
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && <p className="settings-profile-error" role="alert">{error}</p>}
+      {testResult && (
+        <p className={`connector-result${testResult.ok ? " is-ok" : ""}`} role="status">
+          {testResult.message || (testResult.ok ? "Zotero connection OK" : "Zotero connection test failed.")}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function OrcidCard({ onConnected }) {
+  const [status, setStatus] = useState({ connected: false, orcid: null, displayName: null, updatedAt: null });
+  const [state, setState] = useState("idle");
+  const [error, setError] = useState("");
+  const [testResult, setTestResult] = useState(null);
+  const connectedRef = useRef(onConnected);
+  connectedRef.current = onConnected;
+
+  useEffect(() => {
+    let cancelled = false;
+    getOrcidStatus()
+      .then((value) => {
+        if (cancelled) return;
+        setStatus(value);
+        connectedRef.current?.(Boolean(value.connected));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const connect = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      const next = await connectOrcid();
+      setStatus(next);
+      onConnected?.(Boolean(next?.connected ?? true));
+      setState("ready");
+    } catch (failure) {
+      setError(connectorError(failure, "ORCID sign-in failed."));
+      setState("error");
+    }
+  };
+
+  const disconnect = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      await disconnectOrcid();
+      setStatus({ connected: false, orcid: null, displayName: null, updatedAt: null });
+      onConnected?.(false);
+      setState("idle");
+    } catch (failure) {
+      setError(connectorError(failure, "Could not disconnect ORCID."));
+      setState("error");
+    }
+  };
+
+  const test = async () => {
+    setState("waiting");
+    setError("");
+    setTestResult(null);
+    try {
+      const result = await testOrcidConnection();
+      setTestResult(result);
+    } catch (failure) {
+      setError(connectorError(failure, "ORCID connection test failed."));
+    } finally {
+      setState("idle");
+    }
+  };
+
+  return (
+    <article className={`connector-row${status.connected ? " is-connected" : ""}`}>
+      <ConnectorHeader
+        connector={orcidConnector}
+        connected={status.connected}
+        link={{ label: "ORCID record", url: orcidProfileUrl(status.orcid) }}
+      />
+      <div className="connector-meta">
+        <span>{status.connected ? describeOrcidStatus(status) : "OAuth sign-in in your browser with a loopback callback"}</span>
+        <span>{status.connected ? "Token stored in the system credential vault" : "Needs QUILL_ORCID_CLIENT_ID and QUILL_ORCID_CLIENT_SECRET"}</span>
+      </div>
+      {!status.connected && (
+        <p className="connector-note">
+          Connect your ORCID iD and allow Quill to read your public author record.{" "}
+          <button className="link-button" type="button" onClick={() => openExternal(orcidConnector.docs || "https://info.orcid.org/documentation/integration-guide/orcid-oauth-sign-in-guidelines/")}>
+            ORCID sign-in guide
+          </button>
+        </p>
+      )}
+      <div className="connector-footer">
+        <span className="connector-soon">{status.connected ? "Enabled" : "Not connected"}</span>
+        <div className="connector-actions">
+          {status.connected && (
+            <>
+              <button className="connector-action" type="button" onClick={test} disabled={state === "waiting"}>
+                <Icon name="check" size={13} /> {state === "waiting" ? "Testing…" : "Test connection"}
+              </button>
+              <button className="connector-action" type="button" onClick={() => openExternal(orcidProfileUrl(status.orcid))}>
+                <Icon name="share" size={13} /> Open record
+              </button>
+              <button className="connector-action" type="button" onClick={disconnect} disabled={state === "waiting"}>
+                Disconnect
+              </button>
+            </>
+          )}
+          {!status.connected && (
+            <button className="connector-cta" type="button" onClick={connect} disabled={state === "waiting"}>
+              <Icon name="sparkle" size={14} />
+              {state === "waiting" ? "Waiting for your browser…" : "Connect with ORCID"}
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <p className="settings-profile-error" role="alert">{error}</p>}
+      {testResult && (
+        <p className={`connector-result${testResult.ok ? " is-ok" : ""}`} role="status">
+          {testResult.message || (testResult.ok ? "ORCID connection OK" : "ORCID connection test failed.")}
+        </p>
+      )}
+    </article>
+  );
+}
 
 function ConnectorsPanel({
   providers = [],
@@ -380,6 +822,9 @@ function ConnectorsPanel({
   const [testResult, setTestResult] = useState("");
   const [lastChecked, setLastChecked] = useState("");
   const [puterConnected, setPuterConnected] = useState(false);
+  const [dropboxConnected, setDropboxConnected] = useState(false);
+  const [zoteroConnected, setZoteroConnected] = useState(false);
+  const [orcidConnected, setOrcidConnected] = useState(false);
   const openrouter = providers.find((provider) => /openrouter\.ai/i.test(provider.baseUrl || ""));
   const puter = providers.find((provider) => /api\.puter\.com\/puterai\/openai\/v1/i.test(provider.baseUrl || ""));
 
@@ -492,14 +937,15 @@ function ConnectorsPanel({
   };
 
   const manage = () => openExternal("https://openrouter.ai/keys");
-  const summaryConnected = (connected ? 1 : 0) + (puterConnected ? 1 : 0);
+  const summaryConnected = (connected ? 1 : 0) + (puterConnected ? 1 : 0)
+    + (dropboxConnected ? 1 : 0) + (zoteroConnected ? 1 : 0) + (orcidConnected ? 1 : 0);
 
   return (
     <div className="settings-panel-stack">
       <div className="connector-summary">
         <div className="connector-summary-copy">
           <strong>{summaryConnected} connected</strong>
-          <span>· {AVAILABLE_CONNECTORS.length} available</span>
+          <span>· {LIBRARY_CONNECTOR_COUNT} available</span>
         </div>
         <div className="connector-meter" aria-hidden="true">
           <i className="is-connected" data-on={summaryConnected ? "" : undefined} />
@@ -645,6 +1091,9 @@ function ConnectorsPanel({
             </div>
           </article>
         ))}
+        <DropboxCard onConnected={setDropboxConnected} />
+        <ZoteroCard onConnected={setZoteroConnected} />
+        <OrcidCard onConnected={setOrcidConnected} />
       </SettingsGroup>
     </div>
   );

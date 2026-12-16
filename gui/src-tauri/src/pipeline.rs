@@ -764,7 +764,11 @@ pub async fn api_transcribe(
     if audio.trim().is_empty() {
         return Err(AppError::Validation("no audio to transcribe".into()));
     }
-    let _ = ensure_started(&app).await;
+    if let Err(reason) = ensure_started(&app).await {
+        return Err(AppError::Other(format!(
+            "the local writing service could not start, so the voice note was not transcribed: {reason}"
+        )));
+    }
     let provider = resolve_provider(&state.pool).await?;
     let client = reqwest::Client::builder()
         .connect_timeout(SIDECAR_CONNECT_TIMEOUT)
@@ -781,9 +785,25 @@ pub async fn api_transcribe(
         }))
         .send()
         .await
-        .map_err(|_| AppError::Offline)?;
+        .map_err(|err| {
+            if err.is_connect() {
+                AppError::Other(
+                    "The local writing service is not running, so the voice note could not be transcribed."
+                        .into(),
+                )
+            } else if err.is_timeout() {
+                AppError::Other(
+                    "The recording took too long to transcribe. Try a shorter clip.".into(),
+                )
+            } else {
+                AppError::Other(format!("transcription request failed: {err}"))
+            }
+        })?;
     let status = response.status();
-    let payload: serde_json::Value = response.json().await.map_err(map_transport)?;
+    let payload: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|err| AppError::Other(format!("the transcription response was unreadable: {err}")))?;
     if !status.is_success() {
         let message = payload
             .get("error")

@@ -2,8 +2,10 @@
  * A minimal WAV recorder for webviews without MediaRecorder.
  *
  * WebKitGTK can expose getUserMedia and Web Audio while leaving MediaRecorder
- * undefined. Capturing PCM through a ScriptProcessor and encoding a mono
- * 16-bit WAV is enough for a short voice note and keeps the same upload path.
+ * undefined -- or defining it while start() throws NotSupportedError because
+ * the platform's GStreamer recorder element is unavailable. Capturing PCM
+ * through a ScriptProcessor and encoding a mono 16-bit WAV is enough for a
+ * short voice note and keeps the same upload path.
  */
 
 export function encodeWav(samples, sampleRate) {
@@ -78,4 +80,68 @@ export function startWavRecording(stream) {
       return encodeWav(samples, sampleRate)
     },
   }
+}
+
+
+/** MediaRecorder container types we can hand to the transcription endpoint. */
+export const MEDIA_RECORDER_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+]
+
+/**
+ * Try to start MediaRecorder. Returns the started recorder, or null when the
+ * constructor is missing or start() throws (WebKitGTK without its GStreamer
+ * transcode element exposes MediaRecorder but cannot record with it).
+ */
+export function startMediaRecorder(stream, {
+  onData,
+  onStop,
+  MediaRecorderClass = typeof window !== 'undefined' && typeof window.MediaRecorder === 'function'
+    ? window.MediaRecorder
+    : globalThis.MediaRecorder,
+} = {}) {
+  if (typeof MediaRecorderClass !== 'function') return null
+
+  const mimeType = MEDIA_RECORDER_TYPES.find(
+    (type) => MediaRecorderClass.isTypeSupported?.(type),
+  ) || ''
+
+  let recorder = null
+  try {
+    recorder = mimeType
+      ? new MediaRecorderClass(stream, { mimeType })
+      : new MediaRecorderClass(stream)
+    recorder.ondataavailable = onData
+    recorder.onstop = onStop
+    recorder.start()
+    return recorder
+  } catch {
+    if (recorder) {
+      recorder.ondataavailable = null
+      recorder.onstop = null
+      try {
+        if (recorder.state !== 'inactive') recorder.stop()
+      } catch {
+        /* already dead */
+      }
+    }
+    return null
+  }
+}
+
+/** Filename and base MIME matching the blob the recorder actually produced. */
+export function voiceFileFor(blob) {
+  const raw = String(blob?.type || 'audio/webm').toLowerCase()
+  const mime = raw.split(';')[0].trim() || 'audio/webm'
+  const extension = mime === 'audio/wav' || mime === 'audio/x-wav' || mime === 'audio/wave' ? 'wav'
+    : mime === 'audio/mp4' || mime === 'audio/m4a' || mime === 'audio/x-m4a' ? 'm4a'
+      : mime === 'audio/ogg' || mime === 'audio/opus' ? 'ogg'
+        : mime === 'audio/mpeg' || mime === 'audio/mp3' ? 'mp3'
+          : mime === 'audio/aac' ? 'aac'
+            : mime === 'audio/flac' ? 'flac'
+              : 'webm'
+  return { mime, filename: `quill-voice.${extension}` }
 }

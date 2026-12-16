@@ -57,7 +57,10 @@ node --test --test-force-exit --test-concurrency=1 \
   tests/writing-profile.test.mjs \
   tests/chat-sessions.test.mjs \
   tests/chat-markdown.test.mjs \
-  tests/audio-recorder.test.mjs || status=1
+  tests/audio-recorder.test.mjs \
+  tests/dropbox-connector.test.mjs \
+  tests/orcid-connector.test.mjs \
+  tests/zotero-connector.test.mjs || status=1
 
 echo
 echo "==> render suite (framer-motion mocked)"
@@ -77,7 +80,8 @@ node --test --test-force-exit --test-concurrency=1 \
   --test tests/chat-mention.test.mjs \
   --test tests/provider-fixture.test.mjs \
   --test tests/provider-credential.test.mjs \
-  --test tests/editor-ruler.test.mjs || status=1
+  --test tests/editor-ruler.test.mjs \
+  --test tests/voice-recording.test.mjs || status=1
 
 # The same App with the real framer-motion. The mocked suite cannot see the
 # animation layer at all, and a visibly broken library grid once passed six

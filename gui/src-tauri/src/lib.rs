@@ -1,6 +1,9 @@
 mod account;
 pub mod cli_tools;
 pub mod commands;
+pub mod connectors_dropbox;
+pub mod connectors_orcid;
+pub mod connectors_zotero;
 pub mod db;
 pub mod documents;
 pub mod error;
@@ -21,27 +24,6 @@ pub mod ydoc;
 
 use tauri::Manager;
 
-/// WebKitGTK's default is to leave media requests undecided. The voice note is
-/// an explicit click in our own UI, so the host can grant the user-media
-/// request instead of letting the webview deny it silently.
-#[cfg(target_os = "linux")]
-fn allow_microphone(window: &tauri::WebviewWindow) {
-    use webkit2gtk::glib::ObjectExt;
-    use webkit2gtk::{PermissionRequestExt, UserMediaPermissionRequest, WebViewExt};
-
-    let _ = window.with_webview(|webview| {
-        let view = webview.inner();
-        let _ = view.connect_permission_request(|_, request| {
-            if request.is::<UserMediaPermissionRequest>() {
-                request.allow();
-                true
-            } else {
-                false
-            }
-        });
-    });
-}
-
 /// Managed application state held by the Tauri core process.
 pub struct AppState {
     pub pool: sqlx::SqlitePool,
@@ -57,6 +39,11 @@ pub fn run() {
         .init();
 
     let app = tauri::Builder::default()
+        .on_permission_request(|_, kind| match kind {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            tauri::webview::PermissionKind::Camera => tauri::webview::PermissionResponse::Deny,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -96,10 +83,6 @@ pub fn run() {
             // Optional, off the main thread, and never fatal: research degrades
             // to its scraper fallback when this cannot start.
             search::ensure_local_search(app.handle().clone());
-            #[cfg(target_os = "linux")]
-            if let Some(window) = app.get_webview_window("main") {
-                allow_microphone(&window);
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -171,6 +154,20 @@ pub fn run() {
             commands::set_active_provider,
             commands::list_provider_models,
             commands::detect_cli_tools,
+            connectors_orcid::connector_orcid_status,
+            connectors_orcid::connector_orcid_connect,
+            connectors_orcid::connector_orcid_disconnect,
+            connectors_orcid::connector_orcid_test,
+            connectors_dropbox::connector_dropbox_status,
+            connectors_dropbox::connector_dropbox_connect,
+            connectors_dropbox::connector_dropbox_disconnect,
+            connectors_dropbox::connector_dropbox_test,
+            connectors_zotero::connector_zotero_status,
+            connectors_zotero::connector_zotero_connect,
+            connectors_zotero::connector_zotero_disconnect,
+            connectors_zotero::connector_zotero_test,
+            connectors_zotero::connector_zotero_items,
+            connectors_zotero::connector_zotero_libraries,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Quill");

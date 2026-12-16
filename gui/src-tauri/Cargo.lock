@@ -4086,7 +4086,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
- "webkit2gtk",
  "zip 8.6.0",
 ]
 

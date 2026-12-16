@@ -158,3 +158,34 @@ test('thinking and writing models default to the chat model', async () => {
   assert.match(thinking.textContent, /Same as chat model/, 'empty means the selected model')
   assert.match(writing.textContent, /Same as chat model/, 'and so does writing')
 })
+
+test('the library connectors connect through their own commands', async () => {
+  await openSettings()
+  const tab = [...root.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent.trim() === 'Connectors',
+  )
+  assert.ok(tab, 'the settings tab bar offers Connectors')
+  await clickAndSettle(tab)
+
+  const panel = root.querySelector('#settings-connectors')
+  const button = (label) => [...panel.querySelectorAll('button')].find(
+    (node) => node.textContent.trim() === label,
+  )
+
+  await clickAndSettle(button('Connect with Dropbox'))
+  assert.match(panel.textContent, /Signed in as Test Dropbox/, 'Dropbox reports the verified account')
+  assert.ok(calls.some((call) => call.command === 'connector_dropbox_connect'), 'Dropbox used its command')
+
+  const keyField = panel.querySelector('#zotero-api-key')
+  assert.ok(keyField, 'Zotero collects an API key')
+  typeAndSettle(keyField, 'zotero-test-key')
+  await clickAndSettle(button('Connect Zotero'))
+  assert.match(panel.textContent, /Signed in as testuser · 42/, 'Zotero shows the account resolved from the key')
+  const zoteroCall = calls.filter((call) => call.command === 'connector_zotero_connect').at(-1)
+  assert.equal(zoteroCall?.args?.apiKey, 'zotero-test-key', 'the key is sent to the backend for validation')
+  assert.equal(panel.querySelector('#zotero-api-key'), null, 'the key field is cleared after a successful connect')
+
+  await clickAndSettle(button('Connect with ORCID'))
+  assert.match(panel.textContent, /Test Author · 0000-0002-1825-0097/, 'ORCID shows the authenticated iD')
+  assert.ok(calls.some((call) => call.command === 'connector_orcid_connect'), 'ORCID used its command')
+})

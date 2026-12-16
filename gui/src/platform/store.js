@@ -1057,13 +1057,35 @@ export async function profileWritingStyle({ texts } = {}) {
 }
 
 /** Transcribe one short voice recording through the provider. */
-export async function transcribeAudio({ audio, mime, filename } = {}) {
-  if (!isTauri) throw new Error('Voice input needs the desktop app.')
-  return (await tauriInvoke())('api_transcribe', {
+export async function transcribeAudio({ audio, mime, filename, model } = {}) {
+  const payload = {
     audio,
     mime: mime ?? 'audio/webm',
     filename: filename ?? 'recording.webm',
-  })
+    ...(model ? { model } : {}),
+  }
+
+  if (!isTauri) {
+    let response
+    try {
+      response = await fetch('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+    } catch {
+      throw new Error(
+        'Voice input needs the local writing service. Start it with scripts/dev-sidecar.sh --sidecar-only.',
+      )
+    }
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      throw new Error(String(result?.error || `Voice transcription failed (HTTP ${response.status}).`))
+    }
+    return result
+  }
+
+  return (await tauriInvoke())('api_transcribe', payload)
 }
 
 /**

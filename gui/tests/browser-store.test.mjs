@@ -286,3 +286,60 @@ test('an OpenRouter daily-quota body becomes one actionable sentence', () => {
   assert.doesNotMatch(message, /[{}]/, 'the raw provider payload must not reach the panel')
   assert.doesNotMatch(message, /previous_errors/)
 })
+
+test('browser transcription posts through the dev proxy without a provider block', async () => {
+  const calls = []
+  const previousFetch = globalThis.fetch
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ text: 'spoken words', model: 'whisper-1' }),
+    }
+  }
+  try {
+    const result = await store.transcribeAudio({
+      audio: 'UklGRg==',
+      mime: 'audio/wav',
+      filename: 'quill-voice.wav',
+    })
+    assert.equal(result.text, 'spoken words')
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/api/transcribe')
+    assert.equal(calls[0].options.method, 'POST')
+    const body = JSON.parse(calls[0].options.body)
+    assert.equal(body.mime, 'audio/wav')
+    assert.equal(body.filename, 'quill-voice.wav')
+    assert.equal('provider' in body, false, 'browser dev lets the sidecar use its own .env provider')
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})
+
+test('browser transcription surfaces the sidecar error and service hint honestly', async () => {
+  const previousFetch = globalThis.fetch
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 502,
+    json: async () => ({ error: 'this provider has no audio endpoint' }),
+  })
+  try {
+    await assert.rejects(
+      () => store.transcribeAudio({ audio: 'AA==', mime: 'audio/wav', filename: 'a.wav' }),
+      /this provider has no audio endpoint/,
+    )
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  try {
+    await assert.rejects(
+      () => store.transcribeAudio({ audio: 'AA==', mime: 'audio/wav', filename: 'a.wav' }),
+      /local writing service/,
+    )
+  } finally {
+    globalThis.fetch = previousFetch
+  }
+})

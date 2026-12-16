@@ -26,7 +26,7 @@ import { Icon } from '../Icon.jsx'
 import { EffectBoundary } from '../ErrorBoundary.jsx'
 import { getFastTransition, getMotionTransition } from './motion.js'
 import { renderChatMarkdown } from './chatMarkdown.js'
-import { startWavRecording } from './audioRecorder.js'
+import { startMediaRecorder, startWavRecording, voiceFileFor } from './audioRecorder.js'
 import { notify } from './toast.js'
 import { VoiceBeam, useMicrophone } from 'voice-glow'
 import { readTableSize, resizeTable, tableSizes } from '../editor/tableSize.js'
@@ -1347,28 +1347,34 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
     setVoiceError('')
     try {
       const bytes = new Uint8Array(await blob.arrayBuffer())
+      const { mime, filename } = voiceFileFor(blob)
+      if (!bytes.length || (mime.includes('wav') && blob.size <= 44)) {
+        setVoiceError('No audio was captured.')
+        setVoiceState('error')
+        return
+      }
       let binary = ''
       for (let offset = 0; offset < bytes.length; offset += 0x8000) {
         binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
       }
-      const isWav = String(blob.type).includes('wav')
       const result = await transcribeAudio({
         audio: window.btoa(binary),
-        mime: blob.type || 'audio/webm',
-        filename: isWav ? 'quill-voice.wav' : 'quill-voice.webm',
+        mime,
+        filename,
       })
       const text = String(result?.text || '').trim()
       if (text) {
         setInput((current) => (current.trim() ? `${current.trim()} ${text}` : text))
+        setVoiceState('idle')
       } else {
         setVoiceError('No speech was detected.')
+        setVoiceState('error')
       }
     } catch (error) {
       const message = error?.message || 'The recording could not be transcribed.'
       setVoiceError(message)
+      setVoiceState('error')
       notify(message)
-    } finally {
-      setVoiceState('idle')
     }
   }, [setInput])
 
@@ -1387,32 +1393,36 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
         return
       }
 
-      // WebKitGTK can provide getUserMedia and Web Audio without
-      // MediaRecorder. Capture PCM and send a WAV instead of failing.
-      if (typeof window.MediaRecorder !== 'function') {
+      chunksRef.current = []
+      let recorder = null
+      recorder = startMediaRecorder(stream, {
+        onData: (event) => {
+          if (event.data?.size) chunksRef.current.push(event.data)
+        },
+        onStop: async () => {
+          micRef.current?.stop?.()
+          const blob = new Blob(chunksRef.current, {
+            type: recorder?.mimeType || 'audio/webm',
+          })
+          chunksRef.current = []
+          await transcribeBlob(blob)
+        },
+      })
+
+      // WebKitGTK can expose MediaRecorder while start() throws because its
+      // GStreamer transcode element is missing. Capture PCM/WAV instead.
+      if (!recorder) {
         wavRecorderRef.current = startWavRecording(stream)
         setVoiceError('')
         setVoiceState('recording')
         return
       }
 
-      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
-      const mimeType = candidates.find((type) => window.MediaRecorder.isTypeSupported?.(type)) || ''
-      const recorder = mimeType ? new window.MediaRecorder(stream, { mimeType }) : new window.MediaRecorder(stream)
-      chunksRef.current = []
-      recorder.ondataavailable = (event) => {
-        if (event.data?.size) chunksRef.current.push(event.data)
-      }
-      recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-        chunksRef.current = []
-        await transcribeBlob(blob)
-      }
-      recorder.start()
       recorderRef.current = recorder
       setVoiceError('')
       setVoiceState('recording')
     } catch (error) {
+      micRef.current?.stop?.()
       const message = error?.message || 'The microphone could not be started.'
       setVoiceError(message)
       notify(message)
@@ -1437,7 +1447,12 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
     }
     const recorder = recorderRef.current
     recorderRef.current = null
-    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    if (recorder && recorder.state !== 'inactive') {
+      // Let MediaRecorder flush its last chunk; onstop stops the microphone
+      // after the blob has been captured.
+      recorder.stop()
+      return
+    }
     micRef.current?.stop?.()
   }, [transcribeBlob])
 
@@ -2440,7 +2455,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
         {/* BorderBeam wraps the composer, so the fallback re-renders the same
             component without the beam. */}
         <EffectBoundary fallback={<ChatComposer {...composerProps} sendButton={plainSendButton} />}>
-          {voiceState === 'idle' ? (
+          {voiceState === 'idle' || voiceState === 'error' ? (
             <BorderBeam className="chat-beam" size="line" colorVariant={effectTheme === 'dark' ? 'ice' : 'ocean'} strength={0.55} active={typing && !assistantReducedMotion} theme={effectTheme} duration={3.2}>
               <ChatComposer {...composerProps} sendButton={decoratedSendButton} />
             </BorderBeam>

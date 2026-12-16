@@ -1080,6 +1080,75 @@ def _provider_config(body: dict) -> dict:
     }
 
 
+_TRANSCRIBE_DEFAULTS = (
+    ("api.groq.com", ("whisper-large-v3", "whisper-large-v3-turbo")),
+    ("openrouter.ai", ("openai/whisper-1", "openai/whisper-large-v3")),
+    ("api.openai.com", ("whisper-1", "gpt-4o-mini-transcribe")),
+    ("api.puter.com", ("openai/whisper-1", "whisper-1")),
+)
+
+_MIME_EXT = {
+    "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
+    "audio/webm": "webm",
+    "audio/ogg": "ogg", "audio/opus": "ogg",
+    "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
+    "audio/mpeg": "mp3", "audio/mp3": "mp3",
+    "audio/aac": "aac", "audio/flac": "flac",
+}
+
+
+def _transcribe_models(provider: dict, requested: str = "") -> list[str]:
+    """Pick STT model ids for this provider, never the chat model."""
+    explicit = str(requested or "").strip()
+    if explicit:
+        return [explicit]
+    env = os.environ.get("QUILL_TRANSCRIBE_MODEL", "").strip()
+    if env:
+        return [env]
+    base = str(provider.get("base_url") or "").lower()
+    if not base:
+        return ["whisper-1", "gpt-4o-mini-transcribe"]
+    for host, models in _TRANSCRIBE_DEFAULTS:
+        if host in base:
+            return list(models)
+    return ["whisper-1", "whisper-large-v3"]
+
+
+def _normalize_audio(filename: str, mime: str) -> tuple[str, str]:
+    """Strip codec parameters and keep the filename extension in step."""
+    clean_mime = str(mime or "audio/webm").split(";")[0].strip().lower()
+    clean_mime = clean_mime or "audio/webm"
+    ext = _MIME_EXT.get(clean_mime)
+    raw_name = Path(str(filename or "").replace("\\", "/")).name
+    name = raw_name or f"recording.{ext or 'webm'}"
+    if ext:
+        stem = Path(name).stem or "recording"
+        name = f"{stem}.{ext}"
+    elif not Path(name).suffix:
+        name = f"{name}.webm"
+    return name, clean_mime
+
+
+def _is_transcribe_model_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    status = getattr(exc, "status_code", None)
+    if status == 404 and "model" in text:
+        return True
+    return "model" in text and any(marker in text for marker in (
+        "not found", "does_not_exist", "does not exist", "model_not_found",
+        "decommissioned", "invalid model", "unknown model",
+    ))
+
+
+def _is_missing_transcribe_endpoint(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return (
+        getattr(exc, "status_code", None) == 404
+        and not _is_transcribe_model_error(exc)
+        and ("audio/transcriptions" in text or "not found" in text)
+    )
+
+
 def _execute(run: Run) -> None:
     _install_sink()
     _CURRENT.run = run
@@ -1363,8 +1432,26 @@ class Handler(BaseHTTPRequestHandler):
         provider = _provider_config(body)
         if provider.get("error"):
             return self._json(400, {"error": provider["error"]})
-        if not provider:
-            return self._json(400, {"error": "no provider configured"})
+
+        # Browser development can use the sidecar's .env provider directly;
+        # desktop sends the active provider block resolved by the Rust core.
+        provider = provider or {}
+        protocol = str(provider.get("protocol") or "openai_chat")
+        if protocol not in ("openai_chat", "openai_responses"):
+            return self._json(400, {"error": (
+                "Voice transcription needs an OpenAI-compatible provider, but the "
+                f"active provider uses protocol '{protocol}'. Choose Groq, OpenAI, "
+                "OpenRouter, or a local endpoint with /audio/transcriptions, or set "
+                "QUILL_TRANSCRIBE_MODEL."
+            )})
+        if not provider and not (
+            os.environ.get("OPENAI_API_KEY")
+            or _is_local_endpoint(os.environ.get("OPENAI_BASE_URL", ""))
+        ):
+            return self._json(400, {
+                "error": "No provider is configured. Add one in Settings before recording a voice note."
+            })
+
         encoded = str(body.get("audio") or "").strip()
         if not encoded:
             return self._json(400, {"error": "audio is required"})
@@ -1372,32 +1459,62 @@ class Handler(BaseHTTPRequestHandler):
             audio = base64.b64decode(encoded, validate=True)
         except (ValueError, TypeError):
             return self._json(400, {"error": "audio must be base64"})
+        if not audio:
+            return self._json(400, {"error": "the recording was empty"})
         if len(audio) > 24 * 1024 * 1024:
             return self._json(400, {"error": "recording is too large"})
-        filename = str(body.get("filename") or "recording.webm")
-        mime = str(body.get("mime") or "audio/webm")
-        model = str(
-            body.get("model")
-            or os.environ.get("QUILL_TRANSCRIBE_MODEL")
-            or "whisper-large-v3"
+
+        filename, mime = _normalize_audio(
+            str(body.get("filename") or "recording.webm"),
+            str(body.get("mime") or "audio/webm"),
         )
+        models = _transcribe_models(provider, str(body.get("model") or ""))
+
         try:
             from utilis.model import Agent
 
             client = Agent(provider).OpenAi
             if client is None:
-                return self._json(400, {"error": "this provider has no audio endpoint"})
-            result = client.audio.transcriptions.create(
-                model=model,
-                file=(filename, audio, mime),
-            )
-            text = getattr(result, "text", "") or (
-                result.get("text", "") if isinstance(result, dict) else ""
-            )
-            return self._json(200, {"text": str(text).strip(), "model": model})
+                return self._json(400, {"error": (
+                    "The active provider has no audio endpoint. Choose a provider "
+                    "with /audio/transcriptions or switch to an OpenAI-compatible provider."
+                )})
         except Exception as exc:  # noqa: BLE001 - the panel shows the reason
-            logger.exception("api transcription failed")
-            return self._json(502, {"error": str(exc)})
+            logger.exception("could not build transcription client")
+            return self._json(502, {"error": str(exc) or "the transcription client could not be built"})
+
+        last_exc = None
+        for index, model in enumerate(models):
+            try:
+                result = client.audio.transcriptions.create(
+                    model=model,
+                    file=(filename, audio, mime),
+                )
+                text = getattr(result, "text", "") or (
+                    result.get("text", "") if isinstance(result, dict) else ""
+                )
+                return self._json(200, {"text": str(text).strip(), "model": model})
+            except Exception as exc:  # noqa: BLE001 - the panel shows the reason
+                last_exc = exc
+                if _is_transcribe_model_error(exc) and index < len(models) - 1:
+                    logger.warning("transcription model {} unavailable; trying next", model)
+                    continue
+                break
+
+        logger.error("api transcription failed: {}", last_exc)
+        if last_exc is not None and _is_transcribe_model_error(last_exc):
+            return self._json(502, {"error": (
+                f"None of the transcription models ({', '.join(models)}) are available "
+                f"for {provider.get('base_url') or 'the active provider'}. "
+                "Set QUILL_TRANSCRIBE_MODEL to a valid model id."
+            )})
+        if last_exc is not None and _is_missing_transcribe_endpoint(last_exc):
+            return self._json(502, {"error": (
+                f"{provider.get('base_url') or 'The active provider'} does not expose "
+                "/audio/transcriptions. Choose Groq, OpenAI, OpenRouter, or a local "
+                "server that supports it."
+            )})
+        return self._json(502, {"error": str(last_exc) if last_exc else "the recording could not be transcribed"})
 
     def _verify(self, body: dict) -> None:
         """Resolve citations and look for copied passages in open indexes.

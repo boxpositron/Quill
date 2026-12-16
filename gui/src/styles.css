@@ -4340,12 +4340,20 @@ body.reduce-motion .chat-spinner { animation-duration: 1.8s; }
 .connector-result.is-ok { color: var(--publish); }
 .connector-soon { color: var(--text-3); font-size: 11px; font-weight: 600; }
 .connector-row .settings-profile-error { margin: 0; padding: 0; color: var(--danger); background: transparent; font-size: 11.5px; line-height: 1.45; }
+.connector-form { display: grid; gap: 10px; }
+.connector-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.connector-field { display: grid; gap: 4px; min-width: 0; }
+.connector-field > span { color: var(--text-3); font-size: 10.5px; font-weight: 600; }
+.settings-page .connector-field input,
+.settings-page .connector-field select { width: 100%; min-height: 32px; margin: 0; padding: 0 9px; font-size: 12px; }
+.connector-form .connector-actions { justify-content: flex-start; }
 @media (max-width: 600px) {
   .connector-row { padding: 14px 16px; }
   .connector-head { flex-wrap: wrap; }
   .connector-pill { margin-left: 0; }
   .connector-footer { align-items: flex-start; flex-direction: column; }
   .connector-actions { justify-content: flex-start; }
+  .connector-field-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --- App notices ---------------------------------------------------------- */
