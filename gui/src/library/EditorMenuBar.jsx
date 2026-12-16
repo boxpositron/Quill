@@ -3,11 +3,12 @@ import React, { useEffect, useRef, useState } from 'react'
 /**
  * A document menu bar, close to the one a word processor trained everyone on.
  *
- * The format toolbar already owns the controls used while typing. This bar is
- * for the actions that belong to the document rather than the caret: open,
- * export, move, clean up, comments, versions. Each menu is a real button with
- * `aria-expanded` and a role="menu" popover, so keyboard and screen-reader
- * behaviour is the same as the visual one.
+ * The format toolbar owns the handful of controls used while typing. This bar
+ * is where the rest of the document and formatting commands live -- open,
+ * export, move, clean up, comments, versions, headings, alignment, lists,
+ * quote, table, highlights -- so the toolbar can stay quiet. Each menu is a
+ * real button with `aria-expanded` and a role="menu" popover, so keyboard and
+ * screen-reader behaviour is the same as the visual one.
  */
 export function EditorMenuBar({
   mode,
@@ -30,6 +31,7 @@ export function EditorMenuBar({
   onAcceptSuggestions,
   onRejectSuggestions,
   runCommand,
+  onHighlight,
 }) {
   const [open, setOpen] = useState('')
   const barRef = useRef(null)
@@ -98,18 +100,30 @@ export function EditorMenuBar({
       id: 'format',
       label: 'Format',
       items: [
+        item('Normal text', () => runCommand?.('setParagraph')),
         item('Heading 1', () => runCommand?.('toggleHeading', { level: 1 })),
         item('Heading 2', () => runCommand?.('toggleHeading', { level: 2 })),
         item('Heading 3', () => runCommand?.('toggleHeading', { level: 3 })),
-        separator,
-        item('Bulleted list', () => runCommand?.('toggleBulletList')),
-        item('Numbered list', () => runCommand?.('toggleOrderedList')),
-        item('Quote', () => runCommand?.('toggleBlockquote')),
         separator,
         item('Bold', () => runCommand?.('toggleBold'), '⌘B'),
         item('Italic', () => runCommand?.('toggleItalic'), '⌘I'),
         item('Underline', () => runCommand?.('toggleUnderline'), '⌘U'),
         item('Strike', () => runCommand?.('toggleStrike')),
+        separator,
+        item('Bulleted list', () => runCommand?.('toggleBulletList')),
+        item('Numbered list', () => runCommand?.('toggleOrderedList')),
+        item('Quote', () => runCommand?.('toggleBlockquote')),
+        item('Code block', () => runCommand?.('toggleCodeBlock')),
+        separator,
+        item('Align left', () => runCommand?.('setTextAlign', 'left')),
+        item('Align centre', () => runCommand?.('setTextAlign', 'center')),
+        item('Align right', () => runCommand?.('setTextAlign', 'right')),
+        item('Justify', () => runCommand?.('setTextAlign', 'justify')),
+        separator,
+        item('Highlight · Idea', () => (onHighlight ? onHighlight('#fde68a') : runCommand?.('toggleHighlight', { color: '#fde68a' }))),
+        item('Highlight · To research', () => (onHighlight ? onHighlight('#bfdbfe') : runCommand?.('toggleHighlight', { color: '#bfdbfe' }))),
+        item('Highlight · Quote', () => (onHighlight ? onHighlight('#e9d5ff') : runCommand?.('toggleHighlight', { color: '#e9d5ff' }))),
+        item('Highlight · Cut later', () => (onHighlight ? onHighlight('#fecaca') : runCommand?.('toggleHighlight', { color: '#fecaca' }))),
         separator,
         item('Clear formatting', () => runCommand?.('unsetAllMarks')),
       ],
