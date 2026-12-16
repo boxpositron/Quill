@@ -1397,8 +1397,9 @@ body.reduce-motion .library-grid:not(.list-view) .document-tile:hover { transfor
 .document-prose .section-flash { position: relative; border-radius: 4px; }
 .document-prose .section-flash::after { content: ''; position: absolute; inset: -2px; z-index: -1; border-radius: 6px; box-shadow: 0 0 0 8px var(--accent-soft); opacity: 0; pointer-events: none; animation: sectionFlash 1.6s var(--ease); }
 @keyframes sectionFlash { 0%, 100% { opacity: 0; } 18%, 60% { opacity: 1; } }
-.editor-status { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 0; height: 34px; padding: 0 16px; color: var(--text-3); background: var(--surface); border-top: 1px solid var(--border); font-family: var(--font-body); font-size: var(--text-xs); white-space: nowrap; transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
-.editor-status > div:first-child { display: flex; min-width: 0; gap: 10px; overflow: hidden; }
+.editor-status { display: flex; align-items: center; justify-content: center; min-width: 0; height: 34px; padding: 0; color: var(--text-3); background: var(--surface); border-top: 1px solid var(--border); font-family: var(--font-body); font-size: var(--text-xs); white-space: nowrap; transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+.editor-status-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(210mm, 100%); height: 100%; min-width: 0; }
+.editor-status-stats { display: flex; min-width: 0; gap: 10px; overflow: hidden; }
 kbd { padding: 2px 4px; color: var(--text-2); background: var(--sidebar); border: 1px solid var(--border); border-radius: 3px; font-family: var(--mono); font-size: 9px; }
 
 .assistant-panel { --chat-inset: 18px; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; }
@@ -2179,8 +2180,9 @@ kbd { padding: 2px 4px; color: var(--text-2); background: var(--sidebar); border
   .breadcrumb button:nth-of-type(2), .breadcrumb > span:nth-of-type(2) { display: none; }
   .breadcrumb strong, .breadcrumb-title { max-width: 132px; }
   .publish-button { padding-inline: 10px; }
-  .editor-status { padding-inline: 10px; font-size: 9px; }
-  .editor-status > div:first-child { gap: 5px; }
+  .editor-status { font-size: 9px; }
+  .editor-status-inner { padding-inline: 12px; }
+  .editor-status-stats { gap: 5px; }
   .dialog { max-height: calc(100dvh - 20px); }
   .dialog-form { max-height: calc(100dvh - 92px); }
   .dialog-head, .dialog-actions { padding-inline: 18px; }
