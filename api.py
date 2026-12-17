@@ -40,9 +40,12 @@ from loguru import logger
 
 from components.orchestrator import (
     TaskRouter, document_type_style, infer_document_type, is_document_question,
-    is_document_transform_request, normalize_task_type,
+    is_document_transform_request, is_new_work_request, normalize_task_type,
 )
 from components.sessionManager import SessionManager
+from utilis.attachments import (
+    extract_attachment_outline, is_template_request, strip_attachments,
+)
 
 # ---------------------------------------------------------------------------
 # run registry
@@ -734,6 +737,7 @@ def _chat_dispatch(
     question: str = "",
     variant: str = "balanced",
     document_type: str = "auto",
+    template_outline: str = "",
 ) -> dict:
     """Runs one classified chat turn and returns the panel's reply shape.
 
@@ -749,10 +753,11 @@ def _chat_dispatch(
     ephemeral_id = f"{_CHAT_DOC_PREFIX}{uuid.uuid4().hex}"
 
     if task_type in _DOCUMENT_TASKS:
-        if task_type == "FORMAT":
-            # A formatting pass needs the markdown, not an LLM-restructured
-            # section tree. Parsing here would add latency and could change the
-            # text before the formatter sees it.
+        if task_type == "FORMAT" or (task_type == "REWRITE" and template_outline):
+            # A formatting or template-adaptation pass needs the markdown as
+            # written, not an LLM-restructured section tree. Parsing here would
+            # add latency and could change the subject/structure of the source
+            # before it is rewritten into the attached template.
             parsed = {
                 "unique_id": ephemeral_id,
                 "title": "Chat draft",
@@ -778,30 +783,46 @@ def _chat_dispatch(
                 token_saving=token_saving, natural_voice=natural_voice,
                 writing_profile=writing_profile, variant=variant,
                 document_type=document_type,
+                template_outline=template_outline,
                 on_draft=lambda text: _emit_draft(text, "WRITE"),
                 clarify=True,
             )
         elif task_type == "REWRITE":
-            # ReWrite reads `written:{id}`, which a fresh draft does not have. The
-            # chat's "rewrite this" means "produce the document, then rewrite it",
-            # so the write happens here rather than being left to a prior turn the
-            # ephemeral document will never see.
-            written = executor.Write(
-                question or task, ephemeral_id, concept_mode=concept_mode,
-                token_saving=token_saving, natural_voice=natural_voice,
-                writing_profile=writing_profile, variant=variant,
-                document_type=document_type,
-                on_draft=lambda text: _emit_draft(text, "REWRITE"),
-                clarify=True,
-            )
-            if _chat_task_blocked(written):
-                return _normalise_chat_answer(task_type, written)
-            result = executor.ReWrite(
-                question or task, ephemeral_id, natural_voice=natural_voice,
-                writing_profile=writing_profile, document_type=document_type,
-                on_draft=lambda text: _emit_draft(text, "REWRITE"),
-                clarify=True,
-            )
+            if template_outline:
+                # The attached document supplies the format; the open draft
+                # supplies the subject and evidence. Do not run the normal
+                # first-write prerequisite, which would research/plan a new
+                # document from the "use this format" phrasing and can only
+                # reproduce the wrong outline.
+                result = executor.TemplateRewrite(
+                    question or task, ephemeral_id,
+                    template_outline=template_outline,
+                    natural_voice=natural_voice,
+                    writing_profile=writing_profile,
+                    on_draft=lambda text: _emit_draft(text, "REWRITE"),
+                    clarify=True,
+                )
+            else:
+                # ReWrite reads `written:{id}`, which a fresh draft does not have. The
+                # chat's "rewrite this" means "produce the document, then rewrite it",
+                # so the write happens here rather than being left to a prior turn the
+                # ephemeral document will never see.
+                written = executor.Write(
+                    question or task, ephemeral_id, concept_mode=concept_mode,
+                    token_saving=token_saving, natural_voice=natural_voice,
+                    writing_profile=writing_profile, variant=variant,
+                    document_type=document_type,
+                    on_draft=lambda text: _emit_draft(text, "REWRITE"),
+                    clarify=True,
+                )
+                if _chat_task_blocked(written):
+                    return _normalise_chat_answer(task_type, written)
+                result = executor.ReWrite(
+                    question or task, ephemeral_id, natural_voice=natural_voice,
+                    writing_profile=writing_profile, document_type=document_type,
+                    on_draft=lambda text: _emit_draft(text, "REWRITE"),
+                    clarify=True,
+                )
         elif task_type == "CRITIQUE":
             # Same reasoning as ReWrite: there is nothing to critique until the
             # draft has been written, so it is written first.
@@ -945,17 +966,41 @@ def _route_chat_turn(
         # and neither sends it to the model wholesale.
         provider = {**provider, "max_output_tokens": 900}
 
-    question = transcript[-1][1]
-    history = "\n\n".join(f"{role}: {text}" for role, text in transcript[:-1])
+    raw_question = transcript[-1][1]
+    question = raw_question
+    # Intent and document-type checks must read the reader's own request, not
+    # the body of an attached document. An attached report containing "write"
+    # or "budget" used to flip routing/type inference and block the template
+    # path before it could use the attachment's outline.
+    request_text = strip_attachments(raw_question).strip()
+    template_outline = extract_attachment_outline(raw_question)
+    template_intent = bool(template_outline) and is_template_request(raw_question)
+    history = "\n\n".join(
+        f"{role}: {cleaned}"
+        for role, text in transcript[:-1]
+        if (cleaned := strip_attachments(text).strip())
+    )
     task = f"{history}\n\nuser: {question}" if history else question
+    clean_task = f"{history}\n\nuser: {request_text}" if history else request_text
     draft_has_text = _has_substantive_draft(draft)
+
+    if template_intent:
+        new_work = is_new_work_request(request_text)
+        target = "WRITE" if (new_work or not draft_has_text) else "REWRITE"
+        return _chat_dispatch(
+            provider, target, task, draft,
+            concept_mode=concept_mode, token_saving=token_saving,
+            natural_voice=natural_voice, writing_profile=writing_profile,
+            question=request_text, variant=variant, document_type=document_type,
+            template_outline=template_outline,
+        )
 
     # A format or rewrite request is an edit of the open draft, not a new
     # subject. Do this before classification: the classifier has repeatedly
     # read "add definitions" as a request to write about definitions, and it
     # read "rewrite the document in the words of a 10 year old" as a fresh
     # thesis -- which the relevance gate then refused as off-topic.
-    if draft_has_text and is_document_transform_request(question):
+    if draft_has_text and is_document_transform_request(request_text):
         return _chat_dispatch(
             provider, "FORMAT", task, draft,
             concept_mode=concept_mode, token_saving=token_saving,
@@ -966,7 +1011,7 @@ def _route_chat_turn(
     # A question about the open draft is not a request for a new one. The
     # classifier read "did you remove the Miller effect?" as a rewrite and wrote
     # a halt stub over the document; Search reads the draft and answers in chat.
-    if draft_has_text and is_document_question(question):
+    if draft_has_text and is_document_question(request_text):
         return _chat_dispatch(
             provider, "SEARCH", task, draft,
             concept_mode=concept_mode, token_saving=token_saving,
@@ -1003,12 +1048,12 @@ def _route_chat_turn(
             question=question, variant=variant, document_type=document_type,
         )
 
-    response = Agent(provider).Nous(task)
+    response = Agent(provider).Nous(clean_task)
     if not hasattr(response, "task"):
         raise RuntimeError("the classifier returned no task type")
 
     task_type = normalize_task_type(
-        response.task, question,
+        response.task, request_text,
         has_draft=draft_has_text,
         allow_search=draft_has_text,
     )
@@ -1745,7 +1790,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {
             "pipeline": {
                 "running": True,
-                "version": os.environ.get("QUILL_APP_VERSION", "0.35.6"),
+                "version": os.environ.get("QUILL_APP_VERSION", "0.35.7"),
                 "workspace": str(Path.cwd()),
                 "python": platform.python_version(),
                 "platform": platform.system(),

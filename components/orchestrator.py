@@ -25,6 +25,7 @@ from utilis.coverage import (
 )
 from utilis.store import SqliteDatabase
 from utilis.model import Agent
+from utilis.attachments import strip_attachments
 
 # A request to tidy the current document is not a request to write a new one on
 # a different subject. Those prompts have no topic of their own to compare with
@@ -46,6 +47,11 @@ _NEW_WORK_INTENT = re.compile(
     r"\b(write|draft|compose|generate|create|produce)\b",
     re.IGNORECASE,
 )
+
+
+def is_new_work_request(text: str) -> bool:
+    """True when the reader asks for a new piece rather than a template edit."""
+    return bool(_NEW_WORK_INTENT.search(text or ""))
 
 
 def is_format_request(text: str) -> bool:
@@ -325,6 +331,38 @@ You are a formatting editor working on an existing document.
 """
 
 
+TEMPLATE_STYLE_RULES = """
+DOCUMENT FORMAT — USE THE SUPPLIED TEMPLATE OUTLINE:
+- Follow the template's headings in the exact order, nesting and numbering supplied in the plan.
+- Keep every template heading and do not invent a different outline or document type.
+- Rewrite the existing draft into the template's structure: carry its subject, facts, names, numbers and claims into the matching sections. Do not introduce new facts or citations.
+- Where a template heading is front matter or administrative (for example Certification, Dedication, Acknowledgements or Abstract), keep the heading and write concise content appropriate to it from the draft; do not drop the heading.
+- Output each section as prose under its own heading; do not add extra top-level headings outside the template.
+"""
+
+
+def _template_outline_lines(outline: str) -> list[str]:
+    """Keep only markdown heading lines from a supplied template outline."""
+    lines: list[str] = []
+    for raw in str(outline or "").splitlines():
+        line = raw.strip()
+        match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if not match:
+            continue
+        text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", match.group(2))
+        text = re.sub(r"\*\*|__", "", text).strip()
+        if text:
+            lines.append(f"{match.group(1)} {text}")
+    return lines
+
+
+def _template_headings(outline: str) -> list[str]:
+    return [
+        re.sub(r"^#{1,6}\s+", "", line).strip()
+        for line in _template_outline_lines(outline)
+    ]
+
+
 DOCUMENT_TYPE_RULES = {
     "thesis": (
         "DOCUMENT TYPE — THESIS: use these top-level headings, in order: Abstract, "
@@ -380,7 +418,7 @@ def infer_document_type(prompt: str) -> str:
     thesis", "draft the meeting minutes" and "a short report on X" each name a
     form; the first hint wins, then the open document's kind is the fallback.
     """
-    text = str(prompt or "")
+    text = strip_attachments(prompt)
     for name, pattern in _TYPE_HINTS:
         if pattern.search(text):
             return name
@@ -641,6 +679,7 @@ class Task:
         natural_voice: bool = False, writing_profile: str = "",
         variant: str = "balanced", on_draft=None, document_type: str = "auto",
         humanize: bool | None = None, clarify: bool = False,
+        template_outline: str = "",
     ):
         """Run a long-form write and record one generation ledger entry.
 
@@ -659,6 +698,7 @@ class Task:
                 natural_voice=natural_voice, writing_profile=writing_profile,
                 variant=variant, on_draft=on_draft, document_type=document_type,
                 humanize=humanize, clarify=clarify,
+                template_outline=template_outline,
             )
         except Exception as exc:
             self._record_generation(
@@ -835,6 +875,7 @@ class Task:
         natural_voice: bool = False, writing_profile: str = "",
         variant: str = "balanced", on_draft=None, document_type: str = "auto",
         humanize: bool | None = None, clarify: bool = False,
+        template_outline: str = "",
     ):
         write_started = time.monotonic()
         document = self.database.get(document_id) or {}
@@ -842,6 +883,7 @@ class Task:
             return {"error": f"No parsed document found for id {document_id}"}
         document["unique_id"] = document_id
         self._last_document_id = document_id
+        template_outline = "\n".join(_template_outline_lines(template_outline))
 
         session = self.sessions.create(prompt, document_id, session_name)
         if concept_mode == "survey":
@@ -849,7 +891,9 @@ class Task:
             if guard:
                 return {"error": guard, "blocked": "survey_limit"}
 
-        mismatch = self._prompt_document_mismatch(document, prompt, concept_mode)
+        mismatch = "" if template_outline else self._prompt_document_mismatch(
+            document, prompt, concept_mode
+        )
         if mismatch:
             return {
                 "error": mismatch,
@@ -872,7 +916,10 @@ class Task:
         # a plan built without the required headings produces a document whose
         # structure the gate can only report after the whole thing is written.
         style_parts = []
-        type_style = document_type_style(document_type, str(document.get("kind") or ""), prompt)
+        type_style = (
+            TEMPLATE_STYLE_RULES if template_outline
+            else document_type_style(document_type, str(document.get("kind") or ""), prompt)
+        )
         if type_style:
             style_parts.append(type_style)
         if natural_voice:
@@ -899,20 +946,34 @@ class Task:
         # structure gate expects. Resolve it once, before the write, so every
         # stage sees the same answer.
         resolved_type = str(document_type or "").strip().lower()
-        if resolved_type in ("", "auto"):
+        if template_outline:
+            resolved_type = "template"
+        elif resolved_type in ("", "auto"):
             resolved_type = infer_document_type(prompt) or _KIND_TO_TYPE.get(
                 str(document.get("kind") or "").strip().lower(), ""
             )
-        plan = writer.planner(concept["concept"])
-        # The reader's own headings win over the planner's invented ones. This
-        # is the difference between filling in a document and replacing it.
-        source_plan = self._source_plan(document, prompt)
-        if source_plan:
-            plan = source_plan
+        if template_outline:
+            # The attached document's heading outline is the required plan; do
+            # not ask the planner to invent a different document structure.
+            plan = {"plan": template_outline}
+            source_plan = {"sections": [
+                {"title": title, "claim": ""} for title in _template_headings(template_outline)
+            ]}
             logger.info(
-                "writing against source structure: {} section(s)",
-                len(source_plan.get("sections") or []),
+                "writing against supplied template outline: {} heading(s)",
+                len(source_plan["sections"]),
             )
+        else:
+            plan = writer.planner(concept["concept"])
+            # The reader's own headings win over the planner's invented ones. This
+            # is the difference between filling in a document and replacing it.
+            source_plan = self._source_plan(document, prompt)
+            if source_plan:
+                plan = source_plan
+                logger.info(
+                    "writing against source structure: {} section(s)",
+                    len(source_plan.get("sections") or []),
+                )
         if resolved_type in ("report", "thesis", "paper"):
             # A plan that is short of the required sections produces a document
             # that is short of them too, and the check that would report it
@@ -1455,10 +1516,92 @@ class Task:
         self.database.set(f"written:{document_id}", payload)
         return payload
 
+    @timed("Task.TemplateRewrite")
+    def TemplateRewrite(
+        self, prompt: str, document_id: str = "", template_outline: str = "",
+        natural_voice: bool = False, writing_profile: str = "", on_draft=None,
+        clarify: bool = False,
+    ):
+        """Rewrite the open draft into the structure of an attached template.
+
+        This is deliberately separate from Write: the template's headings are
+        the structure, and the existing draft is the evidence, so a template
+        adaptation must not run web research for the format phrase or invent a
+        new outline from DOCUMENT TYPE rules.
+        """
+        document_id = document_id or self._last_document_id
+        if not document_id:
+            return {"error": "No document to rewrite. Open a document first."}
+        existing = self.database.get(f"written:{document_id}") or {}
+        document = self.database.get(document_id) or {}
+        source_text = _strip_generated_noise(
+            str(existing.get("markdown") or document.get("markdown") or "")
+        )
+        if not source_text:
+            return {"error": "No document to rewrite. Open a document first."}
+        outline = "\n".join(_template_outline_lines(template_outline))
+        headings = _template_headings(outline)
+        if len(headings) < 2:
+            return {
+                "error": (
+                    "The attached document has no readable chapter outline to "
+                    "use as a format template."
+                )
+            }
+        style_parts = [TEMPLATE_STYLE_RULES]
+        if natural_voice:
+            style_parts.append(NATURAL_VOICE_STYLE)
+        profile = writing_profile.strip()
+        if profile:
+            style_parts.append(
+                "Where the writing profile below conflicts with the rules above, "
+                "follow the writing profile.\n" + profile
+            )
+        writer = WritingEngine(
+            model=self.agent,
+            style="\n".join(style_parts),
+            plan_requirements="",
+        )
+        # Template sections include front matter and structural headings that
+        # may not be semantically similar to one paragraph of the old draft.
+        # The outline is the required structure, so the per-section relevance
+        # gate must not replace those headings with placeholders.
+        writer.MIN_SECTION_SUPPORT = 0.0
+        title = str(document.get("title") or existing.get("title") or "")
+        request_text = strip_attachments(prompt) or str(prompt or "")
+        context = f"{title}\n\n{request_text}\n\nRESEARCH:\n{source_text}"
+        evidence = {
+            "corpus_chars": len(source_text),
+            "relevant_pages": 1,
+            "quality": 1.0,
+            "page_titles": [],
+            "source_grounded": True,
+            "concept": request_text,
+        }
+        written = writer.writer(
+            {"plan": outline}, context, evidence=evidence, on_draft=on_draft,
+        )
+        plagiarism = PlagiarismEngine(agent=self.agent).run(
+            written, sources=[request_text], unique_id=document_id,
+        )
+        payload = {
+            "unique_id": document_id,
+            "title": title,
+            "markdown": written,
+            "concept": request_text,
+            "research": "",
+            "source_structure": headings,
+            "write_gate": getattr(writer, "last_gate", {}) or {},
+            "plagiarism": plagiarism,
+        }
+        self.database.set(f"written:{document_id}", payload)
+        return payload
+
     @timed("Task.ReWrite")
     def ReWrite(
         self, prompt: str, document_id: str = "", natural_voice: bool = False,
         writing_profile: str = "", on_draft=None, document_type: str = "auto",
+        clarify: bool = False,
     ):
         document_id = document_id or self._last_document_id
         if not document_id:

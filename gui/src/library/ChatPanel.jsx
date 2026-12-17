@@ -26,6 +26,7 @@ import { Icon } from '../Icon.jsx'
 import { EffectBoundary } from '../ErrorBoundary.jsx'
 import { getFastTransition, getMotionTransition } from './motion.js'
 import { renderChatMarkdown } from './chatMarkdown.js'
+import { attachmentPrompt, extractMarkdownOutline } from './attachments.js'
 import { startMediaRecorder, startWavRecording, voiceFileFor } from './audioRecorder.js'
 import { notify } from './toast.js'
 import { VoiceBeam, useMicrophone } from 'voice-glow'
@@ -711,11 +712,6 @@ function SuggestionRow({ onPick, gooey = false, transition }) {
  */
 const MAX_ATTACHMENT_CHARS = 12000
 const MAX_ATTACHMENTS = 5
-// The provider budget is shared by the whole turn: input + output reserve. Five
-// 12k-character files used to ask for 17k tokens against a 6k TPM window, so the
-// turn failed before it reached the model. Keep the combined attachment text
-// inside one budget and let the per-file cap handle the single-file case.
-const MAX_TOTAL_ATTACHMENT_CHARS = 12000
 // A UTF-8 character is at most four bytes, so this is enough to fill the
 // character cap. Slicing before `text()` matters: a reader can pick a log file
 // far larger than the token budget, and reading all of it just to throw 99% away
@@ -743,42 +739,9 @@ async function readAttachment(file) {
     name: file.name,
     size: file.size,
     text: text.slice(0, MAX_ATTACHMENT_CHARS),
+    outline: extractMarkdownOutline(text),
     truncated: file.size > MAX_ATTACHMENT_BYTES || text.length > MAX_ATTACHMENT_CHARS,
   }
-}
-
-/** How an attachment is quoted into the prompt the model reads. */
-function budgetAttachments(attachments = []) {
-  const list = Array.isArray(attachments) ? attachments : [attachments]
-  const usable = list.filter((attachment) => attachment?.text && !attachment.error)
-  const perFile = Math.max(1200, Math.floor(MAX_TOTAL_ATTACHMENT_CHARS / Math.max(1, usable.length)))
-  return list.map((attachment) => {
-    if (!attachment?.text || attachment.error || attachment.text.length <= perFile) {
-      return attachment
-    }
-    return {
-      ...attachment,
-      text: attachment.text.slice(0, perFile),
-      truncated: true,
-    }
-  })
-}
-
-function attachmentPrompt(attachments = []) {
-  const list = budgetAttachments(attachments)
-  return list.map((attachment) => {
-    if (!attachment) return ''
-    if (attachment.error) {
-      return `Attached file: ${attachment.name} (could not be read: ${attachment.error})`
-    }
-    return [
-      `Attached file: ${attachment.name}${attachment.truncated ? ' (truncated to fit the context budget)' : ''}`,
-      '',
-      attachment.text,
-      '',
-      `--- end of ${attachment.name} ---`,
-    ].join('\n')
-  }).filter(Boolean).join('\n\n')
 }
 
 /** The message box, its controls and the send button. */
@@ -834,6 +797,7 @@ function ChatComposer({ input, setInput, send, mode, setMode, variant, setVarian
             name: String(path).split(/[\\/]/).pop() || String(path),
             size: markdown.length,
             text: markdown.slice(0, MAX_ATTACHMENT_CHARS),
+            outline: extractMarkdownOutline(markdown),
             truncated: markdown.length > MAX_ATTACHMENT_CHARS,
           })
         } catch (error) {
@@ -2447,7 +2411,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
                 <span title={attachment.error || attachment.name}>
                   {attachment.name}
                   {attachment.error ? ` — ${attachment.error}` : attachment.size ? ` · ${formatBytes(attachment.size)}` : ''}
-                  {attachment.truncated ? ' · first 12,000 characters' : ''}
+                  {attachment.truncated ? (attachment.outline ? ' · body truncated; full outline kept' : ' · first 12,000 characters') : ''}
                 </span>
                 <button type="button" aria-label={`Remove ${attachment.name}`} onClick={() => setAttachments((current) => current.filter((_, at) => at !== index))}><Icon name="close" size={12} /></button>
               </div>

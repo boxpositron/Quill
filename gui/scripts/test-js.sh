@@ -58,6 +58,7 @@ node --test --test-force-exit --test-concurrency=1 \
   tests/chat-sessions.test.mjs \
   tests/chat-markdown.test.mjs \
   tests/audio-recorder.test.mjs \
+  tests/attachments.test.mjs \
   tests/dropbox-connector.test.mjs \
   tests/orcid-connector.test.mjs \
   tests/zotero-connector.test.mjs || status=1
