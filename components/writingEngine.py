@@ -18,6 +18,7 @@ import re
 
 from utilis.embeddings import Embedder
 from utilis.model import Agent
+from utilis.generationControl import current_control
 
 
 _META_PATTERNS = (
@@ -57,6 +58,17 @@ STYLE — write like a careful human academic, not a model:
 - Use "we" twice where it is honest. Include one concrete illustrative example with a number or named setting.
 - Keep paragraphs uneven. No bullet points.
 """
+
+
+
+def _control_error_text(exc: BaseException) -> str:
+    message = re.sub(r"\s+", " ", str(exc)).strip()
+    if len(message) > 400:
+        message = message[:397].rstrip() + "..."
+    name = type(exc).__name__
+    if not message:
+        return name
+    return message if name.lower() in message.lower() else f"{name}: {message}"
 
 
 class WritingEngine:
@@ -275,20 +287,44 @@ class WritingEngine:
         stats = {"written": 0, "placeholder": 0, "retried": 0}
         outcomes: list[dict] = []
 
-        for level, title, claim in nodes:
+        total_nodes = len(nodes)
+        for index, (level, title, claim) in enumerate(nodes, start=1):
             key = self._normalise(title or claim)
             if key and key in seen_claims:
                 continue
             if key:
                 seen_claims.add(key)
 
-            if title:
-                blocks.append(f"{'#' * level} {title}")
+            control = current_control()
+            if control is not None:
+                control.set_progress(
+                    section=title or claim,
+                    index=index,
+                    total=total_nodes,
+                    completed=stats["written"] + stats["placeholder"],
+                    written=stats["written"],
+                )
+                control.checkpoint()
 
-            block, body, outcome = self._render_section(
-                level, title, claim, context, digests, research_note, evidence,
-                corpus_chars, relevant_pages, quality,
-            )
+            # Retry the same section after a model error without unwinding the
+            # loop: the completed blocks and digests stay in place, so pressing
+            # play continues from this section instead of restarting the draft.
+            while True:
+                try:
+                    block, body, outcome = self._render_section(
+                        level, title, claim, context, digests, research_note, evidence,
+                        corpus_chars, relevant_pages, quality,
+                    )
+                    break
+                except Exception as exc:
+                    if control is None:
+                        raise
+                    logger.warning(
+                        "write interrupted at section {}/{} ({}): {}: {}; holding for resume",
+                        index, total_nodes, title or claim, type(exc).__name__, exc,
+                    )
+                    control.interrupt(_control_error_text(exc), stage="write")
+
             blocks.append(block)
             outcomes.append(outcome)
             # A live draft is the sections written so far, in document order.
@@ -361,14 +397,37 @@ class WritingEngine:
         # any retry at all.
         self.run_retries = 0
         outcomes: dict[str, dict] = {}
-        for target in targets or []:
-            outcome = self._render_section(
-                int(target.get("level") or 1),
-                str(target.get("title") or ""),
-                str(target.get("claim") or ""),
-                context, digests, research_note, evidence,
-                corpus_chars, relevant_pages, quality,
-            )[2]
+        targets = list(targets or [])
+        for index, target in enumerate(targets, start=1):
+            title = str(target.get("title") or "")
+            control = current_control()
+            if control is not None:
+                control.set_progress(
+                    section=title or str(target.get("claim") or ""),
+                    index=index,
+                    total=len(targets),
+                    completed=len(outcomes),
+                    written=sum(1 for o in outcomes.values() if o["status"] == "written"),
+                )
+                control.checkpoint()
+            while True:
+                try:
+                    outcome = self._render_section(
+                        int(target.get("level") or 1),
+                        title,
+                        str(target.get("claim") or ""),
+                        context, digests, research_note, evidence,
+                        corpus_chars, relevant_pages, quality,
+                    )[2]
+                    break
+                except Exception as exc:
+                    if control is None:
+                        raise
+                    logger.warning(
+                        "gap rewrite interrupted at section {}/{} ({}): {}: {}; holding for resume",
+                        index, len(targets), title, type(exc).__name__, exc,
+                    )
+                    control.interrupt(_control_error_text(exc), stage="write")
             key = self._normalise(outcome["title"] or outcome["claim"])
             if key:
                 outcomes[key] = outcome

@@ -155,6 +155,8 @@ pub fn run() {
             pipeline::api_chat,
             pipeline::api_chat_stream,
             pipeline::api_cancel_chat,
+            pipeline::api_pause_chat,
+            pipeline::api_resume_chat,
             pipeline::api_health,
             pipeline::api_start_run,
             pipeline::api_run_status,

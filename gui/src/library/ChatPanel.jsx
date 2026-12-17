@@ -61,6 +61,8 @@ import {
   listProviderModels,
   questionnaire,
   cancelChat,
+  pauseChat,
+  resumeChat,
   transcribeAudio,
   pickDocumentPaths,
   convertDocument,
@@ -745,7 +747,7 @@ async function readAttachment(file) {
 }
 
 /** The message box, its controls and the send button. */
-function ChatComposer({ input, setInput, send, mode, setMode, variant, setVariant, interview, setInterview, attachments = [], setAttachments, fileRef, sendButton, voiceState, voiceError, onVoiceStart, onVoiceStop, busy = false, mentions }) {
+function ChatComposer({ input, setInput, send, mode, setMode, variant, setVariant, interview, setInterview, attachments = [], setAttachments, fileRef, sendButton, pauseButton, voiceState, voiceError, onVoiceStart, onVoiceStop, busy = false, mentions }) {
   const [importing, setImporting] = useState(false)
   const textareaRef = useRef(null)
   // `@` in the composer references a section or another document. The menu is
@@ -978,7 +980,10 @@ function ChatComposer({ input, setInput, send, mode, setMode, variant, setVarian
             {VARIANTS.find((entry) => entry.id === variant)?.label || 'Balanced'} <Icon name="down" size={12} />
           </button>
         </div>
-        {sendButton}
+        <div className="chat-send-cluster">
+          {pauseButton}
+          {sendButton}
+        </div>
       </div>
     </div>
   )
@@ -1230,6 +1235,11 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
 
   const [attachments, setAttachments] = useState([])
   const [typing, setTyping] = useState(false)
+  // Pause/resume state for the in-flight turn: `running`, `paused` (holding at
+  // the next checkpoint) or `error` (a model call failed and is waiting for
+  // play to retry from the exact section that stopped).
+  const [controlState, setControlState] = useState('running')
+  const [controlDetail, setControlDetail] = useState(null)
   // Turns typed while one is thinking are held here, in order, and dispatch
   // when the composer goes idle (see the flush effect after `send`).
   const [mode, setMode] = useState(() => {
@@ -1512,7 +1522,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
     })
   }
 
-  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }, [messages, typing])
+  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }, [messages, typing, controlState])
 
   // The document-level Escape listener that only ever closed the Share popover
   // went with the popover; the panel's own Escape handling lives elsewhere.
@@ -1660,6 +1670,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
   // to go through it to be seen and undone in the same place.
   const dispatch = (value, att, forcedTask = '') => {
     dispatchRef.current = dispatch
+    const startedAt = Date.now()
     const effectiveTask = forcedTask || task
     const list = Array.isArray(att) ? att : (att ? [att] : [])
     if (!value && !list.some((item) => item.text)) return
@@ -1679,6 +1690,8 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
     }])
     setInput('')
     setAttachments([])
+    setControlState('running')
+    setControlDetail(null)
     setTyping(true)
 
     // After the question it answers, not at the end of the transcript. The
@@ -1769,12 +1782,28 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
           live: true,
         })
       },
+      onControl: (payload) => {
+        if (turn !== turnSeq.current) return
+        if (payload.state === 'paused') {
+          setControlState('paused')
+          setControlDetail(payload)
+        } else if (payload.state === 'error') {
+          setControlState('error')
+          setControlDetail(payload)
+        } else if (payload.state === 'running') {
+          setControlState('running')
+          setControlDetail(null)
+        }
+      },
     })
       .then(({ reply, transport, task, sources, wroteDocument, questions }) => {
         if (turn !== turnSeq.current) return
         setTyping(false)
+        setControlState('running')
+        setControlDetail(null)
         setPendingConcept(null)
         const steps = turnStepsRef.current.slice()
+        const duration = Math.max(0, (Date.now() - startedAt) / 1000)
         // Research found no evidence. The pipeline asked instead of writing, so
         // render the questionnaire card here rather than the halt notice.
         if (Array.isArray(questions) && questions.length) {
@@ -1785,6 +1814,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
             questions,
             status: 'Clarify',
             steps,
+            duration,
           })
           return
         }
@@ -1825,8 +1855,10 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
           written: wrote,
           // The trace is evidence, not a wait state. Keeping it on the message
           // is what lets the reader check the numbers after the answer lands;
-          // it used to vanish with the typing bubble.
+          // it used to vanish with the typing bubble. The duration is the whole
+          // turn's start-to-finish span, shown next to that trace.
           steps,
+          duration,
           concept: concept?.concept ? concept : undefined,
         })
         if (!concept?.concept) {
@@ -1845,6 +1877,8 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
         // ever wrong.
         notify(describeFailure(error))
         setTyping(false)
+        setControlState('running')
+        setControlDetail(null)
         setPendingConcept(null)
         appendReply({
           id: nextMessageId('ai'),
@@ -1852,6 +1886,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
           text: 'I could not answer that.',
           status: describeFailure(error),
           steps: turnStepsRef.current.slice(),
+          duration: Math.max(0, (Date.now() - startedAt) / 1000),
         })
       })
   }
@@ -1969,11 +2004,50 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
   const stopTurn = () => {
     turnSeq.current += 1
     setTyping(false)
+    setControlState('running')
+    setControlDetail(null)
     turnStepsRef.current = []
     setTurnSteps([])
     setPendingConcept(null)
     cancelChat().catch(() => {})
   }
+
+  const togglePause = async () => {
+    if (!typing) return
+    const resuming = controlState === 'paused' || controlState === 'error'
+    try {
+      if (resuming) {
+        await resumeChat()
+        setControlState('running')
+        setControlDetail(null)
+      } else {
+        await pauseChat()
+        setControlState('paused')
+        setControlDetail(null)
+      }
+    } catch (error) {
+      notify(describeFailure(error))
+    }
+  }
+
+  const pausedOrErrored = controlState === 'paused' || controlState === 'error'
+  const pauseButton = typing ? (
+    <motion.button
+      className={`pause-button${pausedOrErrored ? ' is-play' : ''}`}
+      type="button"
+      aria-label={pausedOrErrored
+        ? (controlState === 'error' ? 'Retry from where it stopped' : 'Resume the assistant')
+        : 'Pause the assistant'}
+      title={pausedOrErrored
+        ? (controlState === 'error' ? 'Retry from where it stopped' : 'Play')
+        : 'Pause'}
+      onClick={togglePause}
+      whileTap={{ scale: 0.94 }}
+      transition={spring}
+    >
+      <Icon name={pausedOrErrored ? 'play' : 'pause'} size={14} />
+    </motion.button>
+  ) : null
 
   const plainSendButton = typing ? (
     <motion.button className="send-button is-stop" style={{ pointerEvents: 'auto' }} type="button" aria-label="Stop the assistant" title="Stop" onClick={stopTurn} whileTap={{ scale: 0.94 }} transition={spring}>
@@ -2003,7 +2077,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
     variant, setVariant, interview, setInterview,
     attachments, setAttachments,
     fileRef, busy: typing, voiceState, voiceError, onVoiceStart: startVoice,
-    onVoiceStop: stopVoice, mentions,
+    onVoiceStop: stopVoice, mentions, pauseButton,
   }
 
   // The inspector describes the request in the composer, or the last thing the
@@ -2261,7 +2335,8 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
                           label="Thought process"
                           doneLabel="Thought process"
                           working={false}
-                          showTimer={false}
+                          showTimer={Number.isFinite(message.duration)}
+                          elapsed={Number.isFinite(message.duration) ? message.duration : undefined}
                           fontSize={11.5}
                           steps={message.steps.map((entry) => entry.step)}
                           // The engine's own timings, kept from the stage
@@ -2362,15 +2437,22 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
                       the evidence it produced. */}
                   <ThoughtLine
                     glyph="none"
-                    label="Thinking…"
-                    working
-                    showTimer
+                    label={controlState === 'paused' ? 'Paused' : controlState === 'error' ? 'Stopped — waiting to retry' : 'Thinking…'}
+                    working={controlState === 'running'}
+                    showTimer={controlState === 'running'}
                     fontSize={12.5}
                     steps={turnSteps.map((entry) => entry.step)}
                     defaultOpen={false}
                     className="typing-thoughts"
                   />
                 </div>
+                {controlState !== 'running' && (
+                  <p className={`generation-control-status is-${controlState}`} role={controlState === 'error' ? 'alert' : 'status'}>
+                    {controlState === 'paused'
+                      ? 'Paused — press play to continue from the last completed section.'
+                      : `Model error: ${controlDetail?.reason || 'the request failed'}. Progress is saved — press play to retry from this section.`}
+                  </p>
+                )}
                 {pendingConcept?.concept && (
                   /* Own row across both columns: placed in column 2 it shared a
                      cell with the trace and the two painted over each other. */

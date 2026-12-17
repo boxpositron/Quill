@@ -904,7 +904,7 @@ export async function startRun({ prompt, documentId, sessionName, conceptMode } 
  */
 let activeChatTurn = null
 
-export async function chat({ messages, draft, conceptMode, task, documentType, variant, tokenSaving, naturalVoice, writingProfile, onStage, onDraft } = {}) {
+export async function chat({ messages, draft, conceptMode, task, documentType, variant, tokenSaving, naturalVoice, writingProfile, onStage, onDraft, onControl } = {}) {
   if (!isTauri) throw new Error('The assistant needs the desktop app.')
   const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   activeChatTurn = turnId
@@ -934,6 +934,24 @@ export async function chat({ messages, draft, conceptMode, task, documentType, v
       if (markdown) onDraft({ markdown, task: String(payload?.task || '') })
     })
     : () => {}
+  const releaseControl = typeof onControl === 'function'
+    ? subscribe('quill://chat-control', (payload) => {
+      if (payload?.turnId !== turnId) return
+      const state = String(payload?.state || '').trim()
+      if (!state) return
+      onControl({
+        state,
+        reason: String(payload?.reason || ''),
+        stage: String(payload?.stage || ''),
+        model: String(payload?.model || ''),
+        section: String(payload?.section || ''),
+        index: Number(payload?.index) || 0,
+        total: Number(payload?.total) || 0,
+        completed: Number(payload?.completed) || 0,
+        written: Number(payload?.written) || 0,
+      })
+    })
+    : () => {}
   try {
     return await (await tauriInvoke())('api_chat_stream', {
       turnId,
@@ -951,6 +969,7 @@ export async function chat({ messages, draft, conceptMode, task, documentType, v
     if (activeChatTurn === turnId) activeChatTurn = null
     releaseStage()
     releaseDraft()
+    releaseControl()
   }
 }
 
@@ -964,6 +983,20 @@ export async function cancelChat() {
   } catch (error) {
     console.warn('Could not cancel the assistant turn', error)
   }
+}
+
+/** Pause the in-flight chat turn at its next safe checkpoint. */
+export async function pauseChat() {
+  const turnId = activeChatTurn
+  if (!turnId || !isTauri) return
+  await (await tauriInvoke())('api_pause_chat', { turnId })
+}
+
+/** Resume a paused or error-holding chat turn from where it stopped. */
+export async function resumeChat() {
+  const turnId = activeChatTurn
+  if (!turnId || !isTauri) return
+  await (await tauriInvoke())('api_resume_chat', { turnId })
 }
 
 /**

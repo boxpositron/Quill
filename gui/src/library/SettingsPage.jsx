@@ -1532,7 +1532,6 @@ function AssistantPanel({
   const [liveModels, setLiveModels] = useState([]);
   const [modelsState, setModelsState] = useState("idle");
   const [openRouterState, setOpenRouterState] = useState("idle");
-  const [micState, setMicState] = useState("idle");
   const [modelsError, setModelsError] = useState("");
   const [modelsRevision, setModelsRevision] = useState(0);
   const [customModel, setCustomModel] = useState("");
@@ -1563,20 +1562,6 @@ function AssistantPanel({
     if (!activeProvider || !next || next === activeProvider.baseUrl) return;
     const updated = await onSaveProvider?.({ baseUrl: next });
     if (updated) setEndpointDraft(updated.baseUrl ?? next);
-  };
-
-  const requestMicrophone = async () => {
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setMicState("unsupported");
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      setMicState("granted");
-    } catch {
-      setMicState("denied");
-    }
   };
 
   useEffect(() => {
@@ -2141,25 +2126,6 @@ function AssistantPanel({
         )}
       </SettingsGroup>
 
-      <SettingsGroup
-        title="Voice"
-        note="Voice notes use the microphone only while the mic button is active. Grant it now so the first recording does not stop for a permission prompt."
-      >
-        <div className="settings-row">
-          <div className="settings-row-copy">
-            <span className="settings-row-label">Microphone</span>
-            <small>Asked for on first use unless granted here.</small>
-          </div>
-          <div className="settings-row-control">
-            <span className={`settings-status${micState === "granted" ? " connected" : ""}`}>
-              {micState === "granted" ? "Granted" : micState === "denied" ? "Blocked" : micState === "unsupported" ? "Unsupported" : "Ask on first use"}
-            </span>
-            <button className="soft-button" type="button" onClick={requestMicrophone} disabled={micState === "granted"}>
-              {micState === "granted" ? "Ready" : "Allow microphone"}
-            </button>
-          </div>
-        </div>
-      </SettingsGroup>
     </div>
   );
 }

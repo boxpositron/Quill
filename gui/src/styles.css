@@ -4372,3 +4372,41 @@ body.reduce-motion .chat-spinner { animation-duration: 1.8s; }
 /* The same button becomes a stop control while a turn is running. */
 .send-button.is-stop { color: var(--on-accent); background: var(--danger); }
 .send-button.is-stop:hover { filter: brightness(1.12); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent), var(--shadow-2); }
+
+/* Pause/play while a turn is running, and the state line when a model call
+   errors or the reader pauses the writer. The control sits beside Stop so a
+   long document can be held at a section boundary and resumed from there. */
+.chat-send-cluster { display: inline-flex; align-items: center; gap: 6px; position: relative; z-index: 1; }
+.pause-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--text-2);
+  background: var(--main);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  pointer-events: auto;
+  transition: color 0.16s var(--ease), background 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.pause-button:hover { color: var(--text-1); background: var(--hover); border-color: var(--border-strong); transform: translateY(-1px); }
+.pause-button:active { transform: translateY(0) scale(0.96); }
+.pause-button.is-play { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.pause-button.is-play:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.pause-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.generation-control-status {
+  grid-column: 2;
+  margin: 6px 0 0;
+  padding: 7px 9px;
+  color: var(--text-2);
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.generation-control-status.is-error {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
+}

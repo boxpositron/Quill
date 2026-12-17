@@ -46,6 +46,7 @@ from components.sessionManager import SessionManager
 from utilis.attachments import (
     extract_attachment_outline, is_template_request, strip_attachments,
 )
+from utilis.generationControl import GenerationCancelled, GenerationControl, use_control
 
 # ---------------------------------------------------------------------------
 # run registry
@@ -150,6 +151,10 @@ class ChatTurn:
         self._seq = 0
         self._started = time.time()
         self._cv = threading.Condition()
+        self.control = GenerationControl(self._control_event)
+
+    def _control_event(self, payload: dict) -> None:
+        self.emit("control", **payload)
 
     def emit(self, event: str, **data) -> None:
         with self._cv:
@@ -167,11 +172,18 @@ class ChatTurn:
             self.done = True
             self._cv.notify_all()
 
+    def pause(self) -> dict:
+        return self.control.pause()
+
+    def resume(self) -> dict:
+        return self.control.resume()
+
     def cancel(self) -> None:
         with self._cv:
             self.cancelled = True
             self.done = True
             self._cv.notify_all()
+        self.control.cancel(notify=False)
 
     def stream(self):
         """Yield events as they arrive, returning once the turn is over."""
@@ -1717,6 +1729,22 @@ class Handler(BaseHTTPRequestHandler):
         turn.cancel()
         return self._json(200, {"cancelled": True})
 
+    def _chat_control(self, body: dict, action: str) -> None:
+        """Pause or resume one live chat turn at its next safe checkpoint."""
+        turn_id = str(body.get("turn_id") or "").strip()
+        with _CHAT_LOCK:
+            turn = CHAT_TURNS.get(turn_id)
+        if turn is None:
+            return self._json(404, {"error": "no such turn"})
+        state = turn.pause() if action == "pause" else turn.resume()
+        return self._json(200, {"turn_id": turn_id, **state})
+
+    def _pause_chat(self, body: dict) -> None:
+        return self._chat_control(body, "pause")
+
+    def _resume_chat(self, body: dict) -> None:
+        return self._chat_control(body, "resume")
+
     def _diagnostics(self) -> None:
         """What a fresh install needs to know, answered by the process itself.
 
@@ -1790,7 +1818,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {
             "pipeline": {
                 "running": True,
-                "version": os.environ.get("QUILL_APP_VERSION", "0.35.7"),
+                "version": os.environ.get("QUILL_APP_VERSION", "0.35.8"),
                 "workspace": str(Path.cwd()),
                 "python": platform.python_version(),
                 "platform": platform.system(),
@@ -1939,16 +1967,19 @@ class Handler(BaseHTTPRequestHandler):
                 # Installed from inside the worker for the reason in
                 # `_install_sink`: timing reconfigures the handlers lazily.
                 _install_sink()
-                turn.reply = _route_chat_turn(
-                    provider, transcript, draft, concept_mode=concept_mode,
-                    token_saving=bool(body.get("token_saving")),
-                    variant=str(body.get("variant") or "balanced"),
-                    natural_voice=bool(body.get("natural_voice")),
-                    writing_profile=str(body.get("writing_profile") or ""),
-                    research_mode=bool(body.get("research_mode")),
-                    forced_task=str(body.get("task") or "auto"),
-                    document_type=str(body.get("document_type") or "auto"),
-                )
+                with use_control(turn.control):
+                    turn.reply = _route_chat_turn(
+                        provider, transcript, draft, concept_mode=concept_mode,
+                        token_saving=bool(body.get("token_saving")),
+                        variant=str(body.get("variant") or "balanced"),
+                        natural_voice=bool(body.get("natural_voice")),
+                        writing_profile=str(body.get("writing_profile") or ""),
+                        research_mode=bool(body.get("research_mode")),
+                        forced_task=str(body.get("task") or "auto"),
+                        document_type=str(body.get("document_type") or "auto"),
+                    )
+            except GenerationCancelled:
+                turn.cancelled = True
             except Exception as exc:  # noqa: BLE001 - the reason is the answer
                 logger.exception("api chat stream failed")
                 turn.error = str(exc) or exc.__class__.__name__
@@ -2023,6 +2054,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._humanize(body)
         if route == "/chat/cancel":
             return self._cancel_chat(body)
+        if route == "/chat/pause":
+            return self._pause_chat(body)
+        if route == "/chat/resume":
+            return self._resume_chat(body)
         if route == "/chat":
             return self._chat(body)
         if route == "/chat/stream":

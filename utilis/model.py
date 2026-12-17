@@ -22,6 +22,7 @@ from utilis.pydanticModels import (
     WardenReport,
 )
 from utilis.ratelimit import LIMITER, _reasoning_kwargs, estimate_tokens, run_with_retry
+from utilis.generationControl import checkpoint, current_control
 from loguru import logger
 
 # Providers reject a 400 when a model emits a tool call while tool_choice is
@@ -404,6 +405,18 @@ def _record_usage(model: str, counts: dict | int | None) -> None:
         logger.debug("usage recording failed", exc_info=True)
 
 
+
+def _model_error_text(exc: BaseException) -> str:
+    """A concise, reader-readable reason for a failed model call."""
+    message = re.sub(r"\s+", " ", str(exc)).strip()
+    if len(message) > 400:
+        message = message[:397].rstrip() + "..."
+    name = type(exc).__name__
+    if not message:
+        return name
+    return message if name.lower() in message.lower() else f"{name}: {message}"
+
+
 class Agent:
     """One provider client, configured explicitly.
 
@@ -665,7 +678,39 @@ class Agent:
         system_prompt: str = "",
         temperature: float | None = None,
     ):
+        """Run one model call, holding for resume when the provider fails.
+
+        A timeout or provider error after the built-in retries pauses the whole
+        turn at this exact call. Pressing play retries only this call, so the
+        caller (a writer section, planner, research step) continues with all
+        prior state intact instead of restarting the document.
+        """
         model_name = self._resolve_model(model_name)
+        while True:
+            checkpoint()
+            try:
+                return self._model_attempt(
+                    prompt, model_name, system_prompt, temperature
+                )
+            except Exception as exc:
+                control = current_control()
+                if control is None:
+                    raise
+                logger.warning(
+                    "[model] {} failed: {}; holding for resume",
+                    model_name, exc,
+                )
+                control.interrupt(
+                    _model_error_text(exc), stage="model", model=model_name
+                )
+
+    def _model_attempt(
+        self,
+        prompt: str,
+        model_name: str,
+        system_prompt: str,
+        temperature: float | None,
+    ):
         instructions = f"{system_prompt}{self._LANGUAGE_DIRECTIVE}"
         estimated = estimate_tokens(prompt) + estimate_tokens(instructions)
         log_block(f"LLM REQUEST [{model_name}]", f"{system_prompt}\n\n{prompt}")
@@ -675,7 +720,9 @@ class Agent:
             instructions_override: str | None = None,
             model_override: str | None = None,
         ):
+            checkpoint()
             LIMITER.wait_for(estimated)
+            checkpoint()
             return self._complete(
                 model_override or model_name,
                 prompt,

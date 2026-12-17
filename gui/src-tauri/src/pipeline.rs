@@ -74,8 +74,9 @@ const SIDECAR_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 /// call that cannot connect is retried `QUILL_RETRIES` times before the sidecar
 /// gives up, which has been measured at roughly fourteen minutes; a shorter
 /// deadline would discard the sidecar's specific reason and report only that the
-/// request timed out.
-const SIDECAR_CHAT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1800);
+/// request timed out. It also covers a held pause or model error waiting for the
+/// reader to press play, so it is measured in hours rather than minutes.
+const SIDECAR_CHAT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(12 * 60 * 60);
 
 /// A document conversion is CPU work in the sidecar, not a model call.
 const SIDECAR_CONVERT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
@@ -818,8 +819,25 @@ pub async fn api_transcribe(
 /// late reply; the worker thread may still finish its current provider call.
 #[tauri::command]
 pub async fn api_cancel_chat(turn_id: String) -> AppResult<()> {
+    post_chat_control(&turn_id, "cancel").await
+}
+
+/// Pause the running chat turn at its next safe checkpoint. The sidecar keeps
+/// the writer's completed sections in memory; play resumes from there.
+#[tauri::command]
+pub async fn api_pause_chat(turn_id: String) -> AppResult<()> {
+    post_chat_control(&turn_id, "pause").await
+}
+
+/// Resume a paused or error-holding chat turn from where it stopped.
+#[tauri::command]
+pub async fn api_resume_chat(turn_id: String) -> AppResult<()> {
+    post_chat_control(&turn_id, "resume").await
+}
+
+async fn post_chat_control(turn_id: &str, action: &str) -> AppResult<()> {
     let response = reqwest::Client::new()
-        .post(format!("{}/chat/cancel", base_url()))
+        .post(format!("{}/chat/{}", base_url(), action))
         .json(&serde_json::json!({ "turn_id": turn_id }))
         .timeout(std::time::Duration::from_secs(10))
         .send()
@@ -829,7 +847,8 @@ pub async fn api_cancel_chat(turn_id: String) -> AppResult<()> {
         Ok(())
     } else {
         Err(AppError::Other(format!(
-            "cancel failed: HTTP {}",
+            "{} failed: HTTP {}",
+            action,
             response.status()
         )))
     }
@@ -1203,6 +1222,19 @@ async fn stream_chat(
                             "task": value.get("task").and_then(|v| v.as_str()).unwrap_or(""),
                         }),
                     );
+                }
+                // Pause/error/resume state for the live turn. Kept separate
+                // from the stage trace so the panel can swap the pause and
+                // play control without inventing a progress row for it.
+                "control" => {
+                    let mut payload = value.clone();
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert(
+                            "turnId".into(),
+                            serde_json::Value::String(turn_id.to_string()),
+                        );
+                    }
+                    let _ = app.emit("quill://chat-control", payload);
                 }
                 // The reply is the last thing on the wire; the loop still has
                 // to drain the rest of it, so it is stored rather than returned.

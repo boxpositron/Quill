@@ -1,6 +1,6 @@
 [package]
 name = "quill"
-version = "0.35.7"
+version = "0.35.8"
 description = "Quill — a desktop editor for long-form writing"
 authors = ["Quill"]
 license = "MIT"

@@ -31,6 +31,7 @@ import {
   captureConsoleErrors,
   consoleErrors,
   dom,
+  emit,
   handlers,
   mockFramerMotion,
   providerFixtures,
@@ -70,6 +71,9 @@ handlers.api_chat = (args) => {
 // tests below swap `api_chat` for a refusing or a grounded handler, and a copy
 // would leave those overrides applying to a command nothing calls any more.
 handlers.api_chat_stream = (args) => handlers.api_chat(args)
+handlers.api_cancel_chat = () => null
+handlers.api_pause_chat = () => null
+handlers.api_resume_chat = () => null
 
 // The interview is a separate route on purpose: it must not write, research or
 // answer. This stub keeps that distinction visible in the test.
@@ -802,6 +806,138 @@ test('the send button becomes a stop control while a turn is running', async () 
     await tick(260)
   } finally {
     handlers.api_chat = working
+  }
+})
+
+test('a running turn pauses, resumes after a model error, and ends', async () => {
+  const workingStream = handlers.api_chat_stream
+  const workingPause = handlers.api_pause_chat
+  const workingResume = handlers.api_resume_chat
+  const controls = []
+  let turnId = ''
+  let finishTurn = null
+  handlers.api_chat_stream = (args) => {
+    turnId = args.turnId
+    return new Promise((resolve) => {
+      finishTurn = () => resolve({
+        reply: 'Recovered and finished.',
+        transport: 'sidecar',
+        task: 'WRITE',
+        sources: [],
+        wroteDocument: false,
+      })
+    })
+  }
+  handlers.api_pause_chat = (args) => {
+    controls.push(['pause', args.turnId])
+    return null
+  }
+  handlers.api_resume_chat = (args) => {
+    controls.push(['resume', args.turnId])
+    return null
+  }
+  try {
+    await send('draft a report on urban sustainability')
+    await tick(60)
+    const pause = root.querySelector('.pause-button')
+    assert.ok(pause, 'a working turn offers a pause control')
+    assert.equal(pause.getAttribute('aria-label'), 'Pause the assistant')
+    await click(pause)
+    assert.deepEqual(controls.at(-1), ['pause', turnId])
+    assert.equal(
+      root.querySelector('.pause-button').getAttribute('aria-label'),
+      'Resume the assistant',
+      'the button turns into play while paused',
+    )
+    assert.match(
+      root.querySelector('.generation-control-status')?.textContent || '',
+      /Paused/,
+      'the typing bubble says the turn is paused',
+    )
+
+    emit('quill://chat-control', {
+      turnId,
+      state: 'error',
+      reason: 'provider timed out',
+      stage: 'model',
+      section: 'Methods',
+      index: 2,
+      total: 4,
+      completed: 1,
+    })
+    await tick(40)
+    const retry = root.querySelector('.pause-button')
+    assert.equal(
+      retry.getAttribute('aria-label'),
+      'Retry from where it stopped',
+      'a model error becomes a retry control',
+    )
+    assert.match(
+      root.querySelector('.generation-control-status')?.textContent || '',
+      /provider timed out/,
+      'the failure reason is shown with the retry',
+    )
+    await click(retry)
+    assert.deepEqual(controls.at(-1), ['resume', turnId])
+    assert.equal(
+      root.querySelector('.pause-button').getAttribute('aria-label'),
+      'Pause the assistant',
+      'play returns to the pause control while the turn runs again',
+    )
+
+    finishTurn?.()
+    await tick(80)
+    assert.equal(
+      root.querySelector('.pause-button'),
+      null,
+      'the pause control disappears when the turn ends',
+    )
+  } finally {
+    handlers.api_chat_stream = workingStream
+    handlers.api_pause_chat = workingPause
+    handlers.api_resume_chat = workingResume
+  }
+})
+
+test('a completed generation keeps its elapsed span on the thought trace', async () => {
+  const workingStream = handlers.api_chat_stream
+  let turnId = ''
+  let finishTurn = null
+  handlers.api_chat_stream = (args) => {
+    turnId = args.turnId
+    return new Promise((resolve) => {
+      finishTurn = () => resolve({
+        reply: 'The methods section took about a minute.',
+        transport: 'sidecar',
+        task: 'EXPLAIN',
+        sources: [],
+        wroteDocument: false,
+      })
+    })
+  }
+  try {
+    await send('how long did the methods section take?')
+    await tick(60)
+    emit('quill://chat-stage', {
+      turnId,
+      step: 'Writing “Methods”',
+      source: 'COHERENCE',
+      took: 0,
+    })
+    await tick(40)
+    await tick(70)
+    finishTurn?.()
+    await tick(100)
+    const timer = root.querySelector('.thought-line__timer')
+    assert.ok(timer, 'the finished trace keeps a total elapsed timer')
+    assert.match(timer.textContent.trim(), /^\d+(\.\d+)?s$|^\d+m /, 'the timer reads as a duration')
+    assert.equal(
+      timer.getAttribute('data-done'),
+      '',
+      'the settled timer is shown as a completed span',
+    )
+  } finally {
+    handlers.api_chat_stream = workingStream
   }
 })
 
