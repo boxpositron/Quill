@@ -27,6 +27,7 @@ const required = [
   'src/styles.css',
   'src/lib/releases.js',
   'src/lib/icons.js',
+  'src/lib/analytics-route.js',
   'src/icons/mingcute-windows-line.svg',
   'src/icons/mingcute-linux-line.svg',
   'src/icons/simple-icons-debian.svg',
@@ -52,6 +53,8 @@ for (const file of required) ok(`exists: ${file}`, exists(file))
 const pkg = JSON.parse(read('package.json'))
 ok('vue dependency present', Boolean(pkg.dependencies?.vue), JSON.stringify(pkg.dependencies))
 ok('vite dependency present', Boolean(pkg.devDependencies?.vite), JSON.stringify(pkg.devDependencies))
+ok('Vercel Analytics dependency present', Boolean(pkg.dependencies?.['@vercel/analytics']), JSON.stringify(pkg.dependencies))
+ok('vue-router peer present for @vercel/analytics/vue', Boolean(pkg.dependencies?.['vue-router']), JSON.stringify(pkg.dependencies))
 ok('dev script', pkg.scripts?.dev === 'vite')
 ok('build script', pkg.scripts?.build === 'vite build')
 ok('preview script', pkg.scripts?.preview === 'vite preview')
@@ -68,12 +71,16 @@ ok('index mounts /app', index.includes('id="app"'))
 ok('index loads /src/main.js', index.includes('/src/main.js'))
 ok('index uses dark theme color', index.includes('name="theme-color" content="#0c0c0e"'))
 const app = read('src/App.vue')
+ok('home page mounts Vercel Analytics', app.includes("import { Analytics } from '@vercel/analytics/vue'") && app.includes('<Analytics />'))
 const agentStripRequirements = ['SiteHeader', 'HeroSection', 'AgentStrip', 'InsideSection', 'SetupSection', 'OpenSourceSection', 'FaqSection', 'SiteFooter', 'GetQuillDialog']
 for (const name of agentStripRequirements) {
   ok(`App.vue mounts ${name}`, app.includes(`<${name}`) && app.includes(`${name} from './components/${name}.vue'`))
 }
 const downloadScript = read('src/download.js')
 ok('download.js mounts DownloadPage with shared styles', downloadScript.includes("DownloadPage from './components/DownloadPage.vue'") && downloadScript.includes("import './styles.css'") && downloadScript.includes(".mount('#app')"))
+const mainScript = read('src/main.js')
+const analyticsRoute = read('src/lib/analytics-route.js')
+ok('both entries provide the current page route to Vercel Analytics', mainScript.includes('provideAnalyticsRoute(app)') && downloadScript.includes('provideAnalyticsRoute(app)') && analyticsRoute.includes('routeLocationKey') && analyticsRoute.includes('window.location.pathname'))
 
 // Every /assets/... reference in templates/CSS/pages must exist in public/.
 const sourceFiles = ['index.html', 'download.html', 'src/styles.css', 'src/download.js', ...readdirSync(join(root, 'src/components')).filter((f) => f.endsWith('.vue')).map((f) => `src/components/${f}`)]
@@ -189,6 +196,7 @@ const commandBox = read('src/components/CommandBox.vue')
 const downloadHtml = read('download.html')
 ok('download page metadata is page-specific', downloadHtml.includes('<title>Download Quill — Linux and Windows builds</title>') && downloadHtml.includes('content="Download the latest Quill Linux and Windows builds from GitHub Releases') && downloadHtml.includes('src="/src/download.js"'))
 ok('download page reuses the site header and footer in download mode', downloadPage.includes('<SiteHeader page="download"') && downloadPage.includes('<SiteFooter page="download"'))
+ok('download page mounts Vercel Analytics', downloadPage.includes("import { Analytics } from '@vercel/analytics/vue'") && downloadPage.includes('<Analytics />'))
 ok('download page renders release cards with direct GitHub asset links', downloadPage.includes('release-grid') && downloadPage.includes('v-for="release in releaseList"') && downloadPage.includes('v-for="asset in release.assets"') && downloadPage.includes(':href="asset.url"') && downloadPage.includes(':download="asset.name"'))
 ok('download page refreshes from GitHub Releases and keeps a fallback', downloadPage.includes('fetchLatestReleases') && downloadPage.includes("releaseStatus.value = 'live'") && downloadPage.includes("releaseStatus.value = 'fallback'") && releaseLib.includes('api.github.com/repos/mars-shal/Quill/releases'))
 ok('release snapshot records the latest Linux build and its real assets', releaseLib.includes("tag: 'linux-build-107'") && releaseLib.includes("version: '0.107.0'") && ['Quill_0.107.0_amd64.AppImage', 'Quill_0.107.0_amd64.deb', 'Quill-0.107.0-1.x86_64.rpm'].every((name) => releaseLib.includes(name)))
@@ -251,10 +259,16 @@ if (exists('dist/index.html')) {
   const files = readdirSync(join(root, 'dist/assets'))
   const js = files.find((f) => /^main-.*\.js$/.test(f))
   const css = files.find((f) => /^styles-.*\.css$/.test(f))
+  const sharedJs = files.find((f) => /^styles-.*\.js$/.test(f))
   const downloadJs = files.find((f) => /^download-.*\.js$/.test(f))
   ok('dist JS bundle built', Boolean(js), String(js))
   ok('dist CSS bundle built', Boolean(css), String(css))
+  ok('dist shared JS bundle built', Boolean(sharedJs), String(sharedJs))
   ok('dist download JS bundle built', Boolean(downloadJs), String(downloadJs))
+  if (sharedJs) {
+    const shared = read(`dist/assets/${sharedJs}`)
+    ok('built shared bundle includes Vercel Analytics', shared.includes('@vercel/analytics') && shared.includes('insights/script.js'))
+  }
   ok('dist download page built', exists('dist/download.html'))
   ok('dist download page mounts app and loads its bundle', read('dist/download.html').includes('id="app"') && read('dist/download.html').includes('.js"'))
   if (js) {

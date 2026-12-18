@@ -127,4 +127,15 @@ repository, set **Root Directory** to `web`, and use the included
 - Output Directory: `dist`
 - Install Command: `npm install`
 
-No environment variables or server functions are required; the site is static.
+Then enable **Web Analytics** for the project in the Vercel dashboard; the
+site mounts `@vercel/analytics/vue` on both pages and the script is served from
+`/_vercel/insights/script.js` by Vercel. That path does not exist on a local
+`npm run preview`, so the browser will log a harmless 404 there. No other
+environment variables or server functions are required; the site is static.
+
+`@vercel/analytics/vue` imports `useRoute` from `vue-router` (an optional peer),
+so `vue-router` is installed for Vite to resolve the import. The site stays a
+two-page Vite build without client-side routing: `src/lib/analytics-route.js`
+provides a minimal reactive route for the current URL through
+`routeLocationKey`, so the Analytics component sends one explicit pageview per
+page and turns off the script's built-in auto-tracking.

@@ -214,12 +214,14 @@
         </section>
       </main>
       <SiteFooter page="download" />
+      <Analytics />
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Analytics } from '@vercel/analytics/vue'
 import SiteHeader from './SiteHeader.vue'
 import SiteFooter from './SiteFooter.vue'
 import SiteIcon from './SiteIcon.vue'

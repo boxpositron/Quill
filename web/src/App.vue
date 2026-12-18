@@ -14,11 +14,13 @@
       </main>
       <SiteFooter />
       <GetQuillDialog />
+      <Analytics />
     </div>
   </div>
 </template>
 
 <script setup>
+import { Analytics } from '@vercel/analytics/vue'
 import SiteHeader from './components/SiteHeader.vue'
 import HeroSection from './components/HeroSection.vue'
 import AgentStrip from './components/AgentStrip.vue'
