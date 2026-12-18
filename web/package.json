@@ -1,0 +1,21 @@
+{
+  "name": "quill-marketing-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Quill marketing site — Vue 3 + Vite home and download pages, dark technical editorial layout with a centered hero, floating Dokki-style nav, verified integration strip, real product film, and latest GitHub release downloads",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "verify": "node scripts/verify.mjs",
+    "icon:add": "node scripts/fetch-icons.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "vite": "^6.1.0"
+  }
+}
