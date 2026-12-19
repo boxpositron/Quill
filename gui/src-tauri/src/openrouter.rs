@@ -26,6 +26,13 @@ const EXCHANGE_URL: &str = "https://openrouter.ai/api/v1/auth/keys";
 const CALLBACK_PATH: &str = "/openrouter/callback";
 const TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_REQUEST_LINE: usize = 8192;
+/// How long one connection may take to send its request line, so a stalled
+/// connection cannot hold the listener for the rest of the sign-in.
+const REQUEST_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(1)
+} else {
+    Duration::from_secs(10)
+};
 
 fn verifier() -> String {
     let mut bytes = [0u8; 32];
@@ -61,7 +68,9 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
             .accept()
             .await
             .map_err(|error| AppError::Other(format!("the sign-in listener stopped: {error}")))?;
-        let Some(target) = read_request_target(&mut stream).await else {
+        let Ok(Some(target)) =
+            tokio::time::timeout(REQUEST_TIMEOUT, read_request_target(&mut stream)).await
+        else {
             continue;
         };
         let Ok(url) = reqwest::Url::parse(&format!("http://127.0.0.1{target}")) else {
@@ -124,16 +133,33 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
     }
 }
 
+/// Returns the target of the request line once all of it has arrived, however
+/// many reads that takes. A connection that closes, fails or passes
+/// `MAX_REQUEST_LINE` bytes before the line ends yields nothing, so a cut-off
+/// callback is never taken for a complete one.
 async fn read_request_target<R: AsyncRead + Unpin>(reader: &mut R) -> Option<String> {
-    let mut buffer = vec![0u8; 8192];
-    let read = reader.read(&mut buffer).await.unwrap_or(0);
-    let request = String::from_utf8_lossy(&buffer[..read]);
-    let target = request
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .unwrap_or("");
-    Some(target.to_string())
+    let mut line = Vec::new();
+    let mut chunk = [0u8; 1024];
+    loop {
+        let read = reader.read(&mut chunk).await.ok()?;
+        if read == 0 {
+            return None;
+        }
+        let start = line.len();
+        line.extend_from_slice(&chunk[..read]);
+        if let Some(end) = line[start..].iter().position(|&byte| byte == b'\n') {
+            line.truncate(start + end);
+            break;
+        }
+        if line.len() > MAX_REQUEST_LINE {
+            return None;
+        }
+    }
+    if line.len() > MAX_REQUEST_LINE {
+        return None;
+    }
+    let line = String::from_utf8_lossy(&line);
+    Some(line.split_whitespace().nth(1).unwrap_or("").to_string())
 }
 
 async fn write_page(
