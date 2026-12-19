@@ -13,7 +13,7 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use tauri::AppHandle;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::error::{AppError, AppResult};
@@ -25,6 +25,7 @@ const AUTH_URL: &str = "https://openrouter.ai/auth";
 const EXCHANGE_URL: &str = "https://openrouter.ai/api/v1/auth/keys";
 const CALLBACK_PATH: &str = "/openrouter/callback";
 const TIMEOUT: Duration = Duration::from_secs(300);
+const MAX_REQUEST_LINE: usize = 8192;
 
 fn verifier() -> String {
     let mut bytes = [0u8; 32];
@@ -60,14 +61,9 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
             .accept()
             .await
             .map_err(|error| AppError::Other(format!("the sign-in listener stopped: {error}")))?;
-        let mut buffer = vec![0u8; 8192];
-        let read = stream.read(&mut buffer).await.unwrap_or(0);
-        let request = String::from_utf8_lossy(&buffer[..read]);
-        let target = request
-            .lines()
-            .next()
-            .and_then(|line| line.split_whitespace().nth(1))
-            .unwrap_or("");
+        let Some(target) = read_request_target(&mut stream).await else {
+            continue;
+        };
         let Ok(url) = reqwest::Url::parse(&format!("http://127.0.0.1{target}")) else {
             let _ = write_page(&mut stream, false, "That sign-in link was not understood.").await;
             continue;
@@ -126,6 +122,18 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
         .await;
         return Ok(code);
     }
+}
+
+async fn read_request_target<R: AsyncRead + Unpin>(reader: &mut R) -> Option<String> {
+    let mut buffer = vec![0u8; 8192];
+    let read = reader.read(&mut buffer).await.unwrap_or(0);
+    let request = String::from_utf8_lossy(&buffer[..read]);
+    let target = request
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .unwrap_or("");
+    Some(target.to_string())
 }
 
 async fn write_page(
@@ -263,7 +271,114 @@ pub async fn disconnect(pool: &SqlitePool) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{challenge, verifier};
+    use super::{challenge, read_request_target, verifier, wait_for_code, MAX_REQUEST_LINE};
+    use std::collections::VecDeque;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadBuf};
+    use tokio::net::{TcpListener, TcpStream};
+
+    /// A connection that hands over its bytes one chunk per read, then ends.
+    struct Chunks(VecDeque<Vec<u8>>);
+
+    impl AsyncRead for Chunks {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<std::io::Result<()>> {
+            if let Some(mut chunk) = self.0.pop_front() {
+                let take = chunk.len().min(buf.remaining());
+                buf.put_slice(&chunk[..take]);
+                if take < chunk.len() {
+                    self.0.push_front(chunk.split_off(take));
+                }
+            }
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    fn chunks(parts: &[&str]) -> Chunks {
+        Chunks(parts.iter().map(|part| part.as_bytes().to_vec()).collect())
+    }
+
+    #[tokio::test]
+    async fn a_complete_request_line_is_read() {
+        let mut reader = chunks(&[
+            "GET /openrouter/callback?code=one-time&state=abc HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        ]);
+        assert_eq!(
+            read_request_target(&mut reader).await.as_deref(),
+            Some("/openrouter/callback?code=one-time&state=abc")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_line_split_across_reads_is_read_whole() {
+        let mut reader = chunks(&[
+            "GET /openrouter/callback?co",
+            "de=one-ti",
+            "me&sta",
+            "te=abc HTTP/1.1\r",
+            "\nHost: 127.0.0.1\r\n\r\n",
+        ]);
+        assert_eq!(
+            read_request_target(&mut reader).await.as_deref(),
+            Some("/openrouter/callback?code=one-time&state=abc")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_line_cut_off_by_the_connection_closing_yields_nothing() {
+        let mut reader = chunks(&["GET /openrouter/callback?state=abc&", "code=one-ti"]);
+        assert_eq!(read_request_target(&mut reader).await, None);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_request_line_yields_nothing() {
+        let filler = "x".repeat(1024);
+        let mut parts = vec!["GET /openrouter/callback?state=abc&code="];
+        parts.extend(std::iter::repeat_n(
+            filler.as_str(),
+            MAX_REQUEST_LINE / 1024 + 1,
+        ));
+        parts.push(" HTTP/1.1\r\n\r\n");
+        assert_eq!(read_request_target(&mut chunks(&parts)).await, None);
+    }
+
+    #[tokio::test]
+    async fn stalled_and_truncated_connections_do_not_end_the_wait() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+        let address = listener.local_addr().expect("addr");
+        // Queued in this order, so the listener meets them in this order.
+        let _stalled = TcpStream::connect(address).await.expect("connect");
+        let mut truncated = TcpStream::connect(address).await.expect("connect");
+        truncated
+            .write_all(b"GET /openrouter/callback?state=abc&code=one-ti")
+            .await
+            .expect("write");
+        truncated.shutdown().await.expect("shutdown");
+        let mut browser = TcpStream::connect(address).await.expect("connect");
+        browser
+            .write_all(b"GET /openrouter/callback?state=abc&code=one-time HTTP/1.1\r\n\r\n")
+            .await
+            .expect("write");
+
+        let code = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            wait_for_code(listener, "abc"),
+        )
+        .await
+        .expect("the valid callback was reached")
+        .expect("code");
+        assert_eq!(code, "one-time");
+        let mut page = String::new();
+        browser.read_to_string(&mut page).await.expect("page");
+        assert!(
+            page.starts_with("HTTP/1.1 200 OK") && page.contains("OpenRouter is connected"),
+            "{page}"
+        );
+    }
 
     #[test]
     fn the_verifier_is_pkce_sized_and_url_safe() {
