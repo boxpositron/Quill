@@ -21,7 +21,7 @@ pub enum AppError {
     /// The sync server could not be reached.
     ///
     /// Kept distinct from every other variant because it is an expected
-    /// condition rather than a fault: Quill is local-first, so an absent server
+    /// condition rather than a fault: kahku is local-first, so an absent server
     /// must degrade to fully offline use and must never surface as an error the
     /// reader has to dismiss.
     #[error("the sync server is unreachable")]

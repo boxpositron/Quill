@@ -6,7 +6,7 @@
 
     <div class="block-body">
       <p class="block-lead">
-        Your setup, your choice. Use Quill on its own, connect a local model or CLI, or bring a hosted provider key. The page stays yours either way.
+        Your setup, your choice. Use kahku on its own, connect a local model or CLI, or bring a hosted provider key. The page stays yours either way.
       </p>
 
       <ol class="step-list">
@@ -56,7 +56,7 @@ const options = [
     href: '/download',
     external: false,
     tone: 'light',
-    cta: 'Get Quill',
+    cta: 'Get kahku',
     icon: 'mingcute-download-line',
   },
   {

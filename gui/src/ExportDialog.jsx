@@ -2,7 +2,7 @@
  * Export dialog.
  *
  * Replaces the placeholder Publish action. The user picks a format, chooses a
- * destination with the native save dialog, and Quill renders and writes the file
+ * destination with the native save dialog, and kahku renders and writes the file
  * atomically in the Rust core.
  *
  * Markdown is serialised here on the frontend; every other format is built by

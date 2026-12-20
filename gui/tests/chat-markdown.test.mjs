@@ -30,7 +30,32 @@ test('assistant markdown becomes real HTML', () => {
   assert.match(html, /<strong>bold<\/strong>/)
   assert.match(html, /<code>inline code<\/code>/)
   assert.match(html, /<ul><li>first<\/li><li>second<\/li><\/ul>/)
-  assert.match(html, /<pre><code>const x = 1<\/code><\/pre>/)
+  assert.match(html, /<pre><code class="hljs">.*const.*<span class="hljs-number">1<\/span><\/code><\/pre>/)
+})
+
+test('fenced code keeps its language and gets syntax highlighting', () => {
+  const html = renderChatMarkdown('```js\nconst x = 1 // note\n```')
+  assert.match(html, /<pre><code class="hljs language-js">/)
+  assert.match(html, /<span class="hljs-keyword">const<\/span>/)
+  assert.match(html, /<span class="hljs-number">1<\/span>/)
+  assert.match(html, /<span class="hljs-comment">\/\/ note<\/span>/)
+})
+
+test('diff fences render per-line additions and deletions as escaped text', () => {
+  const html = renderChatMarkdown([
+    '```diff',
+    '--- a/x.js',
+    '+++ b/x.js',
+    '@@ -1 +1 @@',
+    '-const a = 1',
+    '+const b = 2 < 3',
+    '```',
+  ].join('\n'))
+  assert.match(html, /<pre><code class="hljs language-diff">/)
+  assert.match(html, /<span class="diff-line diff-line-meta">--- a\/x\.js<\/span>/)
+  assert.match(html, /<span class="diff-line diff-line-hunk">@@ -1 \+1 @@<\/span>/)
+  assert.match(html, /<span class="diff-line diff-line-del">-const a = 1<\/span>/)
+  assert.match(html, /<span class="diff-line diff-line-add">\+const b = 2 &lt; 3<\/span>/)
 })
 
 test('assistant tables and LaTeX render', () => {

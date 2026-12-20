@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Quill uses the microphone only when you record a voice note for the assistant.</string>
+  <string>kahku uses the microphone only when you record a voice note for the assistant.</string>
 </dict>
 </plist>

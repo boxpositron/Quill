@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Quill",
+  "productName": "kahku",
   "version": "0.35.8",
   "identifier": "app.quill.workspace",
   "build": {
@@ -13,7 +13,7 @@
     "withGlobalTauri": false,
     "windows": [
       {
-        "title": "Quill",
+        "title": "kahku",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -52,8 +52,8 @@
       "icons/StoreLogo.png"
     ],
     "category": "Productivity",
-    "shortDescription": "A desktop editor for long-form writing",
-    "longDescription": "Quill is a desktop editor for long-form writing, with built-in AI help, local-first storage, offline sync, and live collaboration.",
+    "shortDescription": "A desktop editor for long-form writing with built-in AI",
+    "longDescription": "kahku is a desktop editor for long-form writing, with built-in AI help, local-first storage, offline sync, and live collaboration.",
     "macOS": {
       "infoPlist": "Info.plist"
     },

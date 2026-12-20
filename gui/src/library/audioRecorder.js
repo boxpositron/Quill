@@ -143,5 +143,5 @@ export function voiceFileFor(blob) {
           : mime === 'audio/aac' ? 'aac'
             : mime === 'audio/flac' ? 'flac'
               : 'webm'
-  return { mime, filename: `quill-voice.${extension}` }
+  return { mime, filename: `kahku-voice.${extension}` }
 }

@@ -290,11 +290,11 @@ const Library = memo(function Library({
   }
   const startNew = () => setTemplatesOpen(true)
 
-  return <section className="library-page" aria-label="Quill library">
+  return <section className="library-page" aria-label="kahku library">
     <div className="library-backdrop" aria-hidden="true" />
     <div className="library-layout">
       <aside className="library-sidebar">
-        <div className="library-brand-row"><img className="library-wordmark" src="/quill-brand.png" width="1680" height="759" alt="Quill" /></div>
+        <div className="library-brand-row"><img className="library-wordmark" src="/kahku-brand.png" width="900" height="252" alt="kahku" /></div>
         <nav className="library-nav" aria-label="Library filters">
           {navGroups.map((group) => {
             const collapsed = Boolean(collapsedGroups[group.key])

@@ -16,7 +16,7 @@ function cleanDownloadRoute() {
   }
 
   return {
-    name: 'quill-clean-download-route',
+    name: 'kahku-clean-download-route',
     configureServer(server) {
       server.middlewares.use(rewrite)
     },

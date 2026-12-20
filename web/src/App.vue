@@ -13,7 +13,7 @@
         <FaqSection />
       </main>
       <SiteFooter />
-      <GetQuillDialog />
+      <GetKahkuDialog />
       <Analytics />
     </div>
   </div>
@@ -29,5 +29,5 @@ import SetupSection from './components/SetupSection.vue'
 import OpenSourceSection from './components/OpenSourceSection.vue'
 import FaqSection from './components/FaqSection.vue'
 import SiteFooter from './components/SiteFooter.vue'
-import GetQuillDialog from './components/GetQuillDialog.vue'
+import GetKahkuDialog from './components/GetKahkuDialog.vue'
 </script>

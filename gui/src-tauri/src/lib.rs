@@ -199,7 +199,7 @@ pub fn run() {
             connectors_zotero::connector_zotero_libraries,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running Quill");
+        .expect("error while running kahku");
 
     // The Python sidecar outlives the window unless it is reaped, and a leaked
     // one keeps the port against the next launch.

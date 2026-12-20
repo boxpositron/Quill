@@ -40,7 +40,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-// These are the tools Quill actually detects and can adopt in Settings:
+// These are the tools kahku actually detects and can adopt in Settings:
 // gui/src-tauri/src/cli_tools.rs. Keep this list aligned with that source.
 const tools = [
   { id: 'ollama', label: 'Ollama', icon: 'M7 8a5 5 0 0 1 10 0v5a5 5 0 0 1-10 0V8Z M9 3 7 6 M15 3l2 3 M9 11h.01 M15 11h.01' },

@@ -1005,7 +1005,7 @@ fn write_epub(
     let uuid = uuid::Uuid::new_v4();
     let author = author
         .filter(|a| !a.trim().is_empty())
-        .unwrap_or("Quill")
+        .unwrap_or("kahku")
         .to_string();
     let modified = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 

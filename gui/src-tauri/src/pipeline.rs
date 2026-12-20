@@ -11,7 +11,7 @@
 //! stoppable and describable from the UI.
 //!
 //! `Offline` is reused for "the pipeline service is not running" because it is
-//! the same expectation as an absent sync server: Quill is local-first, and a
+//! the same expectation as an absent sync server: kahku is local-first, and a
 //! missing sidecar must degrade rather than raise something the reader must
 //! dismiss. A sidecar that is down is normal in development, not a fault.
 

@@ -3,7 +3,7 @@
  * setup can quietly produce an app that looks fine in one theme and wrong in
  * another.
  *
- * `src/tailwind.css` translates Quill's palette into the fixed variable names
+ * `src/tailwind.css` translates kahku's palette into the fixed variable names
  * shadcn components read. It is pure CSS with no JavaScript behind it, which is
  * the point -- a second copy of the palette in JS would drift from
  * `styles.css` the way `SUITES` in `scripts/check-contrast.mjs` already did once.
@@ -22,7 +22,7 @@
  *     nothing at all, so the surface silently loses its background rather than
  *     erroring.
  *
- *  3. `--accent` aliased to the hover fill. In Quill `--accent` is the action
+ *  3. `--accent` aliased to the hover fill. In kahku `--accent` is the action
  *     colour, read by every button and link in the app; redefining it on body
  *     repaints all of them. This is the collision the bridge exists to avoid,
  *     so it gets its own guard rather than a comment.
@@ -179,10 +179,10 @@ test('the bridge is declared on body, where every theme path reaches it', () => 
   )
 })
 
-test("Quill's own --accent is not redefined", () => {
-  // shadcn's `--accent` is a muted hover fill. Quill's is the action colour
+test("kahku's own --accent is not redefined", () => {
+  // shadcn's `--accent` is a muted hover fill. kahku's is the action colour
   // that every button, link and focus ring reads, so the two cannot share a
-  // name. The bridge gives shadcn's `--primary` Quill's `--accent` and points
+  // name. The bridge gives shadcn's `--primary` kahku's `--accent` and points
   // shadcn's `--accent` at `--accent-soft` instead.
   const bridge = bridgeDeclarations()
 
@@ -211,7 +211,7 @@ test('no role variable is aliased to itself', () => {
 })
 
 test('dark: keys off data-mode, which is what the applier sets', () => {
-  // Tailwind defaults to a `.dark` class. Quill sets `data-mode` from the
+  // Tailwind defaults to a `.dark` class. kahku sets `data-mode` from the
   // *resolved* theme's mode, so a reader's own dark theme is `data-mode="dark"`
   // without being named "night".
   const variant = strip(tailwindCss).match(/@custom-variant\s+dark\s+([^;]+);/)
@@ -278,7 +278,7 @@ test('cn() resolves conflicting utilities in favour of the caller', async () => 
 // The layering invariant
 // ---------------------------------------------------------------------------
 
-test("Quill's rules are unlayered, so a utility cannot outrank them", () => {
+test("kahku's rules are unlayered, so a utility cannot outrank them", () => {
   // The reason Phase 1 could add Tailwind and promise no visual change.
   //
   // Unlayered CSS beats layered CSS at any specificity, so while `styles.css`
@@ -298,19 +298,19 @@ test("Quill's rules are unlayered, so a utility cannot outrank them", () => {
 })
 
 /**
- * Class names that both Quill and Tailwind define.
+ * Class names that both kahku and Tailwind define.
  *
  * Empty, and that is now structural rather than accidental.
  *
  * It used to be empty because the scanner was off (`source(none)`, no
  * `@source`), which cost a real bug first: `<nav class="outline">` is the
  * document outline panel, Tailwind has an `outline` utility, and the two rules
- * set different properties -- Quill's sets layout, Tailwind's sets
+ * set different properties -- kahku's sets layout, Tailwind's sets
  * `outline-width` -- so unlayered CSS could not outrank it. The sections panel
  * rendered with a 1px white box around it.
  *
  * The scanner is on now and the list is still empty, because utilities are
- * prefixed: Tailwind emits `.tw\:outline` and Quill keeps `.outline`, so no two
+ * prefixed: Tailwind emits `.tw\:outline` and kahku keeps `.outline`, so no two
  * rules can ever describe the same element. Do not widen this list to make a
  * failure go away -- a name here means the two stylesheets disagree about what a
  * class means.
@@ -332,7 +332,7 @@ function utilitiesIn(css) {
   const start = css.indexOf('@layer utilities{')
   if (start === -1) return null
 
-  // Brace-matched, not sliced to the end: Quill's own unlayered rules come after
+  // Brace-matched, not sliced to the end: kahku's own unlayered rules come after
   // this layer in the bundle, and slicing would read every class in the app as a
   // Tailwind utility.
   const open = css.indexOf('{', start) + 1
@@ -375,7 +375,7 @@ test('the utilities-layer parser sees escaped-colon selectors', () => {
   assert.deepEqual([...names].sort(), ['flex', 'tw:dark:bg-black', 'tw:flex'])
 })
 
-test('no Quill class shares a name with a generated utility', (t) => {
+test('no kahku class shares a name with a generated utility', (t) => {
   const built = readdirSync(join(root, 'dist', 'assets')).filter((name) => name.endsWith('.css'))
   const builtPath = join(root, 'dist', 'assets', built[0] ?? '')
 
@@ -420,7 +420,7 @@ test('every generated utility carries the tw prefix', (t) => {
   assert.deepEqual(
     unprefixed,
     [],
-    'unprefixed utilities are emitted, so they can collide with Quill class names ' +
+    'unprefixed utilities are emitted, so they can collide with kahku class names ' +
       '(that is how the sections panel got a white box); check prefix(tw) on the ' +
       'theme import in src/tailwind.css',
   )

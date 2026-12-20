@@ -580,7 +580,7 @@ export async function listProviderModels(provider) {
 /**
  * Coding tools installed on this machine, and the local model servers running.
  *
- * A row whose `baseUrl` is empty is a program Quill cannot send a turn to -- the
+ * A row whose `baseUrl` is empty is a program kahku cannot send a turn to -- the
  * pipeline speaks HTTP and a CLI has no endpoint -- so the panel reports it and
  * offers nothing, which is the honest pair. A row with `models` is a server that
  * answered, and becoming a provider is one click.
@@ -1019,7 +1019,7 @@ export async function questionnaire({ messages, draft, tokenSaving } = {}) {
   return questions
 }
 
-/** Check the public release feed for a newer Quill. */
+/** Check the public release feed for a newer kahku. */
 export async function checkUpdates() {
   if (!isTauri) return { current: 'browser-dev', available: false, error: 'Updates need the desktop app.' }
   return (await tauriInvoke())('check_updates')

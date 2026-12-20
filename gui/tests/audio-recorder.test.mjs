@@ -107,11 +107,11 @@ test('startWavRecording captures PCM from a ScriptProcessor and returns a WAV bl
 })
 
 test('voiceFileFor keeps the filename extension in step with the blob MIME type', () => {
-  assert.deepEqual(voiceFileFor({ type: 'audio/webm' }), { mime: 'audio/webm', filename: 'quill-voice.webm' })
-  assert.deepEqual(voiceFileFor({ type: 'audio/ogg;codecs=opus' }), { mime: 'audio/ogg', filename: 'quill-voice.ogg' })
-  assert.deepEqual(voiceFileFor({ type: 'audio/mp4' }), { mime: 'audio/mp4', filename: 'quill-voice.m4a' })
-  assert.deepEqual(voiceFileFor({ type: 'audio/wav' }), { mime: 'audio/wav', filename: 'quill-voice.wav' })
-  assert.deepEqual(voiceFileFor({ type: 'audio/webm;codecs=opus' }), { mime: 'audio/webm', filename: 'quill-voice.webm' })
-  assert.deepEqual(voiceFileFor({ type: 'audio/mpeg' }), { mime: 'audio/mpeg', filename: 'quill-voice.mp3' })
-  assert.deepEqual(voiceFileFor(null), { mime: 'audio/webm', filename: 'quill-voice.webm' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/webm' }), { mime: 'audio/webm', filename: 'kahku-voice.webm' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/ogg;codecs=opus' }), { mime: 'audio/ogg', filename: 'kahku-voice.ogg' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/mp4' }), { mime: 'audio/mp4', filename: 'kahku-voice.m4a' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/wav' }), { mime: 'audio/wav', filename: 'kahku-voice.wav' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/webm;codecs=opus' }), { mime: 'audio/webm', filename: 'kahku-voice.webm' })
+  assert.deepEqual(voiceFileFor({ type: 'audio/mpeg' }), { mime: 'audio/mpeg', filename: 'kahku-voice.mp3' })
+  assert.deepEqual(voiceFileFor(null), { mime: 'audio/webm', filename: 'kahku-voice.webm' })
 })

@@ -406,11 +406,11 @@ test('there is no Save button, and a change is already saved when the dialog clo
 test('a file the reader cannot use is a message, not a silent no-op', async () => {
   await openSettings()
   dialogFixtures.open = '/home/reader/notanimage.bak'
-  imageFixtures.error = 'that file is not an image Quill can use'
+  imageFixtures.error = 'that file is not an image kahku can use'
   await click(chipNamed('Choose…', 'Paper texture'))
   const alert = root.querySelector('.background-error')
   assert.ok(alert, 'the error is announced')
-  assert.match(alert.textContent, /not an image Quill can use/)
+  assert.match(alert.textContent, /not an image kahku can use/)
   assert.equal(alert.getAttribute('role'), 'alert')
   assert.deepEqual(inlineBackgrounds(), {}, 'and nothing was applied')
   imageFixtures.error = ''

@@ -1,8 +1,8 @@
 [package]
 name = "quill"
 version = "0.35.8"
-description = "Quill — a desktop editor for long-form writing"
-authors = ["Quill"]
+description = "kahku — a desktop editor for long-form writing with built-in AI"
+authors = ["kahku"]
 license = "MIT"
 edition = "2021"
 # Export dependencies (printpdf, zip via docx-rs) require 1.88. Tauri v2 has no

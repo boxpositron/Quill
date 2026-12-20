@@ -1,7 +1,8 @@
 // Release metadata for the download page. The snapshot is the newest public
 // Linux and Windows GitHub Releases at build time; DownloadPage.vue refreshes
 // it live from the GitHub API and falls back to these links if the request
-// fails.
+// fails. Display names drop the repository's original "Quill " / "kahku " prefix while
+// asset names, tags, and URLs stay exactly as GitHub publishes them.
 
 export const repositoryUrl = 'https://github.com/mars-shal/Quill'
 export const releasesUrl = `${repositoryUrl}/releases`
@@ -12,7 +13,7 @@ export const snapshotReleases = {
   linux: {
     platform: 'linux',
     platformLabel: 'Linux',
-    releaseName: 'Quill Linux Build #107',
+    releaseName: 'Linux Build #107',
     tag: 'linux-build-107',
     version: '0.107.0',
     publishedAt: '2026-12-17T14:43:58Z',
@@ -45,7 +46,7 @@ export const snapshotReleases = {
   windows: {
     platform: 'windows',
     platformLabel: 'Windows',
-    releaseName: 'Quill Windows Build #106',
+    releaseName: 'Windows Build #106',
     tag: 'windows-build-106',
     version: '0.106.0',
     publishedAt: '2026-12-17T13:29:56Z',
@@ -100,13 +101,13 @@ export function normalizeRelease(raw) {
   if (!assets.length || platforms.size !== 1) return null
   const platform = [...platforms][0]
   const version = assets
-    .map((asset) => asset.name.match(/Quill[-_](\d+\.\d+\.\d+)/)?.[1])
+    .map((asset) => asset.name.match(/^(?:Quill|kahku)[-_](\d+\.\d+\.\d+)/i)?.[1])
     .find(Boolean) || ''
 
   return {
     platform,
     platformLabel: platform === 'linux' ? 'Linux' : 'Windows',
-    releaseName: raw.name || raw.tag_name,
+    releaseName: (raw.name || raw.tag_name || '').replace(/^(?:Quill|kahku)\s+/i, ''),
     tag: raw.tag_name,
     version,
     publishedAt: raw.published_at,

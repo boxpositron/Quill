@@ -81,7 +81,7 @@ test('voice notes fall back to WAV when WebKitGTK MediaRecorder fails to start',
 
   assert.ok(transcribeArgs, 'stopping the recording sends the capture for transcription')
   assert.equal(transcribeArgs.mime, 'audio/wav', 'the fallback uploads WAV, not webm')
-  assert.equal(transcribeArgs.filename, 'quill-voice.wav', 'the filename matches the blob')
+  assert.equal(transcribeArgs.filename, 'kahku-voice.wav', 'the filename matches the blob')
   assert.match(transcribeArgs.audio, /^UklGR/, 'the upload carries a RIFF/WAV header')
   assert.match(root.querySelector('.chat-box textarea')?.value || '', /spoken words/, 'the transcript lands in the composer')
 

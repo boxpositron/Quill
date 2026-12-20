@@ -24,7 +24,7 @@ const body =
   'because those are the two reliable signatures of a record the legacy pipeline truncated.'
 const fixture = {
   '3eceffdd-d161-4352-8dba-16c1c7991b15': {
-    title: 'Quill Report',
+    title: 'kahku Report',
     unique_id: '3eceffdd-d161-4352-8dba-16c1c7991b15',
     markdown: 'flat text',
     sections: [
@@ -64,7 +64,7 @@ for (const line of out.trim().split('\n')) {
   if (line.startsWith('RESULT ')) {
     const r = JSON.parse(line.slice(7))
     check('exactly one document created', r.documentsCreated === 1, `got ${r.documentsCreated}`)
-    check('title imported', r.title === 'Quill Report', r.title)
+    check('title imported', r.title === 'kahku Report', r.title)
     check('provenance recorded', r.provenance === 'legacy-py-json:3eceffdd-d161-4352-8dba-16c1c7991b15', r.provenance)
     check('content format is html', r.contentFormat === 'html', r.contentFormat)
     check('top-level heading rendered', r.html.includes('<h1>'), 'has h1')

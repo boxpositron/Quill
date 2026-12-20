@@ -1,4 +1,4 @@
-/* Quill marketing site
+/* kahku marketing site
    Dark technical editorial layout: a floating rounded nav and centered
    display-type hero after Dokki, a product film breaking wider than the text
    column, and real app stills inside the editorial sections. The body keeps
@@ -180,7 +180,7 @@ a {
   z-index: 0;
   height: max(620px, 56.25vw);
   pointer-events: none;
-  background: url("/assets/brand/quill-hero-bg.webp") center top / cover no-repeat;
+  background: url("/assets/brand/hero-backdrop.webp") center top / cover no-repeat;
 }
 
 .site-main {
@@ -339,7 +339,7 @@ a {
 }
 
 .header-logo img {
-  width: 66px;
+  width: 92px;
   height: auto;
 }
 
@@ -729,7 +729,7 @@ a {
   padding: 10px 10px 12px;
 }
 
-/* Agent strip — the tools Quill actually detects in Settings, scrolling
+/* Agent strip — the tools kahku actually detects in Settings, scrolling
    beneath the hero. Pausing is an explicit button, hovering pauses on fine
    pointers, and reduced motion lays the list out statically. */
 
@@ -1344,7 +1344,7 @@ a {
 }
 
 .footer-logo {
-  width: 78px;
+  width: 108px;
   height: auto;
 }
 
@@ -1425,7 +1425,7 @@ a {
   text-underline-offset: 3px;
 }
 
-/* Get Quill dialog */
+/* Get kahku dialog */
 
 .get-dialog {
   width: min(880px, calc(100% - 28px));
@@ -1707,7 +1707,7 @@ a {
   overflow: hidden;
   border: 1px solid rgba(12, 12, 14, 0.12);
   border-radius: 20px;
-  background: url("/assets/brand/quill-hero-bg.webp") center 32% / cover no-repeat #c4ceff;
+  background: url("/assets/brand/hero-backdrop.webp") center 32% / cover no-repeat #c4ceff;
   color: #0a0a0d;
   text-align: center;
 }
@@ -2334,7 +2334,7 @@ a {
   }
 
   .header-logo img {
-    width: 58px;
+    width: 76px;
   }
 
   .header-nav,

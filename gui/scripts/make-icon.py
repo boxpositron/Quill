@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Build the square source icon for `tauri icon` from the Quill brand icon.
+"""Build the square source icon for `tauri icon` from the kahku app icon.
 
-The brand kit ships a reversed square (ink cloth with the light wordmark), so
-the source is already square. It is scaled full-bleed rather than padded: the
-platform supplies its own mask and margin, and adding a second margin here made
-the tile small inside an already-rounded macOS icon.
+The brand kit ships a black rounded-square tile with the white folded-page
+symbol. The 1024 px export is already square and full-bleed, so the platform
+supplies its own mask and margin.
 """
 
 from pathlib import Path
@@ -12,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 GUI = Path(__file__).resolve().parents[1]
-MARK = GUI / "public" / "brand" / "quill-reversed-2048.png"
+MARK = GUI / "public" / "brand" / "kahku-app-icon-1024.png"
 OUT = GUI / "src-tauri" / "icons" / "source.png"
 
 CANVAS = 1024

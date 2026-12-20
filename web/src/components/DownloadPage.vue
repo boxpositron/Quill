@@ -6,9 +6,9 @@
       <main id="main" class="content download-main">
         <section class="download-hero" aria-labelledby="download-title">
           <p class="download-kicker">Download</p>
-          <h1 id="download-title">Get Quill.</h1>
+          <h1 id="download-title">Get kahku.</h1>
           <p class="download-lede">
-            The latest Linux and Windows builds come straight from GitHub Releases. Pick the package for your machine below, or follow the GitHub steps to build Quill from source.
+            The latest Linux and Windows builds come straight from GitHub Releases. Pick the package for your machine below, or follow the GitHub steps to build kahku from source.
           </p>
           <div class="download-hero-actions">
             <a class="btn btn-light" href="#downloads">Choose your build <SiteIcon name="mingcute-arrow-down-line" :size="14" /></a>
@@ -38,7 +38,7 @@
                     <SiteIcon :name="platformIcon(release)" :size="20" />
                   </span>
                   <div class="release-heading">
-                    <h3>{{ release.releaseName }}</h3>
+                    <h3>{{ releaseTitle(release) }}</h3>
                     <p class="release-meta">
                       <span class="meta-item"><SiteIcon name="mingcute-tag-line" :size="12" /> v{{ release.version }}</span>
                       <span class="meta-item"><SiteIcon name="mingcute-calendar-line" :size="12" /> <time :datetime="release.publishedAt">{{ formatDate(release.publishedAt) }}</time></span>
@@ -139,7 +139,7 @@
                 </header>
                 <ol class="install-steps">
                   <li><SiteIcon name="mingcute-cursor-line" :size="14" /> Run the installer</li>
-                  <li><SiteIcon name="mingcute-edit-line" :size="14" /> Open Quill and write</li>
+                  <li><SiteIcon name="mingcute-edit-line" :size="14" /> Open kahku and write</li>
                 </ol>
               </article>
             </div>
@@ -153,7 +153,7 @@
           </div>
           <div class="block-body download-body">
             <p class="block-lead">
-              Build Quill from the public repository.
+              Build kahku from the public repository.
             </p>
             <div class="source-grid">
               <div class="source-requirements">
@@ -198,8 +198,8 @@
                   <li class="source-flow-arrow" aria-hidden="true"><SiteIcon name="mingcute-arrow-right-line" :size="12" /></li>
                   <li><SiteIcon name="simple-icons-tauri" :size="13" /> tauri:dev</li>
                 </ol>
-                <CommandBox label="Terminal" :lines="sourceCommands" aria-label="Build Quill from source commands" />
-                <p class="source-note"><span class="note-item"><SiteIcon name="mingcute-play-circle-line" :size="13" /> Compiles Rust, starts Vite, opens Quill.</span></p>
+                <CommandBox label="Terminal" :lines="sourceCommands" aria-label="Build kahku from source commands" />
+                <p class="source-note"><span class="note-item"><SiteIcon name="mingcute-play-circle-line" :size="13" /> Compiles Rust, starts Vite, opens kahku.</span></p>
               </div>
             </div>
             <div class="source-actions">
@@ -269,6 +269,10 @@ const formatIcons = {
   '.rpm': 'simple-icons-fedora',
   '.exe': 'mingcute-windows-line',
   '.msi': 'mingcute-package-line',
+}
+
+function releaseTitle(release) {
+  return (release?.releaseName || '').replace(/^(?:Quill|kahku)\s+/i, '')
 }
 
 function platformIcon(release) {

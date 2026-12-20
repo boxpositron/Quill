@@ -19,7 +19,7 @@
 //! under the connector-scoped slot `orcid`. Tokens never cross the Tauri IPC
 //! boundary.
 //!
-//! Configuration (read from the process environment, then Quill's `.env`):
+//! Configuration (read from the process environment, then kahku's `.env`):
 //!   * `QUILL_ORCID_CLIENT_ID`     — required, ORCID API client id (`APP-…`)
 //!   * `QUILL_ORCID_CLIENT_SECRET` — required, ORCID API client secret
 //!   * `QUILL_ORCID_ENV`           — `production` (default) or `sandbox`
@@ -172,7 +172,7 @@ struct PersonFailure {
 
 fn env_value(key: &str) -> Option<String> {
     // Same lookup the provider seeding uses: process environment first, then
-    // Quill's `.env`, because a GUI-launched desktop process rarely inherits a
+    // kahku's `.env`, because a GUI-launched desktop process rarely inherits a
     // shell's exports.
     crate::providers::env_lookup(key)
 }
@@ -213,13 +213,13 @@ fn parse_redirect_uri(raw: &str) -> AppResult<RedirectTarget> {
     })?;
     if url.scheme() != "http" {
         return Err(AppError::Other(
-            "QUILL_ORCID_REDIRECT_URI must use http on a loopback address so Quill's local listener can receive the callback. ORCID's production registration docs ask for HTTPS redirect URIs; register the loopback URI you use with your ORCID client and check ORCID's current redirect-URI rules.".into(),
+            "QUILL_ORCID_REDIRECT_URI must use http on a loopback address so kahku's local listener can receive the callback. ORCID's production registration docs ask for HTTPS redirect URIs; register the loopback URI you use with your ORCID client and check ORCID's current redirect-URI rules.".into(),
         ));
     }
     let host = url.host_str().unwrap_or_default().to_string();
     if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
         return Err(AppError::Other(
-            "QUILL_ORCID_REDIRECT_URI must point at this machine (127.0.0.1, localhost or ::1); a remote redirect URL cannot be received by Quill's local listener.".into(),
+            "QUILL_ORCID_REDIRECT_URI must point at this machine (127.0.0.1, localhost or ::1); a remote redirect URL cannot be received by kahku's local listener.".into(),
         ));
     }
     if url.query().is_some() || url.fragment().is_some() {
@@ -270,7 +270,7 @@ fn config_from_env() -> AppResult<OrcidConfig> {
         .filter(|v| !v.is_empty())
         .ok_or_else(|| {
             AppError::Other(
-                "ORCID is not configured: set QUILL_ORCID_CLIENT_ID and QUILL_ORCID_CLIENT_SECRET from an ORCID API client. Register one at https://orcid.org/developer-tools (or the sandbox at https://sandbox.orcid.org/developer-tools with QUILL_ORCID_ENV=sandbox), add the variables to the environment or Quill's .env, then restart Quill.".into(),
+                "ORCID is not configured: set QUILL_ORCID_CLIENT_ID and QUILL_ORCID_CLIENT_SECRET from an ORCID API client. Register one at https://orcid.org/developer-tools (or the sandbox at https://sandbox.orcid.org/developer-tools with QUILL_ORCID_ENV=sandbox), add the variables to the environment or kahku's .env, then restart kahku.".into(),
             )
         })?;
     let client_secret = env_value("QUILL_ORCID_CLIENT_SECRET")
@@ -278,7 +278,7 @@ fn config_from_env() -> AppResult<OrcidConfig> {
         .filter(|v| !v.is_empty())
         .ok_or_else(|| {
             AppError::Other(
-                "ORCID is not configured: QUILL_ORCID_CLIENT_ID is set but QUILL_ORCID_CLIENT_SECRET is missing. ORCID's authorization-code token endpoint requires the client secret; copy both from the same developer-tools page, then restart Quill.".into(),
+                "ORCID is not configured: QUILL_ORCID_CLIENT_ID is set but QUILL_ORCID_CLIENT_SECRET is missing. ORCID's authorization-code token endpoint requires the client secret; copy both from the same developer-tools page, then restart kahku.".into(),
             )
         })?;
     let scope = env_value("QUILL_ORCID_SCOPE")
@@ -417,7 +417,7 @@ fn parse_token_response(value: &serde_json::Value) -> AppResult<ParsedToken> {
         .ok_or_else(|| AppError::Other("ORCID did not return an ORCID iD".into()))?;
     let orcid = normalize_orcid(&raw_orcid).ok_or_else(|| {
         AppError::Other(format!(
-            "ORCID returned an ORCID iD Quill could not understand: {raw_orcid}"
+            "ORCID returned an ORCID iD kahku could not understand: {raw_orcid}"
         ))
     })?;
     let name = string_field(value, "name")
@@ -691,7 +691,7 @@ async fn write_page(
     // Follows ORCID's redirect-page guidance: make the outcome clear and tell
     // the reader they can return to the submitting service.
     let body = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>{title} · Quill</title>\
+        "<!doctype html><meta charset=\"utf-8\"><title>{title} · kahku</title>\
          <body style=\"font:16px system-ui;padding:48px;background:#f9f9f9;color:#111\">\
          <h1 style=\"font-size:22px;margin:0 0 8px\">{title}</h1><p>{message}</p>\
          <script>setTimeout(()=>{{try{{window.close()}}catch(e){{}}}},1600)</script></body>"
@@ -729,13 +729,13 @@ async fn wait_for_code(
         };
         match classify_callback(&url, expected_path, expected_state) {
             CallbackOutcome::NotCallback => {
-                let _ = write_page(&mut stream, false, "That address is not a Quill ORCID sign-in.").await;
+                let _ = write_page(&mut stream, false, "That address is not a kahku ORCID sign-in.").await;
             }
             CallbackOutcome::Waiting => {
                 let _ = write_page(
                     &mut stream,
                     true,
-                    "Waiting for ORCID to finish authorizing Quill…",
+                    "Waiting for ORCID to finish authorizing kahku…",
                 )
                 .await;
             }
@@ -760,7 +760,7 @@ async fn wait_for_code(
                 let _ = write_page(
                     &mut stream,
                     true,
-                    "ORCID is connected. Return to Quill — you can close this tab.",
+                    "ORCID is connected. Return to kahku — you can close this tab.",
                 )
                 .await;
                 return Ok(code);

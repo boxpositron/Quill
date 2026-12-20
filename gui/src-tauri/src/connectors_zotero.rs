@@ -24,7 +24,7 @@ use crate::secrets;
 const CONNECTOR_ID: &str = "zotero";
 const API_BASE: &str = "https://api.zotero.org";
 const API_VERSION: &str = "3";
-const USER_AGENT: &str = concat!("Quill/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("kahku/", env!("CARGO_PKG_VERSION"));
 const DEFAULT_ITEM_LIMIT: u32 = 25;
 const MAX_ITEM_LIMIT: u32 = 100;
 

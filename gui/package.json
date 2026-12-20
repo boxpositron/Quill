@@ -1,10 +1,10 @@
 {
-  "name": "quill",
+  "name": "kahku",
   "private": true,
   "version": "0.35.8",
   "license": "MIT",
   "type": "module",
-  "description": "Quill — a desktop editor for long-form writing with built-in AI.",
+  "description": "kahku — a desktop editor for long-form writing with built-in AI.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -53,6 +53,7 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tauri-apps/plugin-window-state": "^2",
+    "@tiptap/extension-code-block-lowlight": "^3.31.3",
     "@tiptap/extension-collaboration": "^3.31.3",
     "@tiptap/extension-collaboration-caret": "^3.31.3",
     "@tiptap/extension-highlight": "^3.31.3",
@@ -76,6 +77,7 @@
     "katex": "^0.18.0",
     "lib0": "^0.2.118",
     "liquid-gooey": "^0.2.2",
+    "lowlight": "^3.3.0",
     "lucide-react": "^1.52.0",
     "metal-fx": "^2.0.11",
     "motion": "^12.43.0",

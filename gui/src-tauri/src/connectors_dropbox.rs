@@ -1,6 +1,6 @@
 //! Dropbox connector OAuth 2.0 (PKCE + refresh tokens).
 //!
-//! Quill is a desktop public client, so authorization uses Dropbox's code flow
+//! kahku is a desktop public client, so authorization uses Dropbox's code flow
 //! with PKCE (`S256`) and `token_access_type=offline`. The system browser
 //! authorizes the app; a loopback listener captures the one-time code; the
 //! code exchange and every token refresh happen in this process. The app key
@@ -60,7 +60,7 @@ impl DropboxConfig {
         let app_key = env_nonempty(APP_KEY_ENV).ok_or_else(|| {
             AppError::Other(format!(
                 "Dropbox is not configured. Set {APP_KEY_ENV} to your Dropbox app key \
-                 (Dropbox Developer Console → your app → Settings → App key) and restart Quill."
+                 (Dropbox Developer Console → your app → Settings → App key) and restart kahku."
             ))
         })?;
         let app_secret = env_nonempty(APP_SECRET_ENV);
@@ -98,7 +98,7 @@ impl RedirectConfig {
         })?;
         if parsed.scheme() != "http" {
             return Err(AppError::Other(format!(
-                "the Dropbox redirect URI must use http:// on a loopback address because Quill \
+                "the Dropbox redirect URI must use http:// on a loopback address because kahku \
                  listens locally without TLS (got {:?})",
                 parsed.scheme()
             )));
@@ -468,7 +468,7 @@ async fn save_credential(
 fn http_client() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(HTTP_TIMEOUT)
-        .user_agent(format!("Quill/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("kahku/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|error| AppError::Other(format!("cannot build the Dropbox client: {error}")))
 }
@@ -612,13 +612,13 @@ async fn write_page(
     let body = format!(
         "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>{safe_title} · Quill</title>\
+         <title>{safe_title} · kahku</title>\
          <body style=\"margin:0;min-height:100vh;display:grid;place-items:center;\
          font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;\
          background:#f7f4ee;color:#161616\">\
          <main style=\"max-width:420px;padding:32px;\">\
          <div style=\"font:600 12px/1.2 'Funnel Display',Inter,system-ui,sans-serif;\
-         letter-spacing:.08em;text-transform:uppercase;color:#6b6b6b;margin-bottom:12px\">Quill</div>\
+         letter-spacing:.08em;text-transform:uppercase;color:#6b6b6b;margin-bottom:12px\">kahku</div>\
          <h1 style=\"font-size:24px;line-height:1.2;margin:0 0 12px\">{safe_title}</h1>\
          <p style=\"margin:0;color:#444\">{safe_message}</p>\
          <script>setTimeout(()=>window.close(),1200)</script></main></body></html>"
@@ -659,7 +659,7 @@ async fn wait_for_code(
             let _ = write_page(
                 &mut stream,
                 false,
-                "That sign-in link was not understood. Return to Quill and try again.",
+                "That sign-in link was not understood. Return to kahku and try again.",
             )
             .await;
             continue;
@@ -668,7 +668,7 @@ async fn wait_for_code(
             let _ = write_page(
                 &mut stream,
                 false,
-                "That address is not a Quill Dropbox sign-in callback.",
+                "That address is not a kahku Dropbox sign-in callback.",
             )
             .await;
             continue;
@@ -694,7 +694,7 @@ async fn wait_for_code(
             let _ = write_page(
                 &mut stream,
                 true,
-                "Waiting for Dropbox to finish authorizing Quill…",
+                "Waiting for Dropbox to finish authorizing kahku…",
             )
             .await;
             continue;
@@ -706,7 +706,7 @@ async fn wait_for_code(
                     let _ = write_page(
                         &mut stream,
                         false,
-                        "That sign-in response did not match this request. Return to Quill and try again.",
+                        "That sign-in response did not match this request. Return to kahku and try again.",
                     )
                     .await;
                     return Err(AppError::Other(
@@ -736,7 +736,7 @@ async fn wait_for_code(
             let _ = write_page(
                 &mut stream,
                 true,
-                "Waiting for Dropbox to finish authorizing Quill…",
+                "Waiting for Dropbox to finish authorizing kahku…",
             )
             .await;
             continue;
@@ -745,7 +745,7 @@ async fn wait_for_code(
             let _ = write_page(
                 &mut stream,
                 false,
-                "That sign-in response did not match this request. Return to Quill and try again.",
+                "That sign-in response did not match this request. Return to kahku and try again.",
             )
             .await;
             return Err(AppError::Other(
@@ -755,7 +755,7 @@ async fn wait_for_code(
         let _ = write_page(
             &mut stream,
             true,
-            "Dropbox is connected. You can close this tab and return to Quill.",
+            "Dropbox is connected. You can close this tab and return to kahku.",
         )
         .await;
         return Ok(code);
@@ -852,7 +852,7 @@ pub async fn connect(_app: &tauri::AppHandle, pool: &SqlitePool) -> AppResult<Dr
         .await
         .map_err(|failure| {
             AppError::Other(format!(
-                "Dropbox authorized Quill, but the account could not be verified: {}. \
+                "Dropbox authorized kahku, but the account could not be verified: {}. \
                  Check that the Dropbox app has the account_info.read permission and try again.",
                 failure.message()
             ))
@@ -909,8 +909,8 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<DropboxTestResult> 
     if needs_refresh(&credential, now) {
         let Some(config) = config.as_ref() else {
             return Ok(DropboxTestResult::failed(format!(
-                "Dropbox access expired and {APP_KEY_ENV} is not set, so Quill cannot refresh it. \
-                 Set {APP_KEY_ENV} and restart Quill, or reconnect Dropbox."
+                "Dropbox access expired and {APP_KEY_ENV} is not set, so kahku cannot refresh it. \
+                 Set {APP_KEY_ENV} and restart kahku, or reconnect Dropbox."
             )));
         };
         match refresh_credential(&client, config, &credential, now).await {
@@ -936,7 +936,7 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<DropboxTestResult> 
             let Some(config) = config.as_ref() else {
                 return Ok(DropboxTestResult::failed(format!(
                     "Dropbox rejected the stored token ({reason}) and {APP_KEY_ENV} is not set, \
-                     so Quill cannot refresh it. Set {APP_KEY_ENV} and restart Quill, or \
+                     so kahku cannot refresh it. Set {APP_KEY_ENV} and restart kahku, or \
                      reconnect Dropbox."
                 )));
             };

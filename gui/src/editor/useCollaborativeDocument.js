@@ -1,5 +1,5 @@
 /**
- * `useCollaborativeDocument` — binds a Quill document to a Yjs document held by
+ * `useCollaborativeDocument` — binds a kahku document to a Yjs document held by
  * the local persistence provider.
  *
  * Kept separate from the editor component so the hook can be used eagerly while
@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import Collaboration from '@tiptap/extension-collaboration'
 import Highlight from '@tiptap/extension-highlight'
+import { lowlight } from '../lib/syntax.js'
 import { Markdown } from '@tiptap/markdown'
 import { Mathematics } from '@tiptap/extension-mathematics'
 import { Image } from '@tiptap/extension-image'
@@ -41,8 +43,12 @@ export function baseExtensions(mentionSources) {
       // The Collaboration extension supplies its own history; leaving
       // StarterKit's UndoRedo enabled causes duplicated/conflicting undo.
       undoRedo: false,
+      // CodeBlockLowlight replaces StarterKit's plain codeBlock so fenced code
+      // is highlighted in the editor as well as in assistant replies.
+      codeBlock: false,
       heading: { levels: [1, 2, 3] },
     }),
+    CodeBlockLowlight.configure({ lowlight }),
     // StarterKit v3 already provides Underline, Strike and Link, so only what
     // it does not cover is added: Highlight (the Idea/Research/Quote/Cut tags),
     // TextStyle extended with letter-spacing, FontFamily and FontSize (the

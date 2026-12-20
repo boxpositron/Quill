@@ -1,7 +1,7 @@
 /**
  * Local-first Yjs persistence.
  *
- * Owns one Y.Doc per Quill document and keeps it durable through the Rust core:
+ * Owns one Y.Doc per kahku document and keeps it durable through the Rust core:
  *
  *   load      -> read the stored snapshot, then replay the update tail
  *   persist   -> append local updates (debounced, merged into batches, retried)

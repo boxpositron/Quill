@@ -23,7 +23,7 @@
  *      bare `"tw"`.
  *
  * The other half of the argument is that the prefix is *load-bearing*, so
- * "just drop the prefix" is not an available fix. Quill's own class names
+ * "just drop the prefix" is not an available fix. kahku's own class names
  * collide with Tailwind utility names -- `outline`, `border`, `shadow`,
  * `container`, `ring`, `table`, `hidden` -- and unprefixed Tailwind shipped a
  * visible bug because of it (`<nav className="outline">` grew a 1px white
@@ -265,7 +265,7 @@ test('every Tailwind class in src/library/ui/ is tw:-prefixed', () => {
         : 'prefix guard found no problems',
       ...offences.map((o) => `  ${o.file}: "${o.token}" (${o.verdict})`),
       '',
-      'Quill runs Tailwind v4 with prefix(tw), so utilities are `tw:flex`, not',
+      'kahku runs Tailwind v4 with prefix(tw), so utilities are `tw:flex`, not',
       '`flex` and not `tw-flex`. See src/library/ui/README.md.',
     ].join('\n'),
   )

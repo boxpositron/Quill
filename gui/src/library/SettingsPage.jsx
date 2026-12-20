@@ -120,7 +120,7 @@ const SETTINGS_SECTIONS = [
     label: "System",
     group: "System",
     title: "This machine",
-    note: "The services Quill needs here, and what to do when one is not answering.",
+    note: "The services kahku needs here, and what to do when one is not answering.",
     Panel: SystemPanel,
   },
 ];
@@ -767,7 +767,7 @@ function OrcidCard({ onConnected }) {
       </div>
       {!status.connected && (
         <p className="connector-note">
-          Connect your ORCID iD and allow Quill to read your public author record.{" "}
+          Connect your ORCID iD and allow kahku to read your public author record.{" "}
           <button className="link-button" type="button" onClick={() => openExternal(orcidConnector.docs || "https://info.orcid.org/documentation/integration-guide/orcid-oauth-sign-in-guidelines/")}>
             ORCID sign-in guide
           </button>
@@ -967,7 +967,7 @@ function ConnectorsPanel({
                   Account settings <span aria-hidden="true">↗</span>
                 </button>
               </div>
-              <p>Use your own OpenRouter account and pay for your own model usage. No client registration and no Quill backend.</p>
+              <p>Use your own OpenRouter account and pay for your own model usage. No client registration and no kahku backend.</p>
             </div>
             <span className={`connector-pill ${connected ? "is-connected" : "is-idle"}`}>
               {connected ? "Connected" : "Not connected"}
@@ -1026,7 +1026,7 @@ function ConnectorsPanel({
                   User-pays model <span aria-hidden="true">↗</span>
                 </button>
               </div>
-              <p>Use 500+ models through your own Puter account. Your account covers the usage; Quill never holds a developer key.</p>
+              <p>Use 500+ models through your own Puter account. Your account covers the usage; kahku never holds a developer key.</p>
             </div>
             <span className={`connector-pill ${puterConnected ? "is-connected" : "is-idle"}`}>
               {puterConnected ? "Connected" : "Not connected"}
@@ -1467,7 +1467,7 @@ function SettingsPage({
  */
 /**
  * Puter exposes an OpenAI-compatible endpoint on the user-pays model: the
- * reader's own Puter account covers the model usage, so Quill never holds a
+ * reader's own Puter account covers the model usage, so kahku never holds a
  * developer key. The auth token is created in the Puter dashboard.
  * https://docs.puter.com/user-pays-model/
  */
@@ -1910,7 +1910,7 @@ function AssistantPanel({
         <SettingsRow
           label={isCli ? "Command" : "Endpoint"}
           htmlFor="endpoint"
-          description={isCli ? "The one-shot invocation Quill runs for each turn." : "The API base URL requests are sent to."}
+          description={isCli ? "The one-shot invocation kahku runs for each turn." : "The API base URL requests are sent to."}
           controlClassName="grow"
         >
           <input
@@ -1930,7 +1930,7 @@ function AssistantPanel({
               <span className="settings-row-label">Authentication</span>
               <small>
                 The command above is the tool's one-shot invocation. Its own login is the
-                credential; no API key is stored in Quill.
+                credential; no API key is stored in kahku.
               </small>
             </div>
             <div className="settings-row-control">
@@ -2029,7 +2029,7 @@ function AssistantPanel({
                   <div className="keys-openrouter">
                     <p className="keys-hint">
                       OpenRouter issues keys only to a signed-in account. Connect once and
-                      Quill stores the key it receives.
+                      kahku stores the key it receives.
                     </p>
                     <Button
                       className="keys-btn keys-btn-solid"
@@ -2053,7 +2053,7 @@ function AssistantPanel({
 
       <SettingsGroup
         title="Local tools"
-        note="Installed CLIs and servers this machine can lend to Quill."
+        note="Installed CLIs and servers this machine can lend to kahku."
         groupRef={localToolsRef}
       >
         <ToggleRow
@@ -2476,14 +2476,14 @@ function WritingPanel({ draft, update, documents = [] }) {
 
       <SettingsGroup
         title="Updates"
-        note="Check the public release feed. Quill never installs an update without showing you the version first."
+        note="Check the public release feed. kahku never installs an update without showing you the version first."
         action={
           pendingUpdate && installState !== "ready" ? (
             <button className="soft-button" type="button" onClick={downloadUpdate} disabled={installState === "downloading"}>
               {installState === "downloading" ? "Installing…" : "Download and install"}
             </button>
           ) : installState === "ready" ? (
-            <button className="soft-button" type="button" onClick={restartApp}>Restart Quill</button>
+            <button className="soft-button" type="button" onClick={restartApp}>Restart kahku</button>
           ) : (
             <button className="soft-button" type="button" onClick={lookForUpdates} disabled={updateState === "loading"}>
               {updateState === "loading" ? "Checking…" : "Check for updates"}
@@ -2496,7 +2496,7 @@ function WritingPanel({ draft, update, documents = [] }) {
             {updateInfo.error
               ? updateInfo.error
               : updateInfo.available
-                ? `Quill ${updateInfo.latest} is available (you have ${updateInfo.current}).`
+                ? `kahku ${updateInfo.latest} is available (you have ${updateInfo.current}).`
                 : `You are on the latest version (${updateInfo.current}).`}
             {updateInfo?.available && !pendingUpdate && updateInfo.url && (
               <> <button className="link-button" type="button" onClick={() => openExternal(updateInfo.url)}>Open release</button></>)}
@@ -2520,7 +2520,7 @@ function WritingPanel({ draft, update, documents = [] }) {
 /**
  * System: what this installation can actually do right now.
  *
- * Quill is three things that ship separately -- the app, the Python pipeline and
+ * kahku is three things that ship separately -- the app, the Python pipeline and
  * a search backend -- so "it works on my machine" is not a property of the code.
  * This panel is the answer to a support thread: it asks the running sidecar what
  * it sees, probes the configured search instance, and reports the ledger and
@@ -2600,7 +2600,7 @@ function SystemPanel({ active = true } = {}) {
             checking
               ? "Checking the local pipeline…"
               : serviceReady
-                ? "Running here. Quill starts it with the app and stops it on exit."
+                ? "Running here. kahku starts it with the app and stops it on exit."
                 : "Not answering. Writing, chat and research all need it."
           }
         >

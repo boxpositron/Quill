@@ -21,12 +21,12 @@
 <script setup>
 const faqs = [
   {
-    q: 'Is Quill free?',
-    a: 'Yes. Quill is open source under the MIT license. The editor, shelf, exports, and offline writing are yours to use. If you connect a hosted model, your provider bills that usage.',
+    q: 'Is kahku free?',
+    a: 'Yes. kahku is open source under the MIT license. The editor, shelf, exports, and offline writing are yours to use. If you connect a hosted model, your provider bills that usage.',
   },
   {
-    q: 'Does Quill work offline?',
-    a: 'Yes. Documents, settings, and credentials stay on your machine, and Quill is still a good offline editor when no model is connected.',
+    q: 'Does kahku work offline?',
+    a: 'Yes. Documents, settings, and credentials stay on your machine, and kahku is still a good offline editor when no model is connected.',
   },
   {
     q: 'Where are my documents stored?',
