@@ -1,0 +1,1178 @@
+[
+ {
+  "name": "Backspace_image",
+  "kind": "image",
+  "key": "Backspace",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "a"
+     }
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 9,
+     "to": 9,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Delete_image",
+  "kind": "image",
+  "key": "Delete",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "a"
+     }
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Backspace_horizontalRule",
+  "kind": "horizontalRule",
+  "key": "Backspace",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 9,
+     "to": 9,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Delete_horizontalRule",
+  "kind": "horizontalRule",
+  "key": "Delete",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Backspace_blockMath",
+  "kind": "blockMath",
+  "key": "Backspace",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "blockMath",
+     "attrs": {
+      "latex": "x^2"
+     }
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 9,
+     "to": 9,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Delete_blockMath",
+  "kind": "blockMath",
+  "key": "Delete",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "blockMath",
+     "attrs": {
+      "latex": "x^2"
+     }
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "BeforeAfter"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Backspace_table",
+  "kind": "table",
+  "key": "Backspace",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 25,
+     "to": 25,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 25,
+     "to": 25,
+     "node": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Delete_table",
+  "kind": "table",
+  "key": "Delete",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Before"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "After"
+      }
+     ]
+    }
+   ]
+  },
+  "presses": [
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   },
+   {
+    "doc": {
+     "type": "doc",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "Before"
+        }
+       ]
+      },
+      {
+       "type": "table",
+       "content": [
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableHeader",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableRow",
+         "content": [
+          {
+           "type": "tableCell",
+           "attrs": {
+            "colspan": 1,
+            "rowspan": 1,
+            "colwidth": null,
+            "align": null
+           },
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "x"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "After"
+        }
+       ]
+      }
+     ]
+    },
+    "selection": {
+     "type": "TextSelection",
+     "from": 7,
+     "to": 7,
+     "node": null
+    }
+   }
+  ]
+ }
+]

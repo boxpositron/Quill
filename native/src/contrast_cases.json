@@ -1,0 +1,1684 @@
+{
+ "themes": {
+  "night": {
+   "knobs": {
+    "--main": "#1a1a1a",
+    "--sidebar": "#0f0f0f",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#9ca3af",
+    "--accent": "#f9f9f9",
+    "--highlight-bg": "#e5e7eb"
+   },
+   "failures": [],
+   "missing": []
+  },
+  "faint_text_too_dark": {
+   "knobs": {
+    "--main": "#1a1a1a",
+    "--sidebar": "#0f0f0f",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#444444",
+    "--accent": "#f9f9f9",
+    "--highlight-bg": "#e5e7eb"
+   },
+   "failures": [
+    {
+     "label": "text-3",
+     "ratio": 1.786934,
+     "text": "--text-3 on --main is 1.79:1, needs 4.5:1"
+    },
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 1.96808,
+     "text": "--text-3 on --sidebar is 1.97:1, needs 4.5:1"
+    },
+    {
+     "label": "text-3 on chat",
+     "ratio": 1.823068,
+     "text": "--text-3 on --chat is 1.82:1, needs 4.5:1"
+    }
+   ],
+   "missing": []
+  },
+  "accent_too_dark": {
+   "knobs": {
+    "--main": "#1a1a1a",
+    "--sidebar": "#0f0f0f",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#9ca3af",
+    "--accent": "#333366",
+    "--highlight-bg": "#e5e7eb"
+   },
+   "failures": [
+    {
+     "label": "accent (links)",
+     "ratio": 1.4969,
+     "text": "--accent on --main is 1.50:1, needs 4.5:1"
+    },
+    {
+     "label": "accent on sidebar",
+     "ratio": 1.648644,
+     "text": "--accent on --sidebar is 1.65:1, needs 4.5:1"
+    },
+    {
+     "label": "accent on chat",
+     "ratio": 1.527169,
+     "text": "--accent on --chat is 1.53:1, needs 4.5:1"
+    },
+    {
+     "label": "on-accent on accent",
+     "ratio": 1.4969,
+     "text": "--on-accent on --accent is 1.50:1, needs 4.5:1"
+    }
+   ],
+   "missing": []
+  },
+  "light_page": {
+   "knobs": {
+    "--main": "#f0f0f0",
+    "--sidebar": "#0f0f0f",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#9ca3af",
+    "--accent": "#f9f9f9",
+    "--highlight-bg": "#e5e7eb"
+   },
+   "failures": [
+    {
+     "label": "text-1",
+     "ratio": 1.08242,
+     "text": "--text-1 on --main is 1.08:1, needs 4.5:1"
+    },
+    {
+     "label": "text-2",
+     "ratio": 1.292997,
+     "text": "--text-2 on --main is 1.29:1, needs 4.5:1"
+    },
+    {
+     "label": "text-3",
+     "ratio": 2.227814,
+     "text": "--text-3 on --main is 2.23:1, needs 4.5:1"
+    },
+    {
+     "label": "prose",
+     "ratio": 1.00896,
+     "text": "--prose on --main is 1.01:1, needs 4.5:1"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 1.08242,
+     "text": "--accent on --main is 1.08:1, needs 4.5:1"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 2.17107,
+     "text": "--publish on --main is 2.17:1, needs 4.5:1"
+    },
+    {
+     "label": "main on text-1 (solid action)",
+     "ratio": 1.08242,
+     "text": "--main on --text-1 is 1.08:1, needs 4.5:1"
+    },
+    {
+     "label": "danger",
+     "ratio": 2.003169,
+     "text": "--danger on --main is 2.00:1, needs 4.5:1"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 1.0545,
+     "text": "--focus-ring on --main is 1.05:1, needs 3:1"
+    }
+   ],
+   "missing": []
+  },
+  "dark_highlight": {
+   "knobs": {
+    "--main": "#1a1a1a",
+    "--sidebar": "#0f0f0f",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#9ca3af",
+    "--accent": "#f9f9f9",
+    "--highlight-bg": "#222222"
+   },
+   "failures": [
+    {
+     "label": "highlight ink",
+     "ratio": 1.204819,
+     "text": "--highlight-ink on --highlight-bg is 1.20:1, needs 4.5:1"
+    }
+   ],
+   "missing": []
+  },
+  "grey_sidebar": {
+   "knobs": {
+    "--main": "#1a1a1a",
+    "--sidebar": "#555555",
+    "--chat": "#181818",
+    "--text-1": "#f9f9f9",
+    "--text-2": "#d1d5db",
+    "--text-3": "#9ca3af",
+    "--accent": "#f9f9f9",
+    "--highlight-bg": "#e5e7eb"
+   },
+   "failures": [
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 2.936449,
+     "text": "--text-3 on --sidebar is 2.94:1, needs 4.5:1"
+    },
+    {
+     "label": "danger on sidebar",
+     "ratio": 3.265756,
+     "text": "--danger on --sidebar is 3.27:1, needs 4.5:1"
+    }
+   ],
+   "missing": []
+  },
+  "warm": {
+   "knobs": {
+    "--main": "#282018",
+    "--sidebar": "#1d1812",
+    "--chat": "#241c15",
+    "--text-1": "#f4e9d8",
+    "--text-2": "#e0d0b8",
+    "--text-3": "#bfa98a",
+    "--accent": "#f0b060",
+    "--highlight-bg": "#f0b060"
+   },
+   "failures": [],
+   "missing": []
+  }
+ },
+ "parsed": {
+  "#abc": [
+   170,
+   187,
+   204
+  ],
+  "#abcd": [
+   170,
+   187,
+   204
+  ],
+  "#a1b2c3": [
+   161,
+   178,
+   195
+  ],
+  "#a1b2c3d4": [
+   161,
+   178,
+   195
+  ],
+  "rgb(1, 2, 3)": [
+   1,
+   2,
+   3
+  ],
+  "rgba(10, 20, 30, 0.5)": [
+   10,
+   20,
+   30
+  ],
+  "rgb(1 2 3 / 50%)": [
+   1,
+   2,
+   3
+  ],
+  "rgb(50%, 0%, 100%)": [
+   128,
+   0,
+   255
+  ],
+  "hsl(210, 50%, 40%)": [
+   51,
+   102,
+   153
+  ],
+  "hsla(0, 100%, 50%, 0.3)": [
+   255,
+   0,
+   0
+  ],
+  "color-mix(in srgb, #fff 50%, #000)": null,
+  "red": null,
+  "#12": null,
+  "": null
+ },
+ "sampled": {
+  "grey_ramp": {
+   "pixels": [
+    0,
+    0,
+    0,
+    255,
+    3,
+    3,
+    3,
+    255,
+    5,
+    5,
+    5,
+    255,
+    8,
+    8,
+    8,
+    255,
+    10,
+    10,
+    10,
+    255,
+    13,
+    13,
+    13,
+    255,
+    15,
+    15,
+    15,
+    255,
+    18,
+    18,
+    18,
+    255,
+    20,
+    20,
+    20,
+    255,
+    23,
+    23,
+    23,
+    255,
+    26,
+    26,
+    26,
+    255,
+    28,
+    28,
+    28,
+    255,
+    31,
+    31,
+    31,
+    255,
+    33,
+    33,
+    33,
+    255,
+    36,
+    36,
+    36,
+    255,
+    38,
+    38,
+    38,
+    255,
+    41,
+    41,
+    41,
+    255,
+    43,
+    43,
+    43,
+    255,
+    46,
+    46,
+    46,
+    255,
+    48,
+    48,
+    48,
+    255,
+    51,
+    51,
+    51,
+    255,
+    54,
+    54,
+    54,
+    255,
+    56,
+    56,
+    56,
+    255,
+    59,
+    59,
+    59,
+    255,
+    61,
+    61,
+    61,
+    255,
+    64,
+    64,
+    64,
+    255,
+    66,
+    66,
+    66,
+    255,
+    69,
+    69,
+    69,
+    255,
+    71,
+    71,
+    71,
+    255,
+    74,
+    74,
+    74,
+    255,
+    77,
+    77,
+    77,
+    255,
+    79,
+    79,
+    79,
+    255,
+    82,
+    82,
+    82,
+    255,
+    84,
+    84,
+    84,
+    255,
+    87,
+    87,
+    87,
+    255,
+    89,
+    89,
+    89,
+    255,
+    92,
+    92,
+    92,
+    255,
+    94,
+    94,
+    94,
+    255,
+    97,
+    97,
+    97,
+    255,
+    99,
+    99,
+    99,
+    255,
+    102,
+    102,
+    102,
+    255,
+    105,
+    105,
+    105,
+    255,
+    107,
+    107,
+    107,
+    255,
+    110,
+    110,
+    110,
+    255,
+    112,
+    112,
+    112,
+    255,
+    115,
+    115,
+    115,
+    255,
+    117,
+    117,
+    117,
+    255,
+    120,
+    120,
+    120,
+    255,
+    122,
+    122,
+    122,
+    255,
+    125,
+    125,
+    125,
+    255,
+    127,
+    127,
+    127,
+    255,
+    130,
+    130,
+    130,
+    255,
+    133,
+    133,
+    133,
+    255,
+    135,
+    135,
+    135,
+    255,
+    138,
+    138,
+    138,
+    255,
+    140,
+    140,
+    140,
+    255,
+    143,
+    143,
+    143,
+    255,
+    145,
+    145,
+    145,
+    255,
+    148,
+    148,
+    148,
+    255,
+    150,
+    150,
+    150,
+    255,
+    153,
+    153,
+    153,
+    255,
+    156,
+    156,
+    156,
+    255,
+    158,
+    158,
+    158,
+    255,
+    161,
+    161,
+    161,
+    255,
+    163,
+    163,
+    163,
+    255,
+    166,
+    166,
+    166,
+    255,
+    168,
+    168,
+    168,
+    255,
+    171,
+    171,
+    171,
+    255,
+    173,
+    173,
+    173,
+    255,
+    176,
+    176,
+    176,
+    255,
+    179,
+    179,
+    179,
+    255,
+    181,
+    181,
+    181,
+    255,
+    184,
+    184,
+    184,
+    255,
+    186,
+    186,
+    186,
+    255,
+    189,
+    189,
+    189,
+    255,
+    191,
+    191,
+    191,
+    255,
+    194,
+    194,
+    194,
+    255,
+    196,
+    196,
+    196,
+    255,
+    199,
+    199,
+    199,
+    255,
+    201,
+    201,
+    201,
+    255,
+    204,
+    204,
+    204,
+    255,
+    207,
+    207,
+    207,
+    255,
+    209,
+    209,
+    209,
+    255,
+    212,
+    212,
+    212,
+    255,
+    214,
+    214,
+    214,
+    255,
+    217,
+    217,
+    217,
+    255,
+    219,
+    219,
+    219,
+    255,
+    222,
+    222,
+    222,
+    255,
+    224,
+    224,
+    224,
+    255,
+    227,
+    227,
+    227,
+    255,
+    229,
+    229,
+    229,
+    255,
+    232,
+    232,
+    232,
+    255,
+    235,
+    235,
+    235,
+    255,
+    237,
+    237,
+    237,
+    255,
+    240,
+    240,
+    240,
+    255,
+    242,
+    242,
+    242,
+    255,
+    245,
+    245,
+    245,
+    255,
+    247,
+    247,
+    247,
+    255,
+    250,
+    250,
+    250,
+    255,
+    252,
+    252,
+    252,
+    255
+   ],
+   "backdrops": [
+    "#e8e8e8",
+    "#141414"
+   ]
+  },
+  "two_tone": {
+   "pixels": [
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    242,
+    212,
+    155,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255,
+    43,
+    88,
+    118,
+    255
+   ],
+   "backdrops": [
+    "#f2d49b",
+    "#2b5876"
+   ]
+  },
+  "half_transparent": {
+   "pixels": [
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    255,
+    255,
+    255,
+    40,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255,
+    90,
+    30,
+    200,
+    255
+   ],
+   "backdrops": [
+    "#5a1ec8"
+   ]
+  },
+  "flat": {
+   "pixels": [
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255,
+    200,
+    120,
+    40,
+    255
+   ],
+   "backdrops": [
+    "#c87828"
+   ]
+  },
+  "empty": {
+   "pixels": [
+    10,
+    10,
+    10,
+    0,
+    10,
+    10,
+    10,
+    0,
+    10,
+    10,
+    10,
+    0,
+    10,
+    10,
+    10,
+    0
+   ],
+   "backdrops": null
+  }
+ },
+ "overlays": {
+  "wallpaper_82_dim_20/night": {
+   "theme": "night",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 82,
+    "scrim": 20
+   },
+   "wall": [
+    "#f2d49b",
+    "#2b5876"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "wallpaper_82_dim_20/warm": {
+   "theme": "warm",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 82,
+    "scrim": 20
+   },
+   "wall": [
+    "#f2d49b",
+    "#2b5876"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "bright_wallpaper_at_floor/night": {
+   "theme": "night",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 40,
+    "scrim": 0
+   },
+   "wall": [
+    "#ffffff",
+    "#d0d0d0"
+   ],
+   "texture": null,
+   "failures": [
+    {
+     "label": "text-1",
+     "ratio": 4.314277,
+     "text": "--text-1 on --main over the light of your image is 4.31:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "text-2",
+     "ratio": 3.082582,
+     "text": "--text-2 on --main over the light of your image is 3.08:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 1.789094,
+     "text": "--text-3 on --main over the light of your image is 1.79:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 1.979196,
+     "text": "--text-3 on --sidebar over the light of your image is 1.98:1, needs 4.5:1",
+     "painted": "rgb(111, 111, 111)"
+    },
+    {
+     "label": "text-2 on sidebar",
+     "ratio": 3.410126,
+     "text": "--text-2 on --sidebar over the light of your image is 3.41:1, needs 4.5:1",
+     "painted": "rgb(111, 111, 111)"
+    },
+    {
+     "label": "text-3 on chat",
+     "ratio": 1.840994,
+     "text": "--text-3 on --chat over the light of your image is 1.84:1, needs 4.5:1",
+     "painted": "rgb(116, 116, 116)"
+    },
+    {
+     "label": "text-2 on chat",
+     "ratio": 3.172006,
+     "text": "--text-2 on --chat over the light of your image is 3.17:1, needs 4.5:1",
+     "painted": "rgb(116, 116, 116)"
+    },
+    {
+     "label": "text-1 on chat",
+     "ratio": 4.439431,
+     "text": "--text-1 on --chat over the light of your image is 4.44:1, needs 4.5:1",
+     "painted": "rgb(116, 116, 116)"
+    },
+    {
+     "label": "prose",
+     "ratio": 4.02148,
+     "text": "--prose on --main over the light of your image is 4.02:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 4.314277,
+     "text": "--accent on --main over the light of your image is 4.31:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "accent on chat",
+     "ratio": 4.439431,
+     "text": "--accent on --chat over the light of your image is 4.44:1, needs 4.5:1",
+     "painted": "rgb(116, 116, 116)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 1.835854,
+     "text": "--publish on --main over the light of your image is 1.84:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "danger",
+     "ratio": 1.989731,
+     "text": "--danger on --main over the light of your image is 1.99:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "danger on sidebar",
+     "ratio": 2.201153,
+     "text": "--danger on --sidebar over the light of your image is 2.20:1, needs 4.5:1",
+     "painted": "rgb(111, 111, 111)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 1.822244,
+     "text": "--focus-ring on --main over the light of your image is 1.82:1, needs 3:1",
+     "painted": "rgb(118, 118, 118)"
+    }
+   ]
+  },
+  "bright_wallpaper_at_floor/warm": {
+   "theme": "warm",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 40,
+    "scrim": 0
+   },
+   "wall": [
+    "#ffffff",
+    "#d0d0d0"
+   ],
+   "texture": null,
+   "failures": [
+    {
+     "label": "text-1",
+     "ratio": 3.589005,
+     "text": "--text-1 on --main over the light of your image is 3.59:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "text-2",
+     "ratio": 2.848419,
+     "text": "--text-2 on --main over the light of your image is 2.85:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 1.899252,
+     "text": "--text-3 on --main over the light of your image is 1.90:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 2.047659,
+     "text": "--text-3 on --sidebar over the light of your image is 2.05:1, needs 4.5:1",
+     "painted": "rgb(119, 116, 113)"
+    },
+    {
+     "label": "text-2 on sidebar",
+     "ratio": 3.070994,
+     "text": "--text-2 on --sidebar over the light of your image is 3.07:1, needs 4.5:1",
+     "painted": "rgb(119, 116, 113)"
+    },
+    {
+     "label": "text-1 on sidebar",
+     "ratio": 3.869449,
+     "text": "--text-1 on --sidebar over the light of your image is 3.87:1, needs 4.5:1",
+     "painted": "rgb(119, 116, 113)"
+    },
+    {
+     "label": "text-3 on chat",
+     "ratio": 1.951687,
+     "text": "--text-3 on --chat over the light of your image is 1.95:1, needs 4.5:1",
+     "painted": "rgb(124, 119, 115)"
+    },
+    {
+     "label": "text-2 on chat",
+     "ratio": 2.92706,
+     "text": "--text-2 on --chat over the light of your image is 2.93:1, needs 4.5:1",
+     "painted": "rgb(124, 119, 115)"
+    },
+    {
+     "label": "text-1 on chat",
+     "ratio": 3.688092,
+     "text": "--text-1 on --chat over the light of your image is 3.69:1, needs 4.5:1",
+     "painted": "rgb(124, 119, 115)"
+    },
+    {
+     "label": "prose",
+     "ratio": 3.814412,
+     "text": "--prose on --main over the light of your image is 3.81:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 2.274003,
+     "text": "--accent on --main over the light of your image is 2.27:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "accent on sidebar",
+     "ratio": 2.451693,
+     "text": "--accent on --sidebar over the light of your image is 2.45:1, needs 4.5:1",
+     "painted": "rgb(119, 116, 113)"
+    },
+    {
+     "label": "accent on chat",
+     "ratio": 2.336785,
+     "text": "--accent on --chat over the light of your image is 2.34:1, needs 4.5:1",
+     "painted": "rgb(124, 119, 115)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 1.741325,
+     "text": "--publish on --main over the light of your image is 1.74:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "danger",
+     "ratio": 1.887279,
+     "text": "--danger on --main over the light of your image is 1.89:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "danger on sidebar",
+     "ratio": 2.03475,
+     "text": "--danger on --sidebar over the light of your image is 2.03:1, needs 4.5:1",
+     "painted": "rgb(119, 116, 113)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 1.799813,
+     "text": "--focus-ring on --main over the light of your image is 1.80:1, needs 3:1",
+     "painted": "rgb(126, 121, 116)"
+    }
+   ]
+  },
+  "bright_wallpaper_dimmed/night": {
+   "theme": "night",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 60,
+    "scrim": 70
+   },
+   "wall": [
+    "#ffffff",
+    "#d0d0d0"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "bright_wallpaper_dimmed/warm": {
+   "theme": "warm",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 60,
+    "scrim": 70
+   },
+   "wall": [
+    "#ffffff",
+    "#d0d0d0"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "opaque_panels/night": {
+   "theme": "night",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 100,
+    "scrim": 0
+   },
+   "wall": [
+    "#ffffff"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "opaque_panels/warm": {
+   "theme": "warm",
+   "settings": {
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 100,
+    "scrim": 0
+   },
+   "wall": [
+    "#ffffff"
+   ],
+   "texture": null,
+   "failures": []
+  },
+  "picked_texture_strong/night": {
+   "theme": "night",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.4
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff",
+    "#202020"
+   ],
+   "failures": [
+    {
+     "label": "text-1",
+     "ratio": 4.314277,
+     "text": "--text-1 on --main over the light of your image is 4.31:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "text-2",
+     "ratio": 3.082582,
+     "text": "--text-2 on --main over the light of your image is 3.08:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 1.789094,
+     "text": "--text-3 on --main over the light of your image is 1.79:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "prose",
+     "ratio": 4.02148,
+     "text": "--prose on --main over the light of your image is 4.02:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 4.314277,
+     "text": "--accent on --main over the light of your image is 4.31:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 1.835854,
+     "text": "--publish on --main over the light of your image is 1.84:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "danger",
+     "ratio": 1.989731,
+     "text": "--danger on --main over the light of your image is 1.99:1, needs 4.5:1",
+     "painted": "rgb(118, 118, 118)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 1.822244,
+     "text": "--focus-ring on --main over the light of your image is 1.82:1, needs 3:1",
+     "painted": "rgb(118, 118, 118)"
+    }
+   ]
+  },
+  "picked_texture_strong/warm": {
+   "theme": "warm",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.4
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff",
+    "#202020"
+   ],
+   "failures": [
+    {
+     "label": "text-1",
+     "ratio": 3.589005,
+     "text": "--text-1 on --main over the light of your image is 3.59:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "text-2",
+     "ratio": 2.848419,
+     "text": "--text-2 on --main over the light of your image is 2.85:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 1.899252,
+     "text": "--text-3 on --main over the light of your image is 1.90:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "prose",
+     "ratio": 3.814412,
+     "text": "--prose on --main over the light of your image is 3.81:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 2.274003,
+     "text": "--accent on --main over the light of your image is 2.27:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 1.741325,
+     "text": "--publish on --main over the light of your image is 1.74:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "danger",
+     "ratio": 1.887279,
+     "text": "--danger on --main over the light of your image is 1.89:1, needs 4.5:1",
+     "painted": "rgb(126, 121, 116)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 1.799813,
+     "text": "--focus-ring on --main over the light of your image is 1.80:1, needs 3:1",
+     "painted": "rgb(126, 121, 116)"
+    }
+   ]
+  },
+  "picked_texture_default/night": {
+   "theme": "night",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo="
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff",
+    "#202020"
+   ],
+   "failures": [
+    {
+     "label": "text-3",
+     "ratio": 4.48021,
+     "text": "--text-3 on --main over the light of your image is 4.48:1, needs 4.5:1",
+     "painted": "rgb(58, 58, 58)"
+    }
+   ]
+  },
+  "picked_texture_default/warm": {
+   "theme": "warm",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo="
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff",
+    "#202020"
+   ],
+   "failures": [
+    {
+     "label": "publish (status text)",
+     "ratio": 4.18416,
+     "text": "--publish on --main over the light of your image is 4.18:1, needs 4.5:1",
+     "painted": "rgb(70, 63, 56)"
+    }
+   ]
+  },
+  "bundled_wins_over_picked/night": {
+   "theme": "night",
+   "settings": {
+    "editorTexture": "grain",
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.4
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff"
+   ],
+   "failures": []
+  },
+  "bundled_wins_over_picked/warm": {
+   "theme": "warm",
+   "settings": {
+    "editorTexture": "grain",
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.4
+   },
+   "wall": null,
+   "texture": [
+    "#ffffff"
+   ],
+   "failures": []
+  },
+  "texture_and_wallpaper/night": {
+   "theme": "night",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.3,
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 70,
+    "scrim": 10
+   },
+   "wall": [
+    "#fafafa",
+    "#101010"
+   ],
+   "texture": [
+    "#ffffff",
+    "#000000"
+   ],
+   "failures": [
+    {
+     "label": "text-2",
+     "ratio": 4.333513,
+     "text": "--text-2 on --main over the light of your image is 4.33:1, needs 4.5:1",
+     "painted": "rgb(95, 95, 95)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 2.515119,
+     "text": "--text-3 on --main over the light of your image is 2.52:1, needs 4.5:1",
+     "painted": "rgb(95, 95, 95)"
+    },
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 3.277515,
+     "text": "--text-3 on --sidebar over the light of your image is 3.28:1, needs 4.5:1",
+     "painted": "rgb(78, 78, 78)"
+    },
+    {
+     "label": "text-3 on chat",
+     "ratio": 2.982747,
+     "text": "--text-3 on --chat over the light of your image is 2.98:1, needs 4.5:1",
+     "painted": "rgb(84, 84, 84)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 2.580855,
+     "text": "--publish on --main over the light of your image is 2.58:1, needs 4.5:1",
+     "painted": "rgb(95, 95, 95)"
+    },
+    {
+     "label": "danger",
+     "ratio": 2.797176,
+     "text": "--danger on --main over the light of your image is 2.80:1, needs 4.5:1",
+     "painted": "rgb(95, 95, 95)"
+    },
+    {
+     "label": "danger on sidebar",
+     "ratio": 3.645071,
+     "text": "--danger on --sidebar over the light of your image is 3.65:1, needs 4.5:1",
+     "painted": "rgb(78, 78, 78)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 2.561722,
+     "text": "--focus-ring on --main over the light of your image is 2.56:1, needs 3:1",
+     "painted": "rgb(95, 95, 95)"
+    }
+   ]
+  },
+  "texture_and_wallpaper/warm": {
+   "theme": "warm",
+   "settings": {
+    "editorTextureData": "data:image/png;base64,iVBORw0KGgo=",
+    "textureWash": 0.3,
+    "wallpaper": "data:image/png;base64,iVBORw0KGgo=",
+    "surfaceAlpha": 70,
+    "scrim": 10
+   },
+   "wall": [
+    "#fafafa",
+    "#101010"
+   ],
+   "texture": [
+    "#ffffff",
+    "#000000"
+   ],
+   "failures": [
+    {
+     "label": "text-2",
+     "ratio": 3.9182,
+     "text": "--text-2 on --main over the light of your image is 3.92:1, needs 4.5:1",
+     "painted": "rgb(105, 99, 93)"
+    },
+    {
+     "label": "text-3",
+     "ratio": 2.612554,
+     "text": "--text-3 on --main over the light of your image is 2.61:1, needs 4.5:1",
+     "painted": "rgb(105, 99, 93)"
+    },
+    {
+     "label": "text-3 on sidebar",
+     "ratio": 3.307524,
+     "text": "--text-3 on --sidebar over the light of your image is 3.31:1, needs 4.5:1",
+     "painted": "rgb(88, 84, 80)"
+    },
+    {
+     "label": "text-3 on chat",
+     "ratio": 3.137537,
+     "text": "--text-3 on --chat over the light of your image is 3.14:1, needs 4.5:1",
+     "painted": "rgb(93, 87, 82)"
+    },
+    {
+     "label": "accent (links)",
+     "ratio": 3.128051,
+     "text": "--accent on --main over the light of your image is 3.13:1, needs 4.5:1",
+     "painted": "rgb(105, 99, 93)"
+    },
+    {
+     "label": "accent on sidebar",
+     "ratio": 3.960148,
+     "text": "--accent on --sidebar over the light of your image is 3.96:1, needs 4.5:1",
+     "painted": "rgb(88, 84, 80)"
+    },
+    {
+     "label": "accent on chat",
+     "ratio": 3.756621,
+     "text": "--accent on --chat over the light of your image is 3.76:1, needs 4.5:1",
+     "painted": "rgb(93, 87, 82)"
+    },
+    {
+     "label": "publish (status text)",
+     "ratio": 2.395314,
+     "text": "--publish on --main over the light of your image is 2.40:1, needs 4.5:1",
+     "painted": "rgb(105, 99, 93)"
+    },
+    {
+     "label": "danger",
+     "ratio": 2.596084,
+     "text": "--danger on --main over the light of your image is 2.60:1, needs 4.5:1",
+     "painted": "rgb(105, 99, 93)"
+    },
+    {
+     "label": "danger on sidebar",
+     "ratio": 3.286672,
+     "text": "--danger on --sidebar over the light of your image is 3.29:1, needs 4.5:1",
+     "painted": "rgb(88, 84, 80)"
+    },
+    {
+     "label": "accent focus ring",
+     "ratio": 2.475769,
+     "text": "--focus-ring on --main over the light of your image is 2.48:1, needs 3:1",
+     "painted": "rgb(105, 99, 93)"
+    }
+   ]
+  }
+ },
+ "dimmed": {
+  "half": [
+   "rgb(128, 128, 128)",
+   "rgb(22, 44, 59)"
+  ],
+  "none": [
+   "#ffffff"
+  ]
+ }
+}

@@ -1,0 +1,4111 @@
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use quill_core::{documents, ydoc};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+
+use crate::app::{self, App, Screen};
+use crate::editor::Body;
+
+struct Harness {
+    rt: Runtime<App>,
+    woken: Receiver<()>,
+    clock: f64,
+}
+
+impl Harness {
+    fn new(dir: &std::path::Path, seed: bool) -> Harness {
+        Self::with(App::open(Ok(dir.to_path_buf()), seed, false))
+    }
+
+    fn first_launch(dir: &std::path::Path) -> Harness {
+        let app = App::open(Ok(dir.to_path_buf()), false, false);
+        let open = app.onboarding.open;
+        let mut h = Self::with(app);
+        h.rt.state.onboarding.open = open;
+        h
+    }
+
+    /// The app as `main` builds its window, with panic recovery and the crash page, over
+    /// `dir`'s data: the runtime from `App::headless_runtime`.
+    fn recovering(dir: &std::path::Path) -> Harness {
+        let dir = dir.to_path_buf();
+        let spec = rune::AppSpec {
+            setup: Some(app::setup),
+            poll: Some(app::poll),
+            on_key: Some(app::on_key),
+            ..rune::AppSpec::new("Quill", (1280.0, 840.0), App::boot, app::view)
+        };
+        let mut rt = rune::App::new(spec)
+            .init(move || {
+                let mut app = App::open(Ok(dir), false, false);
+                app.onboarding.open = false;
+                app
+            })
+            .recover_panics_with(app::crash_view)
+            .headless_runtime((1280.0, 840.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let (_, woken) = mpsc::channel();
+        Harness { rt, woken, clock: 0.0 }
+    }
+
+    fn with(mut app: App) -> Harness {
+        app.onboarding.open = false;
+        let (tx, woken) = mpsc::channel();
+        app::setup(
+            &mut app,
+            Arc::new(move || {
+                let _ = tx.send(());
+            }),
+        );
+        let mut rt = Runtime::new(app, app::view, (1280.0, 840.0), Env::new(true, 1.0));
+        rt.on_key = Some(app::on_key);
+        rt.frame(0.0);
+        Harness { rt, woken, clock: 0.0 }
+    }
+
+    fn step(&mut self, dt: f64) {
+        self.clock += dt;
+        let now = self.clock;
+        self.rt.update(|s, tx| {
+            app::poll(s, now, tx);
+        });
+        self.rt.frame(dt);
+    }
+
+    /// Steps frames until `done` holds, waking on the backend's signal
+    /// rather than sleeping; fails after five seconds.
+    fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            self.step(1.0 / 60.0);
+            if done(&self.rt.state) {
+                return;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "timed out waiting for {what}; editor: {}", describe(&self.rt.state));
+            let _ = self.woken.recv_timeout(left.min(Duration::from_millis(50)));
+        }
+    }
+
+    /// Presses the element's centre once it has stopped moving (entrances
+    /// animate), so the press lands where the element rests; scrolled into view
+    /// first, as a reader scrolls to a control below the fold.
+    fn click(&mut self, key: &str) {
+        let target = key.to_string();
+        self.rt.update(|_, tx| tx.scroll_into_view(target.clone()));
+        let mut at = self.rt.find(key);
+        for _ in 0..240 {
+            self.step(1.0 / 60.0);
+            let now = self.rt.find(key);
+            if now.is_some() && now == at {
+                break;
+            }
+            at = now;
+        }
+        let (x, y) = at.unwrap_or_else(|| panic!("no element keyed {key}"));
+        self.rt.pointer_down(x, y);
+        self.rt.pointer_up(x, y);
+        self.step(1.0 / 60.0);
+    }
+
+    /// Opens the menu bar's `menu` and chooses `item` from it.
+    fn menu(&mut self, menu: &str, item: &str) {
+        self.click(&format!("{menu}-trigger"));
+        self.click(item);
+    }
+
+    fn right_click(&mut self, key: &str) {
+        self.step(1.0 / 60.0);
+        let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element keyed {key}"));
+        self.rt.secondary_down(x, y);
+        self.rt.secondary_up(x, y);
+        self.step(1.0 / 60.0);
+    }
+
+    fn key(&mut self, key: Key, mods: Mods) {
+        self.rt.key(KeyEvent { key, mods });
+        self.step(1.0 / 60.0);
+    }
+
+    fn type_text(&mut self, s: &str) {
+        for c in s.chars() {
+            self.key(Key::Text(c.to_string()), Mods::default());
+        }
+    }
+
+    fn primary(&mut self, c: char) {
+        self.key(Key::Command(c), Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    }
+
+    fn body(&self) -> Value {
+        match self.rt.state.editor.as_ref().map(|e| &e.body) {
+            Some(Body::Editable { ydoc, .. }) => ydoc.to_prosemirror(),
+            _ => Value::Null,
+        }
+    }
+}
+
+fn describe(app: &App) -> String {
+    let s = &app.settings;
+    let toasts: Vec<&str> = app.toasts.iter().map(|t| t.text.as_str()).collect();
+    let settings = format!(
+        "settings open {} loaded {} error {:?}; toasts {toasts:?}; docs {} trashed {}; ",
+        s.open,
+        s.settings.is_some(),
+        s.error,
+        app.library.docs.len(),
+        app.library.trashed.len()
+    );
+    settings
+        + &match app.editor.as_ref().map(|e| &e.body) {
+            None => "none".into(),
+            Some(Body::Loading) => "loading".into(),
+            Some(Body::Failed(e)) => format!("failed: {e}"),
+            Some(Body::ReadOnlyHtml(_)) => "read-only html".into(),
+            Some(Body::Editable { .. }) => {
+                format!("editable, busy {}", app.editor.as_ref().is_some_and(|e| e.is_busy()))
+            }
+        }
+}
+
+fn editable(app: &App) -> bool {
+    matches!(app.editor.as_ref().map(|e| &e.body), Some(Body::Editable { .. }))
+}
+
+fn idle(app: &App) -> bool {
+    app.editor.as_ref().is_some_and(|e| !e.is_busy())
+}
+
+#[test]
+fn a_new_document_is_written_saved_and_reopened() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the new document to open", editable);
+    assert_eq!(h.rt.state.screen, Screen::Editor);
+
+    h.click("seg-0");
+    h.type_text("Hello ");
+    h.primary('b');
+    h.type_text("bold");
+    h.primary('b');
+    h.type_text(" end");
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Second");
+
+    let expected = json!({"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "New section"}]},
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "Hello "},
+            {"type": "text", "text": "bold", "marks": [{"type": "bold"}]},
+            {"type": "text", "text": " end"}
+        ]},
+        {"type": "paragraph", "content": [{"type": "text", "text": "Second"}, {"type": "hardBreak"}]}
+    ]});
+    assert_eq!(h.body(), expected);
+
+    h.click("back-to-library");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    drop(h);
+
+    let mut again = Harness::new(&path, false);
+    crate::editor::open(&mut again.rt.state, id.clone());
+    again.until("the document to reopen", editable);
+    assert_eq!(again.body(), expected, "the reopened body matches what was typed");
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    let doc = rt.block_on(documents::get(&pool, &id)).expect("document row");
+    assert!(doc.content.contains("<strong>bold</strong>"), "the HTML mirror follows the body: {}", doc.content);
+    let stored = rt.block_on(ydoc::load(&pool, &id)).expect("updates");
+    assert!(!stored.updates.is_empty(), "the body is stored as Yjs updates");
+    drop(dir);
+}
+
+#[test]
+fn settings_choices_persist_and_apply_on_the_next_launch() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    let night = crate::theme::Theme::night();
+
+    h.click("open-settings");
+    h.until("settings to load", |a| a.settings.open && a.settings.settings.is_some());
+
+    h.click("settings-tab-appearance");
+    h.until("the curated themes", |a| a.settings.themes.iter().any(|t| t.theme_id == "nord"));
+    h.click("theme-nord");
+    h.until("the theme to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.theme == "nord"));
+    assert_ne!(h.rt.state.theme.main, night.main, "the chosen theme applies at once");
+    h.click("font-Georgia");
+    h.until("the reading font to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.font == "Georgia"));
+    assert_eq!(h.rt.state.writing.reading, "Gelasio, Tinos", "Georgia is drawn with the face fonts.css bundles for it");
+
+    h.click("settings-tab-writing");
+    h.click("set-wordcount");
+    h.until("word count to turn off", |a| a.settings.settings.as_ref().is_some_and(|s| !s.word_count));
+
+    h.click("settings-tab-assistant");
+    h.rt.state.settings.new_label = rune::TextEdit::new("Local test");
+    h.rt.state.settings.new_url = rune::TextEdit::new("http://127.0.0.1:9/v1");
+    h.rt.state.settings.new_model = rune::TextEdit::new("tiny");
+    h.step(1.0 / 60.0);
+    h.click("add-provider-submit");
+    h.until("the provider to be added", |a| a.settings.providers.iter().any(|(p, _)| p.id == "local-test"));
+    h.click("activate-local-test");
+    h.until("the provider to become active", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.id == "local-test" && p.is_active)
+    });
+    assert_eq!(h.rt.state.assistant.provider.as_ref().map(|p| p.default_model.as_str()), Some("tiny"));
+    drop(h);
+
+    let again = Harness::new(&path, false);
+    let app = &again.rt.state;
+    assert_ne!(app.theme.main, night.main, "the saved theme is applied at launch");
+    assert!(!app.writing.word_count);
+    assert_eq!(app.writing.reading, crate::fonts::reading("Georgia"));
+    assert_eq!(app.assistant.provider.as_ref().map(|p| p.label.as_str()), Some("Local test"));
+    drop(dir);
+}
+
+#[test]
+fn templates_details_and_trash_follow_the_web_app() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+
+    h.click("new-doc");
+    h.click("template-essay");
+    h.until("the essay to open", editable);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    let row = h.rt.state.document(&id).cloned().expect("library row");
+    assert_eq!((row.title.as_str(), row.kind.as_str(), row.status.as_str()), ("Untitled essay", "Essay", "Drafts"));
+    assert_eq!(row.provenance.as_deref(), Some("template:essay"));
+    let body = h.body();
+    assert_eq!(body["content"][0]["type"], "heading", "the template seeded as an editable body");
+
+    h.menu("menu-file", "doc-details");
+    if let crate::dialogs::Dialog::Details { title, .. } = &mut h.rt.state.dialog {
+        **title = rune::TextEdit::new("On restraint");
+    }
+    h.click("status-Revising");
+    h.click("details-save");
+    h.until("the details to save", |a| {
+        a.document(&id).is_some_and(|d| d.title == "On restraint" && d.status == "Revising")
+    });
+    assert_eq!(h.rt.state.editor.as_ref().map(|e| e.title.as_str()), Some("On restraint"));
+
+    h.click("back-to-library");
+    h.until("the save to finish", idle);
+    h.click(&format!("trash-{id}"));
+    h.until("the document to reach Trash", |a| a.library.trashed.iter().any(|d| d.id == id));
+    h.click("nav-trash");
+    h.click(&format!("purge-{id}"));
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::ConfirmPurge { .. }), "delete forever asks first");
+    h.click("purge-confirm");
+    h.until("the document to be deleted", |a| a.library.trashed.is_empty() && a.document(&id).is_none());
+    drop(dir);
+}
+
+#[test]
+fn export_and_import_go_through_the_file_dialog() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let files = tempfile::tempdir().expect("files dir");
+    let mut h = Harness::new(dir.path(), false);
+
+    let source = files.path().join("field_notes-draft.md");
+    std::fs::write(&source, "# Field notes\n\nLight on **water**.\n\n- one\n- two\n").expect("write fixture");
+    h.click("import");
+    assert!(h.rt.file_dialog().is_some(), "Open a file shows a file dialog");
+    h.rt.resolve_file_dialog(Some(source.clone())).expect("the open dialog takes the path");
+    h.until("the imported document to open", editable);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    let row = h.rt.state.document(&id).cloned().expect("row");
+    assert_eq!(row.title, "field notes draft");
+    assert_eq!(row.collections, vec!["Imported".to_string()]);
+    assert_eq!(
+        h.body()["content"][0],
+        json!({"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Field notes"}]})
+    );
+
+    for (format, name) in [("md", "out.md"), ("html", "out.html")] {
+        h.menu("menu-file", "doc-export");
+        h.click(&format!("export-{format}"));
+        assert!(h.rt.file_dialog().is_some(), "export asks where to save");
+        let target = files.path().join(name);
+        h.rt.resolve_file_dialog(Some(target.clone())).expect("the save dialog takes the path");
+        h.until("the export to be written", |_| target.exists());
+    }
+    let md = std::fs::read_to_string(files.path().join("out.md")).unwrap_or_default();
+    assert!(md.starts_with("# Field notes\n\nLight on **water**.\n\n- one\n- two"), "{md}");
+    let html = std::fs::read_to_string(files.path().join("out.html")).unwrap_or_default();
+    assert!(html.contains("<strong>water</strong>"), "{html}");
+
+    let page = files.path().join("tide page.html");
+    std::fs::write(&page, "<html><head><script>alert(1)</script></head><body><h2 onclick=\"x()\">Tides</h2><p>Low <b>water</b> and <a href=\"javascript:alert(1)\">a link</a>.</p></body></html>")
+        .expect("write html");
+    let path = page.to_string_lossy().into_owned();
+    h.rt.update(|app, tx| crate::transfer::import_path(app, path.clone(), tx));
+    h.until("the HTML import to open", |a| editable(a) && a.editor.as_ref().is_some_and(|e| e.id != id));
+    let page_id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    let row = h.rt.state.document(&page_id).cloned().expect("html row");
+    assert_eq!(
+        row.content, "<h2>Tides</h2><p>Low <b>water</b> and <a>a link</a>.</p>",
+        "stored as the web app cleans it"
+    );
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], "Tides");
+
+    let table = files.path().join("readings.html");
+    std::fs::write(&table, "<table><tr><td style=\"width:9em\">North</td><td>41,200</td></tr></table>")
+        .expect("write table");
+    let path = table.to_string_lossy().into_owned();
+    h.rt.update(|app, tx| crate::transfer::import_path(app, path.clone(), tx));
+    h.until("the table import to open", |a| {
+        a.editor
+            .as_ref()
+            .is_some_and(|e| e.id != page_id && e.id != id && !matches!(e.body, crate::editor::Body::Loading))
+    });
+    assert!(
+        matches!(h.rt.state.editor.as_ref().map(|e| &e.body), Some(crate::editor::Body::ReadOnlyHtml(_))),
+        "HTML the editor cannot map exactly opens read-only, not seeded with something missing"
+    );
+    drop(dir);
+}
+
+/// Tests that point `QUILL_API_URL` at a mock sidecar take this first: the
+/// variable is process-wide.
+static SIDECAR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+const CHAT_EVENTS: &str = concat!(
+    "event: stage\ndata: {\"step\": \"Reading the draft\", \"source\": \"engine\"}\n\n",
+    "event: control\ndata: {\"state\": \"running\"}\n\n",
+    "event: stage\ndata: {\"step\": \"Writing the section\", \"took\": 1.25}\n\n",
+    "event: grounding\ndata: {\"section\": \"Tides\", \"claims\": 3, \"corroborated\": 2, \"unverified\": 1}\n\n",
+    "event: reply\ndata: {\"reply\": \"## Tides\\n\\nThe band follows the water.\", \"task\": \"WRITE\", \"wroteDocument\": true, \"sources\": [{\"title\": \"Survey\", \"url\": \"https://example.org/s\"}]}\n\n",
+);
+
+type Reply = (&'static str, &'static str, &'static str, &'static str);
+
+/// In a stream's body, where the mock stops sending until the test calls
+/// [`release_held_stream`].
+const HOLD: &str = "<hold>";
+
+static RELEASE: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>> = std::sync::Mutex::new(None);
+
+/// Lets the mock sidecar send what a held stream has after its [`HOLD`].
+fn release_held_stream() {
+    if let Some(release) = RELEASE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = release.send(());
+    }
+}
+
+/// A sidecar answering each `(path, status, content type, body)` once, matched by
+/// the request's path, each connection on its own thread so a held stream does not
+/// block the next request; a stream is held open as the real one holds it. Matched
+/// requests reach the channel; any other path is a 404 and does not.
+fn mock_sidecar(replies: &'static [Reply]) -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let (sent, received) = std::sync::mpsc::channel();
+    let used = std::sync::Arc::new(std::sync::Mutex::new(vec![false; replies.len()]));
+    let (release, released) = std::sync::mpsc::channel();
+    *RELEASE.lock().unwrap_or_else(|e| e.into_inner()) = Some(release);
+    let released = std::sync::Arc::new(std::sync::Mutex::new(released));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let (sent, used, released) = (sent.clone(), used.clone(), released.clone());
+            std::thread::spawn(move || {
+                let mut buf = vec![0u8; 65536];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let path = request.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let reply = {
+                    let mut used = used.lock().unwrap_or_else(|e| e.into_inner());
+                    let at = replies.iter().enumerate().position(|(i, r)| !used[i] && r.0 == path);
+                    at.map(|i| {
+                        used[i] = true;
+                        replies[i]
+                    })
+                };
+                let Some((_, status, content_type, body)) = reply else {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 404 Not Found\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                    );
+                    return;
+                };
+                let _ = sent.send(request);
+                let framing = if content_type == "text/event-stream" {
+                    String::new()
+                } else {
+                    format!("content-length: {}\r\nconnection: close\r\n", body.len())
+                };
+                let (now, later) = body.split_once(HOLD).unwrap_or((body, ""));
+                let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\n{framing}\r\n{now}");
+                let _ = stream.flush();
+                if body.contains(HOLD) {
+                    let _ = released.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                    let _ = write!(stream, "{later}");
+                    let _ = stream.flush();
+                }
+                // A stream stays open, as the sidecar's does, until the client hangs up: a
+                // turn ends on its `reply` event, and one sent none runs for as long as
+                // the test holds it.
+                if content_type == "text/event-stream" {
+                    while stream.read(&mut buf).is_ok_and(|n| n > 0) {}
+                }
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{port}"), received)
+}
+
+/// A library at `dir` whose active provider is a local CLI, and `QUILL_API_URL`
+/// pointing at a mock sidecar. Hold the guard for the test: the variable is process-wide.
+fn fake_sidecar(
+    dir: &std::path::Path,
+    replies: &'static [Reply],
+) -> (std::sync::MutexGuard<'static, ()>, std::sync::mpsc::Receiver<String>) {
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    rt.block_on(async {
+        let pool = quill_core::db::init_pool_at(&dir.join("quill.db")).await.expect("pool");
+        let cli = quill_core::providers::NewProvider {
+            id: "codex".into(),
+            label: Some("Codex".into()),
+            protocol: Some(quill_core::providers::Protocol::Cli),
+            base_url: Some("codex exec".into()),
+            default_model: Some("local".into()),
+            ..Default::default()
+        };
+        quill_core::providers::create(&pool, cli).await.expect("provider");
+        quill_core::providers::set_active(&pool, "codex").await.expect("active");
+        pool.close().await;
+    });
+    let guard = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
+    let (url, requests) = mock_sidecar(replies);
+    // SAFETY: the tests that read QUILL_API_URL hold SIDECAR while it is set.
+    unsafe { std::env::set_var("QUILL_API_URL", &url) };
+    (guard, requests)
+}
+
+#[test]
+fn an_assistant_turn_streams_its_stages_and_writes_into_the_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.assistant.composer = rune::TextEdit::new("Write a section on tides");
+    h.click("assistant-send");
+    h.until("the turn to finish", |a| {
+        crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
+    });
+    let body = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the sidecar was asked");
+    assert!(body.starts_with("POST /chat/stream"), "{body}");
+    assert!(body.contains("\"protocol\":\"cli\"") && body.contains("Write a section on tides"), "{body}");
+
+    let reply = crate::assistant::messages(&h.rt.state.assistant).last().cloned().expect("reply");
+    let labels: Vec<_> = reply.steps.iter().map(|s| s.step.as_str()).collect();
+    assert_eq!(labels, ["Reading the draft", "Writing the section", "Checked “Tides” against its sources"]);
+    assert_eq!(reply.steps[1].took, 1.25);
+    assert_eq!(crate::assistant::evidence_text(&reply.steps[2]), "3 claims · 2 corroborated · 1 unverified");
+    assert!(!reply.thoughts_open);
+    h.click("thoughts-toggle-1");
+    assert!(crate::assistant::messages(&h.rt.state.assistant)[1].thoughts_open, "the trace opens");
+    assert_eq!(reply.sources, vec![("Survey".to_string(), "https://example.org/s".to_string())]);
+    assert!(reply.wrote_document && !reply.error);
+
+    h.click("insert-1");
+    let content = h.body()["content"].as_array().cloned().unwrap_or_default();
+    assert!(
+        content
+            .iter()
+            .any(|n| n
+                == &json!({"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Tides"}]})),
+        "{content:?}"
+    );
+    drop(dir);
+}
+
+#[test]
+fn first_launch_walks_through_onboarding_once() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::first_launch(dir.path());
+    assert!(h.rt.state.onboarding.open, "an empty library starts with the tour");
+
+    h.click("onboarding-start");
+    h.until("the looks to load", |a| a.settings.themes.iter().any(|t| t.theme_id == "nord"));
+    h.click("look-nord");
+    h.until("the look to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.theme == "nord"));
+
+    h.rt.state.local_tools = Some(vec![quill_core::cli_tools::DetectedTool {
+        id: "opencode".into(),
+        label: "OpenCode".into(),
+        command: "opencode".into(),
+        version: "1.0".into(),
+        base_url: String::new(),
+        exec: "opencode run --format json".into(),
+        models: vec!["google/gemini".into(), "opencode/big".into(), "opencode/small".into()],
+    }]);
+    h.click("onboarding-continue");
+    h.click("tool-opencode");
+    h.until("the tool to become the provider", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.id == "opencode" && p.is_active && p.default_model == "opencode/big")
+    });
+    h.click("onboarding-continue");
+    h.click("thinking-opencode/small");
+    h.click("onboarding-finish");
+    h.until("the tour to be saved as finished", |a| !a.onboarding.open && a.onboarding.completed);
+    drop(h);
+
+    let again = Harness::first_launch(dir.path());
+    assert!(!again.rt.state.onboarding.open, "a finished tour does not come back");
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&dir.path().join("quill.db"))).expect("pool");
+    let provider = rt.block_on(quill_core::providers::get(&pool, "opencode")).expect("provider");
+    assert_eq!(provider.protocol, quill_core::providers::Protocol::Cli);
+    assert_eq!(provider.base_url, "opencode run --format json");
+    assert_eq!(provider.thinking_model, "opencode/small");
+}
+
+#[test]
+fn undo_and_rich_paste_reach_the_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods::default());
+    h.type_text(" Draft");
+    let typed = h.body();
+    assert_eq!(typed["content"][0]["content"][0]["text"], "New section Draft");
+
+    h.primary('z');
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], "New section", "undo is written to the document");
+    h.key(Key::Command('z'), Mods { cmd: true, shift: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    assert_eq!(h.body(), typed, "redo restores it");
+
+    h.rt.paste_content(rune::ClipboardContent::new(" with bold").with_html(" with <b>bold</b>"));
+    h.step(1.0 / 60.0);
+    let runs = h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default();
+    assert!(runs.iter().any(|r| r["text"] == "bold" && r["marks"][0]["type"] == "bold"), "{runs:?}");
+    drop(dir);
+}
+
+#[test]
+fn zen_hides_the_chrome_and_escape_restores_the_panels() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.show_sections = false;
+    h.step(1.0 / 60.0);
+
+    h.click("toggle-zen");
+    let app = &h.rt.state;
+    assert!(app.zen.is_some() && !app.show_sections && !app.show_assistant);
+    assert!(h.rt.find("editor-topbar").is_none() && h.rt.find("format-toolbar").is_none(), "zen hides the chrome");
+
+    h.key(Key::Escape, Mods::default());
+    let app = &h.rt.state;
+    assert!(app.zen.is_none() && !app.show_sections && app.show_assistant, "the panels come back as they were");
+    assert!(h.rt.find("editor-topbar").is_some());
+    assert_eq!(app.screen, crate::app::Screen::Editor, "Escape outside zen leaves the editor alone, as on the web");
+
+    h.click("toggle-zen");
+    h.click("seg-0");
+    h.type_text("x");
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.state.zen.is_none(), "Escape leaves zen while typing in the page");
+    let app = &h.rt.state;
+
+    let id = app.editor.as_ref().map(|e| e.id.clone()).expect("open document");
+    crate::dialogs::open_details(&mut h.rt.state, &id);
+    h.step(1.0 / 60.0);
+    h.primary('j');
+    assert!(h.rt.state.show_assistant, "shortcuts wait while Details is open");
+    drop(dir);
+}
+
+#[test]
+fn tiles_select_from_the_menu_and_bulk_actions_confirm_first() {
+    use crate::library::Nav;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let ids: Vec<String> = crate::library::visible(&h.rt.state.library).iter().map(|d| d.id.clone()).collect();
+    let (first, second) = (ids[0].clone(), ids[1].clone());
+    let total = h.rt.state.library.docs.len();
+
+    h.right_click(&format!("doc-{first}"));
+    assert_eq!(h.rt.state.library.menu.as_ref().map(|m| m.id.as_str()), Some(first.as_str()));
+    h.click("menu-select");
+    assert!(h.rt.state.library.selecting && h.rt.state.library.menu.is_none());
+    h.click(&format!("doc-{second}"));
+    assert_eq!(h.rt.state.library.selected.len(), 2, "a tile press selects in selection mode");
+    assert_eq!(h.rt.state.screen, crate::app::Screen::Library, "and does not open it");
+
+    h.click("bulk-trash");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::ConfirmBulk { .. }), "Move to Trash asks first");
+    h.click("bulk-confirm");
+    h.until("both to reach the Trash", |a| a.library.trashed.len() == 2 && a.library.docs.len() == total - 2);
+    assert!(!h.rt.state.library.selecting, "the selection ends with the action");
+
+    h.click("nav-trash");
+    h.right_click(&format!("doc-{first}"));
+    assert!(h.rt.find("menu-restore").is_some(), "Trash tiles offer Restore");
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.state.library.menu.is_none(), "Escape closes the menu");
+
+    h.right_click(&format!("doc-{second}"));
+    h.click("menu-select");
+    h.click("select-all");
+    assert_eq!(h.rt.state.library.selected.len(), 2);
+    h.click("bulk-purge");
+    h.click("bulk-confirm");
+    h.until("the Trash to empty", |a| a.library.trashed.is_empty());
+    assert_eq!(h.rt.state.library.docs.len(), total - 2, "purged, not restored");
+
+    h.click("nav-home");
+    h.right_click(&format!("doc-{}", ids[2]));
+    assert!(h.rt.state.library.menu.is_some());
+    h.rt.state.library.menu = None;
+    h.right_click(&format!("doc-{}", ids[2]));
+    h.click("menu-select");
+    h.click("nav-all");
+    assert!(h.rt.state.library.menu.is_none() && !h.rt.state.library.selecting, "a new view starts unselected");
+    assert_eq!(h.rt.state.library.nav, Nav::All);
+    drop(dir);
+}
+
+#[test]
+fn the_menu_key_and_shift_f10_open_a_focused_tiles_menu() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| !a.library.docs.is_empty());
+    let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
+    let target = format!("open-{id}");
+    h.rt.update(|_, tx| tx.focus(target.clone(), true));
+    h.step(1.0 / 60.0);
+
+    h.key(Key::ContextMenu, Mods::default());
+    assert_eq!(h.rt.state.library.menu.as_ref().map(|m| m.id.as_str()), Some(id.as_str()), "the Menu key");
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.state.library.menu.is_none());
+
+    h.rt.update(|_, tx| tx.focus(target.clone(), true));
+    h.step(1.0 / 60.0);
+    h.key(Key::Function(10), Mods { shift: true, ..Mods::default() });
+    assert!(h.rt.state.library.menu.is_some(), "Shift+F10");
+    drop(dir);
+}
+
+#[test]
+fn narrow_windows_turn_the_panels_into_drawers() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    assert_eq!(h.rt.state.panel_widths(), (210.0, 300.0), "a 1,280-point window takes the narrower pair");
+    assert!(h.rt.state.show_assistant);
+
+    h.rt.set_viewport((1100.0, 840.0), 1.0);
+    h.step(1.0 / 60.0);
+    h.step(1.0 / 60.0);
+    let app = &h.rt.state;
+    assert_eq!(app.width, 1100.0);
+    assert!(!app.show_sections && !app.show_assistant, "entering the narrow width closes both");
+
+    h.primary('\\');
+    assert!(h.rt.state.show_sections);
+    h.primary('j');
+    assert!(h.rt.state.show_assistant && !h.rt.state.show_sections, "one drawer at a time");
+
+    h.rt.set_viewport((1000.0, 840.0), 1.0);
+    let mut at = None;
+    for _ in 0..240 {
+        h.step(1.0 / 60.0);
+        let now = h.rt.find("page");
+        if now.is_some() && now == at {
+            break;
+        }
+        at = now;
+    }
+    let (x, _) = at.expect("the page");
+    assert!((x - 500.0).abs() < 2.0, "the assistant covers the page edge instead of narrowing it: page centre {x}");
+    drop(dir);
+}
+
+#[test]
+fn the_model_picker_lists_chat_models_and_saves_the_choice() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    rt.block_on(async {
+        let pool = quill_core::db::init_pool_at(&dir.path().join("quill.db")).await.expect("pool");
+        let cli = quill_core::providers::NewProvider {
+            id: "local-cli".into(),
+            label: Some("Local CLI".into()),
+            protocol: Some(quill_core::providers::Protocol::Cli),
+            base_url: Some("local-cli exec".into()),
+            default_model: Some("gpt-a".into()),
+            ..Default::default()
+        };
+        quill_core::providers::create(&pool, cli).await.expect("provider");
+        let models = vec!["gpt-a".to_string(), "whisper-1".to_string(), "gpt-b".to_string()];
+        let patch =
+            quill_core::providers::ProviderPatch { id: "local-cli".into(), models: Some(models), ..Default::default() };
+        quill_core::providers::update(&pool, patch).await.expect("models");
+        quill_core::providers::set_active(&pool, "local-cli").await.expect("active");
+        pool.close().await;
+    });
+
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("model-trigger");
+    h.until("the provider's models", |a| matches!(a.assistant.models, Some(Ok(_))));
+    assert_eq!(
+        crate::assistant::model_options(&h.rt.state.assistant),
+        ["gpt-a", "gpt-b"],
+        "whisper is not a chat model"
+    );
+
+    h.type_text("b");
+    assert_eq!(crate::assistant::model_options(&h.rt.state.assistant), ["gpt-b"]);
+    h.key(Key::Enter, Mods::default());
+    h.until("the choice to be saved", |a| a.assistant.provider.as_ref().is_some_and(|p| p.default_model == "gpt-b"));
+    assert!(h.rt.state.assistant.picker.is_none(), "choosing closes the picker");
+    drop(h);
+
+    let again = Harness::new(dir.path(), false);
+    assert_eq!(again.rt.state.assistant.provider.as_ref().map(|p| p.default_model.as_str()), Some("gpt-b"));
+    drop(dir);
+}
+
+#[test]
+fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let select_line = |h: &mut Harness| {
+        h.click("seg-0");
+        h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+        h.key(Key::End, Mods { shift: true, ..Mods::default() });
+    };
+    let runs = |h: &Harness| h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default();
+    let idea = json!([{"type": "highlight", "attrs": {"color": "#fde68a"}}]);
+
+    select_line(&mut h);
+    h.click("fmt-highlight-1");
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})]);
+
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    for _ in 0..3 {
+        h.key(Key::Right, Mods { shift: true, ..Mods::default() });
+    }
+    h.click("fmt-highlight-3");
+    let quote = json!([{"type": "highlight", "attrs": {"color": "#e9d5ff"}}]);
+    assert_eq!(
+        runs(&h),
+        [
+            json!({"type": "text", "text": "New", "marks": quote}),
+            json!({"type": "text", "text": " section", "marks": idea})
+        ],
+        "a colour change touches only the selection"
+    );
+
+    select_line(&mut h);
+    h.click("fmt-highlight-1");
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})], "mixed colours become one");
+    h.click("fmt-highlight-1");
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section"})], "a second press removes it");
+
+    select_line(&mut h);
+    h.click("fmt-bold");
+    assert_eq!(
+        runs(&h),
+        [json!({"type": "text", "text": "New section", "marks": [{"type": "bold"}]})],
+        "toolbar presses keep the selection"
+    );
+    drop(dir);
+}
+
+#[test]
+fn align_cycles_textalign_on_the_line_and_survives_typing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    let first = |h: &Harness| h.body()["content"][0].clone();
+    h.click("fmt-align");
+    assert_eq!(first(&h)["attrs"]["textAlign"], "center");
+    h.click("fmt-align");
+    let heading = first(&h);
+    assert_eq!(heading["attrs"]["textAlign"], "right");
+    assert_eq!(heading["type"], "heading");
+    assert_eq!(heading["content"][0]["text"], "New section");
+
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    h.type_text("s");
+    assert_eq!(first(&h)["attrs"]["textAlign"], "right", "typing keeps the alignment");
+    h.click("back-to-library");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    drop(h);
+
+    let mut again = Harness::new(dir.path(), false);
+    crate::editor::open(&mut again.rt.state, id);
+    again.until("the document to reopen", editable);
+    assert_eq!(again.body()["content"][0]["attrs"]["textAlign"], "right");
+    drop(dir);
+}
+
+#[test]
+fn the_colour_field_sets_the_selection_text_colour() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods { shift: true, ..Mods::default() });
+
+    h.click("fmt-colour");
+    h.primary('a');
+    h.type_text("#B3261E");
+    h.key(Key::Enter, Mods::default());
+    assert_eq!(
+        h.body()["content"][0]["content"],
+        json!([{"type": "text", "text": "New section", "marks": [{"type": "textStyle", "attrs": {"color": "#b3261e"}}]}])
+    );
+
+    h.click("fmt-colour");
+    h.primary('a');
+    h.type_text("red");
+    h.key(Key::Enter, Mods::default());
+    assert!(h.rt.state.toasts.iter().any(|t| t.error), "a colour that is not hex is refused");
+    assert_eq!(h.body()["content"][0]["content"][0]["marks"][0]["attrs"]["color"], "#b3261e", "and changes nothing");
+    drop(dir);
+}
+
+#[test]
+fn the_format_toolbar_scrolls_sideways_in_a_narrow_window() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.set_viewport((900.0, 760.0), 1.0);
+    h.step(1.0 / 60.0);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+
+    h.rt.update(|_, tx| tx.scroll_into_view("fmt-codeblock"));
+    let mut at = None;
+    for _ in 0..240 {
+        h.step(1.0 / 60.0);
+        let now = h.rt.find("fmt-codeblock");
+        if now.is_some() && now == at {
+            break;
+        }
+        at = now;
+    }
+    let (x, _) = at.expect("the last toolbar control");
+    assert!(x > 0.0 && x < 900.0, "scrolled into the window: {x}");
+    h.click("fmt-codeblock");
+    assert_eq!(h.body()["content"][0]["type"], "codeBlock", "and it still works");
+    drop(dir);
+}
+
+#[test]
+fn font_selects_set_family_and_size_and_keep_the_colour() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods { shift: true, ..Mods::default() });
+    h.click("fmt-colour");
+    h.primary('a');
+    h.type_text("#b3261e");
+    h.key(Key::Enter, Mods::default());
+
+    h.click("fmt-font-family-trigger");
+    assert_eq!(h.rt.state.editor.as_ref().and_then(|e| e.font_menu), Some("family"));
+    h.click("option3");
+    h.click("fmt-font-size-trigger");
+    h.click("option5");
+    assert_eq!(
+        h.body()["content"][0]["content"][0]["marks"],
+        json!([{"type": "textStyle", "attrs": {"color": "#b3261e", "fontFamily": "Calibri", "fontSize": "14pt"}}])
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.font_menu.is_none()), "choosing closes the select");
+    drop(dir);
+}
+
+#[test]
+fn suggesting_marks_typing_and_viewing_changes_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let heading = |h: &Harness| h.body()["content"][0]["content"].clone();
+    let to_end = |h: &mut Harness| {
+        h.click("seg-0");
+        h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+        h.key(Key::End, Mods::default());
+    };
+
+    h.click("mode-suggesting");
+    to_end(&mut h);
+    h.type_text(" draft");
+    assert_eq!(
+        heading(&h),
+        json!([{"type": "text", "text": "New section"}, {"type": "text", "text": " draft", "marks": [{"type": "suggestion"}]}])
+    );
+    h.click("reject-suggestions");
+    assert_eq!(heading(&h), json!([{"type": "text", "text": "New section"}]), "rejecting removes the suggested text");
+
+    to_end(&mut h);
+    h.type_text(" kept");
+    h.click("accept-suggestions");
+    assert_eq!(heading(&h), json!([{"type": "text", "text": "New section kept"}]), "accepting keeps it, unmarked");
+
+    h.click("mode-viewing");
+    let before = h.body();
+    to_end(&mut h);
+    h.type_text("zzz");
+    h.rt.paste("pasted");
+    h.step(1.0 / 60.0);
+    h.primary('b');
+    assert_eq!(h.body(), before, "viewing is read-only");
+    drop(dir);
+}
+
+#[test]
+fn ghost_text_waits_for_a_pause_and_tab_takes_it_into_the_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, request) = fake_sidecar(
+        dir.path(),
+        &[("/complete", "200 OK", "application/json", "{\"completion\": \"follows the water.\"}")],
+    );
+
+    let mut h = Harness::new(dir.path(), false);
+    h.rt.state.writing.completion_delay = 0.3;
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods::default());
+    h.type_text(": the band ");
+    let typed = h.body();
+    h.until("a suggestion after the pause", |a| a.editor.as_ref().is_some_and(|e| e.ghost.is_some()));
+    let asked = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the sidecar was asked");
+    assert!(asked.starts_with("POST /complete") && asked.contains("New section: the band "), "{asked}");
+    assert_eq!(
+        h.rt.state.editor.as_ref().and_then(|e| e.ghost.as_ref()).map(|g| g.text.as_str()),
+        Some("follows the water.")
+    );
+    assert!(h.rt.find("ghost-text").is_some(), "shown at the caret's line");
+    assert_eq!(h.body(), typed, "a suggestion is not in the document");
+
+    let shown = h.rt.state.editor.as_ref().and_then(|e| e.ghost.clone());
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.ghost.is_none()), "Escape dismisses it");
+    assert_eq!(h.body(), typed);
+    if let Some(ed) = h.rt.state.editor.as_mut() {
+        ed.ghost = shown;
+    }
+    h.step(1.0 / 60.0);
+    h.key(Key::Tab, Mods::default());
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], "New section: the band follows the water.");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.ghost.is_none()));
+    drop(dir);
+}
+
+#[test]
+fn at_opens_the_mention_picker_and_enter_inserts_a_mention_node() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::Enter, Mods::default());
+    h.type_text("See @zz");
+    assert!(h.rt.find("mention-menu").is_none(), "no match, no menu");
+    h.key(Key::Backspace, Mods::default());
+    h.key(Key::Backspace, Mods::default());
+    h.type_text("new");
+    let picker = h.rt.state.editor.as_ref().and_then(|e| e.mention.clone()).expect("the picker is open");
+    assert_eq!(picker.items[0].label, "New section");
+    assert_eq!(picker.items[0].hint, "H2", "the blank template opens with an H2");
+    assert!(h.rt.find("mention-menu-row-0").is_some());
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.find("mention-menu").is_none(), "Escape closes it");
+    h.type_text(" @New");
+    assert!(h.rt.find("mention-menu").is_some(), "typing opens it again");
+
+    h.key(Key::Enter, Mods::default());
+    h.type_text("today");
+    let body = h.body();
+    let para = body["content"].as_array().and_then(|c| c.last()).cloned().unwrap_or_default();
+    assert_eq!(
+        para["content"],
+        serde_json::json!([
+            {"type": "text", "text": "See @new "},
+            {"type": "mention", "attrs": {"id": "section-0", "label": "New section", "kind": "section"}},
+            {"type": "text", "text": " today"}
+        ]),
+        "{body}"
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.mention.is_none()));
+
+    for _ in 0.." today".len() + 1 {
+        h.key(Key::Backspace, Mods::default());
+    }
+    let body = h.body();
+    let para = body["content"].as_array().and_then(|c| c.last()).cloned().unwrap_or_default();
+    assert_eq!(
+        para["content"],
+        serde_json::json!([{"type": "text", "text": "See @new "}]),
+        "one Backspace takes the mention whole: {body}"
+    );
+    drop(dir);
+}
+
+#[test]
+fn at_in_the_composer_offers_sections_and_inserts_the_label() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("assistant-input");
+    h.type_text("Expand @new sec");
+    let (_, items, _) = h.rt.state.assistant.mention.clone().expect("the picker is open, spaces allowed");
+    assert_eq!(items[0].label, "New section");
+    assert!(h.rt.find("composer-mention-row-0").is_some());
+    h.key(Key::Enter, Mods::default());
+    assert_eq!(h.rt.state.assistant.composer.text, "Expand @New section ");
+    assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "Enter picked, it did not send");
+    h.type_text("please");
+    assert_eq!(h.rt.state.assistant.composer.text, "Expand @New section please");
+    assert!(h.rt.find("composer-mention").is_none());
+    drop(dir);
+}
+
+#[test]
+fn attached_files_reach_the_provider_while_the_transcript_shows_their_names() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(
+        dir.path(),
+        &[
+            ("/convert", "200 OK", "application/json", "{\"markdown\": \"# Survey\\n\\nNorth beach, 41 terns.\"}"),
+            ("/convert", "500 Internal Server Error", "text/plain", "MarkItDown is missing"),
+            ("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS),
+        ],
+    );
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+
+    h.click("assistant-attach");
+    let (kind, options) = h.rt.file_dialog().expect("Attach asks for files");
+    assert_eq!(kind, rune::FileDialogKind::Open);
+    let filters: Vec<&str> = options.filters.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(filters, ["Documents", "All files"], "as pickDocumentPaths offers them");
+    let (file, broken) = (dir.path().join("survey.pdf"), dir.path().join("broken.pptx"));
+    h.rt.resolve_file_dialog_files(Some(vec![file, broken])).expect("the dialog takes both");
+    h.until("both files to be read", |a| a.assistant.attachments.len() == 2 && !a.assistant.attaching);
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("convert asked");
+    assert!(asked.starts_with("POST /convert") && asked.contains("survey.pdf"), "{asked}");
+    let again = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("convert asked again");
+    assert!(again.contains("broken.pptx"), "in the order picked: {again}");
+    let failed = &h.rt.state.assistant.attachments[1];
+    assert!(
+        failed.error.as_deref().is_some_and(|e| e.contains("500") && e.contains("MarkItDown is missing")),
+        "{failed:?}"
+    );
+    assert!(h.rt.find("attachment-1").is_some() && h.rt.find("attachment-remove-0").is_some());
+
+    h.click("assistant-send");
+    let user = crate::assistant::messages(&h.rt.state.assistant)
+        .first()
+        .cloned()
+        .expect("an empty message with a file still sends");
+    assert_eq!(user.text, "Attached: survey.pdf, broken.pptx");
+    assert!(h.rt.state.assistant.attachments.is_empty(), "the chips clear on send");
+    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("chat asked");
+    let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    let content = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert_eq!(
+        content,
+        "Attached file: survey.pdf\n\n# Survey\n\nNorth beach, 41 terns.\n\n--- end of survey.pdf ---\n\nAttached file: broken.pptx (could not be read: conversion failed (500 Internal Server Error): MarkItDown is missing)"
+    );
+    drop(dir);
+}
+
+const QUESTIONS: &str = concat!(
+    "{\"questions\": [",
+    "{\"header\": \"Audience\", \"question\": \"Who reads it?\", \"options\": [{\"label\": \"General readers\"}, {\"label\": \"Specialists\", \"description\": \"Assumes the field\"}]},",
+    "{\"header\": \"Sources\", \"question\": \"Which sources?\", \"multiSelect\": true, \"options\": [{\"label\": \"Survey\"}, {\"label\": \"Logbook\"}]}",
+    "]}"
+);
+
+#[test]
+fn clarifying_questions_come_first_and_their_answers_amend_the_request() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(
+        dir.path(),
+        &[
+            ("/questionnaire", "200 OK", "application/json", QUESTIONS),
+            ("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS),
+        ],
+    );
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("assistant-interview");
+    assert!(h.rt.state.assistant.interview);
+    h.rt.state.assistant.composer = rune::TextEdit::new("Write a section on tides");
+    h.click("assistant-send");
+    h.until("the questionnaire", |a| crate::assistant::messages(&a.assistant).iter().any(|m| m.card.is_some()));
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("questionnaire asked");
+    assert!(asked.starts_with("POST /questionnaire"), "{asked}");
+    let body: Value = serde_json::from_str(asked.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    assert_eq!(body["messages"], serde_json::json!([{"role": "user", "content": "Write a section on tides"}]));
+    assert_eq!(body["token_saving"], false);
+
+    assert!(h.rt.find("interview-next").is_none(), "a single answer moves on by itself");
+    h.click("interview-option-1");
+    assert!(h.rt.find("interview-next").is_some(), "the multi-select question waits for Finish");
+    h.click("interview-option-0");
+    h.click("interview-other");
+    h.type_text("Diary");
+    h.key(Key::Enter, Mods::default());
+
+    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("the write was asked");
+    assert!(turn.starts_with("POST /chat/stream"), "{turn}");
+    let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    let history = body["messages"].as_array().cloned().unwrap_or_default();
+    assert_eq!(
+        history.last().map(|m| m["content"].clone()),
+        Some(Value::from(
+            "Write a section on tides\n\nInterview answers:\n- Audience: Specialists\n- Sources: Survey; Diary"
+        ))
+    );
+    assert!(!h.rt.state.assistant.interview, "answering turns the interview off");
+    let card =
+        crate::assistant::messages(&h.rt.state.assistant).iter().find_map(|m| m.card.clone()).expect("card kept");
+    assert!(card.answers.is_some());
+    assert!(h.rt.find("interview-option-0").is_none(), "an answered card shows its answers instead");
+    drop(dir);
+}
+
+#[test]
+fn a_write_request_shows_what_was_understood_while_it_runs_and_keeps_it_on_the_reply() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(
+        dir.path(),
+        &[
+            (
+                "/concept",
+                "200 OK",
+                "application/json",
+                "{\"concept\": \"A field note on tidal bands\", \"confidence\": 0.82, \"terms\": [{\"term\": \"Band\", \"definition\": \"A strip of shore the water reaches\"}]}",
+            ),
+            (
+                "/chat/stream",
+                "200 OK",
+                "text/event-stream",
+                concat!(
+                    "event: stage\ndata: {\"step\": \"Reading the draft\"}\n\n<hold>",
+                    "event: reply\ndata: {\"reply\": \"## Tides\\n\\nThe band follows the water.\", \"task\": \"WRITE\", \"wroteDocument\": true, \"sources\": []}\n\n",
+                ),
+            ),
+        ],
+    );
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.assistant.composer = rune::TextEdit::new("Draft a section on tides");
+    h.click("assistant-send");
+    h.until("the readout while the turn runs", |a| {
+        crate::assistant::messages(&a.assistant)
+            .last()
+            .is_some_and(|m| m.concept.is_some() && m.live != crate::assistant::Live::Done)
+    });
+    assert!(h.rt.find("concept-pending").is_some(), "open above the composer");
+    assert!(
+        h.rt.find("assistant-orb").is_some() && h.rt.find("assistant-timer").is_some(),
+        "the orb and the clock run"
+    );
+    assert!(crate::assistant::messages(&h.rt.state.assistant).last().is_some_and(|m| m.duration.is_none()));
+    let mut asked: Vec<String> =
+        (0..2).filter_map(|_| requests.recv_timeout(std::time::Duration::from_secs(5)).ok()).collect();
+    asked.sort();
+    assert!(asked[0].starts_with("POST /chat/stream") && asked[1].starts_with("POST /concept"), "{asked:?}");
+    let body: Value = serde_json::from_str(asked[1].split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    assert_eq!(body["prompt"], "Draft a section on tides");
+    let read =
+        crate::assistant::messages(&h.rt.state.assistant).last().and_then(|m| m.concept.clone()).expect("readout");
+    assert_eq!(read.terms, vec![("Band".to_string(), "A strip of shore the water reaches".to_string())]);
+
+    release_held_stream();
+    h.until("the turn to end", |a| {
+        crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
+    });
+    assert!(h.rt.find("concept-pending").is_none());
+    assert!(h.rt.find("assistant-orb").is_none(), "the orb goes with the wait");
+    let i = crate::assistant::messages(&h.rt.state.assistant).len() - 1;
+    let reply = &crate::assistant::messages(&h.rt.state.assistant)[i];
+    assert!(reply.duration.is_some_and(|d| d > 0.0), "the whole turn's span is kept: {:?}", reply.duration);
+    assert!(h.rt.find(&format!("thoughts-duration-{i}")).is_some(), "shown beside the trace");
+    assert!(h.rt.find(&format!("concept-{i}")).is_some(), "kept on the reply");
+    assert!(!crate::assistant::messages(&h.rt.state.assistant)[i].concept_open, "collapsed there");
+    h.click(&format!("concept-{i}-summary"));
+    assert!(crate::assistant::messages(&h.rt.state.assistant)[i].concept_open);
+    drop(dir);
+}
+
+const VERIFY: &str = concat!(
+    "{\"citations\": [{\"input\": \"10.1000/tides\", \"status\": \"verified\", \"openalex\": {\"title\": \"Tidal bands\", \"year\": 2021}}, {\"input\": \"10.1000/ghost\", \"status\": \"not_found\"}],",
+    "\"url_checks\": [], \"plagiarism\": {\"flagged_sentences\": 0, \"checked_sentences\": 1, \"matches\": [{\"sentence\": \"The band follows the water.\", \"flagged\": false, \"best_similarity\": 0.12}]}}"
+);
+const AUDIT: &str = "{\"summary\": {\"claims\": 1}, \"claims\": [{\"text\": \"The band follows the water.\", \"verdict\": \"supported\", \"source_count\": 2, \"support\": [{\"title\": \"Survey\"}]}]}";
+
+#[test]
+fn verification_reports_citations_claims_and_passages_without_touching_the_draft() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(
+        dir.path(),
+        &[("/verify", "200 OK", "application/json", VERIFY), ("/audit", "200 OK", "application/json", AUDIT)],
+    );
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+
+    h.menu("menu-tools", "doc-verify");
+    h.until("the short draft to be refused", |a| {
+        matches!(&a.dialog, crate::dialogs::Dialog::Verify(c) if matches!(c.verify, crate::verify::Load::Failed(_)))
+    });
+    assert!(h.rt.find("verify-error").is_some());
+    assert!(requests.try_recv().is_err(), "a short draft never reaches the sidecar");
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    let draft =
+        "The band follows the water along the north beach, where the survey counted 41 terns (doi:10.1000/tides).";
+    h.rt.update(|app, tx| crate::editor::insert_markdown(app, draft, tx));
+    let before = h.body();
+    h.menu("menu-tools", "doc-verify");
+    h.until("both checks to land", |a| {
+        matches!(&a.dialog, crate::dialogs::Dialog::Verify(c)
+            if matches!(c.verify, crate::verify::Load::Ready(_)) && matches!(c.audit, crate::verify::Load::Ready(_)))
+    });
+    let mut asked: Vec<String> =
+        (0..2).filter_map(|_| requests.recv_timeout(std::time::Duration::from_secs(5)).ok()).collect();
+    asked.sort();
+    assert!(asked[0].starts_with("POST /audit") && asked[1].starts_with("POST /verify"), "{asked:?}");
+    let audit: Value = serde_json::from_str(asked[0].split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json");
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    assert_eq!(audit["document_id"], Value::from(id));
+    assert!(audit["text"].as_str().is_some_and(|t| t.contains("41 terns")), "the draft goes as Markdown");
+    for key in ["verify-summary", "verify-claim-0", "verify-citation-1", "verify-passage-0", "verify-footnote"] {
+        assert!(h.rt.find(key).is_some(), "{key}");
+    }
+    assert_eq!(h.body(), before, "verification never edits the document");
+    drop(dir);
+}
+
+#[test]
+fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(
+        dir.path(),
+        &[
+            (
+                "/prompt",
+                "200 OK",
+                "application/json",
+                "{\"document_type\": \"thesis\", \"inferred_type\": \"thesis\", \"type_rule\": \"Chapters with an abstract.\", \"writing_profile\": \"Short sentences.\", \"profile_source\": \"settings\"}",
+            ),
+            ("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS),
+        ],
+    );
+    let mut h = Harness::new(dir.path(), false);
+    h.rt.state.writing.writing_profile = "Short sentences.".into();
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.assistant.composer = rune::TextEdit::new("  Draft a thesis chapter  ");
+    h.click("assistant-inspect");
+    h.until(
+        "the configuration",
+        |a| matches!(&a.dialog, crate::dialogs::Dialog::Prompt(p) if matches!(p.state, Ok(Some(_)))),
+    );
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("prompt asked");
+    let body: Value = serde_json::from_str(asked.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json");
+    assert_eq!(
+        body,
+        serde_json::json!({"prompt": "Draft a thesis chapter", "document_type": "auto", "kind": "", "writing_profile": "Short sentences."})
+    );
+    for key in ["prompt-type", "prompt-rule", "prompt-profile"] {
+        assert!(h.rt.find(key).is_some(), "{key}");
+    }
+    h.click("prompt-done");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
+    assert_eq!(h.rt.state.assistant.composer.text, "  Draft a thesis chapter  ", "opening it sent nothing");
+
+    h.click("assistant-send");
+    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("chat asked");
+    let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json");
+    assert_eq!(body["writing_profile"], "Short sentences.", "as dispatch sends writingProfileFor(settings)");
+    drop(dir);
+}
+
+#[test]
+fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_service() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let _env = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: tests that change the process environment hold SIDECAR while they do.
+    unsafe {
+        for name in ["QUILL_DROPBOX_APP_KEY", "QUILL_ORCID_CLIENT_ID", "QUILL_ORCID_CLIENT_SECRET"] {
+            std::env::remove_var(name);
+        }
+    }
+    let mut h = Harness::new(dir.path(), false);
+    h.click("open-settings");
+    h.click("settings-tab-connectors");
+    h.until("each card's status", |a| {
+        let c = &a.connectors;
+        c.dropbox.status.is_some() && c.orcid.status.is_some() && c.zotero.status.is_some()
+    });
+    assert_eq!(h.rt.state.connectors.connected(), 0, "nothing stored in a new library");
+    for key in [
+        "connector-summary",
+        "connector-drive",
+        "connector-dropbox",
+        "connector-zotero",
+        "connector-orcid",
+        "zotero-form",
+    ] {
+        assert!(h.rt.find(key).is_some(), "{key}");
+    }
+
+    h.rt.update(|_, tx| tx.scroll_into_view("dropbox-connect"));
+    h.step(1.0 / 60.0);
+    h.click("dropbox-connect");
+    h.until("Dropbox to refuse", |a| a.connectors.dropbox.error.is_some() && a.connectors.dropbox.busy.is_none());
+    h.rt.update(|_, tx| tx.scroll_into_view("orcid-connect"));
+    h.step(1.0 / 60.0);
+    h.click("orcid-connect");
+    h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
+    assert!(h.rt.find("dropbox-error").is_some() && h.rt.find("orcid-error").is_some());
+    let dropbox = h.rt.state.connectors.dropbox.error.clone().unwrap_or_default();
+    assert!(dropbox.contains("QUILL_DROPBOX_APP_KEY"), "the configuration it needs: {dropbox}");
+    assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
+
+    h.rt.update(|_, tx| tx.scroll_into_view("zotero-connect"));
+    h.step(1.0 / 60.0);
+    h.click("zotero-connect");
+    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("Enter your Zotero API key."));
+    h.click("zotero-group");
+    h.click("zotero-key");
+    h.type_text("abc");
+    h.click("zotero-connect");
+    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("A Zotero group library needs a numeric group ID."));
+    assert!(h.rt.find("zotero-group-id").is_some());
+
+    h.rt.update(|_, tx| tx.scroll_into_view("drive-open"));
+    h.step(1.0 / 60.0);
+    h.click("drive-open");
+    assert_eq!(h.rt.take_url_requests(), vec!["https://drive.google.com".to_string()]);
+    drop(dir);
+}
+
+#[test]
+fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.type_text(" kept");
+    h.until("the first save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+    let kept = h.body();
+    assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(1), "a save records a version");
+
+    h.menu("menu-edit", "doc-history");
+    assert!(h.rt.find("version-0").is_some());
+    h.click("version-save");
+    assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(2), "Save a version now always records");
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.type_text(" and changed");
+    h.until("the second save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+    assert_ne!(h.body(), kept);
+    assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(2), "not again within a minute");
+
+    h.menu("menu-edit", "doc-history");
+    h.click("version-1");
+    h.click("version-restore");
+    assert_eq!(h.body(), kept, "the version comes back whole");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
+    h.until("the restore to save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+
+    h.click("back-to-library");
+    h.until("the library", |a| a.editor.is_none() || matches!(a.screen, crate::app::Screen::Library));
+    h.click(&format!("open-{id}"));
+    h.until("the document to reopen", editable);
+    assert_eq!(h.body(), kept, "the restore was saved like any edit");
+    assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(2), "history read back from its file");
+    drop(dir);
+}
+
+#[test]
+fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    h.menu("menu-edit", "doc-comments");
+    assert!(h.rt.find("comment-hint").is_some(), "no selection, no anchor");
+    h.click("comment-text");
+    h.type_text("lost");
+    h.click("comment-add");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.comments.is_empty()));
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods { shift: true, ..Mods::default() });
+    h.menu("menu-edit", "doc-comments");
+    assert!(matches!(&h.rt.state.dialog, crate::dialogs::Dialog::Comments { quote, .. } if quote == "New section"));
+    h.click("comment-text");
+    h.type_text("Name the beach");
+    h.click("comment-add");
+    let thread = h.rt.state.editor.as_ref().and_then(|e| e.comments.first().cloned()).expect("thread kept");
+    assert_eq!((thread.quote.as_str(), thread.text.as_str()), ("New section", "Name the beach"));
+    assert!(h.rt.find("comment-0").is_some() && h.rt.state.comment_draft.text.is_empty());
+    let first = h.body()["content"][0]["content"][0].clone();
+    assert_eq!(first["text"], "New section");
+    assert_eq!(
+        first["marks"],
+        serde_json::json!([{"type": "comment", "attrs": {"id": thread.id}}]),
+        "the anchor as the web marks it"
+    );
+    h.until("the mark to save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    h.click("back-to-library");
+    h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
+    h.click(&format!("open-{doc}"));
+    h.until("the document to reopen", editable);
+    assert_eq!(
+        h.rt.state.editor.as_ref().map(|e| e.comments.clone()),
+        Some(vec![thread.clone()]),
+        "read back from its file"
+    );
+    h.menu("menu-edit", "doc-comments");
+    h.click("comment-delete-0");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.comments.is_empty()));
+    assert!(h.rt.find("comment-none").is_some());
+    assert_eq!(
+        h.body()["content"][0]["content"][0]["marks"][0]["type"],
+        "comment",
+        "deleting the thread leaves the mark, as the web does"
+    );
+    drop(dir);
+}
+
+/// A 16 kHz mono WAV of `samples` silent samples.
+fn wav(samples: usize) -> Vec<u8> {
+    let data = (samples * 2) as u32;
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&16_000u32.to_le_bytes());
+    out.extend_from_slice(&32_000u32.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data.to_le_bytes());
+    out.resize(44 + data as usize, 0);
+    out
+}
+
+fn recorder(script: &str, src: &std::path::Path) -> Vec<Vec<String>> {
+    vec![["sh", "-c", script, &src.to_string_lossy(), "{out}"].iter().map(|s| s.to_string()).collect()]
+}
+
+#[test]
+fn a_voice_note_is_recorded_transcribed_and_joins_the_composer() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) =
+        fake_sidecar(dir.path(), &[("/transcribe", "200 OK", "application/json", "{\"text\": \" tides at dawn \"}")]);
+    let clip = wav(1600);
+    let src = dir.path().join("clip.wav");
+    std::fs::write(&src, &clip).expect("clip");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.voice.recorders = recorder("cp \"$0\" \"$1\" && exec sleep 30", &src);
+    h.rt.state.assistant.composer = rune::TextEdit::new("Note: ");
+
+    h.click("assistant-voice");
+    assert!(h.rt.state.voice.recording() && h.rt.find("voice-status").is_some(), "Listening…");
+    let expected = clip.len() as u64;
+    h.until("the clip to be written", |a| match &a.voice.state {
+        crate::voice::State::Recording { path, .. } => std::fs::metadata(path).is_ok_and(|m| m.len() == expected),
+        _ => false,
+    });
+    h.click("assistant-voice");
+    h.until("the transcript", |a| matches!(a.voice.state, crate::voice::State::Idle));
+    assert_eq!(h.rt.state.assistant.composer.text, "Note: tides at dawn");
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("transcribe asked");
+    let body: Value = serde_json::from_str(asked.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json");
+    assert_eq!((body["mime"].as_str(), body["filename"].as_str()), (Some("audio/wav"), Some("quill-voice.wav")));
+    let sent =
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, body["audio"].as_str().unwrap_or_default())
+            .expect("base64");
+    assert_eq!(sent, clip, "the recording as the recorder wrote it");
+
+    h.rt.state.voice.recorders = recorder("exec sleep 30", &src);
+    h.click("assistant-voice");
+    h.click("assistant-voice");
+    h.until(
+        "the empty clip to be refused",
+        |a| matches!(&a.voice.state, crate::voice::State::Error(e) if e == "No audio was captured."),
+    );
+    assert!(h.rt.find("voice-error").is_some());
+    assert!(requests.try_recv().is_err(), "nothing to transcribe, nothing sent");
+
+    h.rt.state.voice.recorders = vec![vec!["quill-no-such-recorder".into(), "{out}".into()]];
+    h.click("assistant-voice");
+    assert!(
+        matches!(&h.rt.state.voice.state, crate::voice::State::Error(e) if e.starts_with("No audio recorder was found"))
+    );
+    drop(dir);
+}
+
+#[test]
+fn undo_covers_the_whole_document_and_never_the_seeded_template() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let seeded = h.body();
+    h.click("seg-0");
+    h.primary('z');
+    assert_eq!(h.body(), seeded, "the template is where history starts");
+
+    h.rt.update(|app, tx| crate::editor::insert_markdown(app, "Written by the assistant.", tx));
+    let written = h.body();
+    assert_ne!(written, seeded);
+    h.click("seg-0");
+    h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::End, Mods::default());
+    h.type_text(" here");
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], "New section here");
+
+    h.primary('z');
+    assert_eq!(h.body(), written, "typing undoes first");
+    h.primary('z');
+    assert_eq!(h.body(), seeded, "then the insertion the assistant made, its own step, from the same field");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.is_busy()), "an undo is saved like any edit");
+    if !cfg!(target_os = "macos") {
+        h.key(Key::Command('y'), Mods { cmd: true, ctrl: true, ..Mods::default() });
+    } else {
+        h.key(Key::Command('z'), Mods { cmd: true, shift: true, ..Mods::default() });
+    }
+    assert_eq!(h.body(), written, "redo brings it back");
+    drop(dir);
+}
+
+#[test]
+fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, _requests) =
+        fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    h.rt.state.assistant.composer = rune::TextEdit::new("Write a section on tides");
+    h.click("assistant-send");
+    h.until("the reply", |a| {
+        crate::assistant::messages(&a.assistant)
+            .last()
+            .is_some_and(|m| m.live == crate::assistant::Live::Done && !m.text.is_empty())
+    });
+
+    h.click("assistant-new-chat");
+    assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "a new conversation starts empty");
+    h.click("assistant-sessions");
+    assert!(h.rt.find("session-1").is_some() && h.rt.find("session-new").is_some());
+    let file = dir.path().join("chats").join(format!("{doc}.json"));
+    h.until("both conversations on disk", |_| {
+        std::fs::read_to_string(&file).is_ok_and(|raw| raw.matches("\"createdAt\"").count() == 2)
+    });
+    drop(h);
+
+    let mut h = Harness::new(dir.path(), false);
+    h.click(&format!("open-{doc}"));
+    h.until("the document to reopen", editable);
+    assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "the active conversation is the new one");
+    h.click("assistant-sessions");
+    h.click("session-pick-1");
+    let back = crate::assistant::messages(&h.rt.state.assistant).to_vec();
+    assert_eq!(back.len(), 2, "the question and its answer came back");
+    assert_eq!(back[0].text, "Write a section on tides");
+    assert_eq!(back[1].text, "## Tides\n\nThe band follows the water.");
+    h.click("assistant-sessions");
+    h.click("session-delete-0");
+    h.click("assistant-sessions");
+    assert!(h.rt.find("session-1").is_none(), "one conversation left");
+    drop(dir);
+}
+
+#[test]
+fn table_cells_are_edited_in_place_undone_and_kept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let page = dir.path().join("survey.html");
+    std::fs::write(&page, "<h1>Survey</h1><table><thead><tr><th>Beach</th><th>Terns</th></tr></thead><tbody><tr><td>North</td><td>41</td></tr></tbody></table>").expect("page");
+    let path = page.to_string_lossy().into_owned();
+    h.rt.update(|app, tx| crate::transfer::import_path(app, path.clone(), tx));
+    h.until("the table to open", |a| {
+        a.editor.as_ref().is_some_and(|e| {
+            matches!(&e.body, crate::editor::Body::Editable { pieces, .. }
+            if pieces.iter().any(|p| matches!(p, crate::editor::PieceView::Table { .. })))
+        })
+    });
+    let (i, doc) = {
+        let ed = h.rt.state.editor.as_ref().expect("editor");
+        let crate::editor::Body::Editable { pieces, .. } = &ed.body else { unreachable!() };
+        (pieces.iter().position(|p| matches!(p, crate::editor::PieceView::Table { .. })).unwrap_or(0), ed.id.clone())
+    };
+    let table = |h: &Harness| {
+        h.body()["content"].as_array().and_then(|c| c.iter().find(|n| n["type"] == "table").cloned()).expect("table")
+    };
+    let before = table(&h);
+    let cell = format!("cell-{i}-1-1");
+    assert!(h.rt.find(&cell).is_some(), "every cell is a field");
+    h.click(&cell);
+    h.key(Key::End, Mods::default());
+    h.type_text(" pairs");
+    let mut expected = before.clone();
+    expected["content"][1]["content"][1]["content"][0]["content"][0]["text"] = Value::from("41 pairs");
+    assert_eq!(table(&h), expected, "only that cell changed");
+
+    h.primary('z');
+    assert_eq!(table(&h), before, "undone with the document's history");
+    h.key(Key::Command('z'), Mods { cmd: true, shift: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    assert_eq!(table(&h), expected);
+    h.until("the edit to save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+
+    h.click("back-to-library");
+    h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
+    h.click(&format!("open-{doc}"));
+    h.until("the document to reopen", editable);
+    assert_eq!(table(&h), expected, "kept across a reopen");
+    drop(dir);
+}
+
+#[test]
+fn a_word_table_imports_as_editable_cells() {
+    use docx_rs::{Docx, Paragraph, Run, Table, TableCell, TableRow};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let cell = |text: &str| TableCell::new().add_paragraph(Paragraph::new().add_run(Run::new().add_text(text)));
+    let docx = Docx::new()
+        .add_paragraph(Paragraph::new().style("Heading1").add_run(Run::new().add_text("Tern counts")))
+        .add_table(Table::new(vec![
+            TableRow::new(vec![cell("Beach"), cell("Pairs")]),
+            TableRow::new(vec![cell("North"), cell("41")]),
+        ]));
+    let path = dir.path().join("counts.docx");
+    let mut bytes = Vec::new();
+    docx.pack(std::io::Cursor::new(&mut bytes)).expect("pack docx");
+    std::fs::write(&path, bytes).expect("write docx");
+    let path = path.to_string_lossy().into_owned();
+    h.rt.update(|app, tx| crate::transfer::import_path(app, path.clone(), tx));
+    h.until("the Word file to open", editable);
+    let ed = h.rt.state.editor.as_ref().expect("editor");
+    let crate::editor::Body::Editable { pieces, .. } = &ed.body else { unreachable!() };
+    assert!(
+        pieces.iter().any(|p| matches!(p, crate::editor::PieceView::Table { .. })),
+        "the table is editable, not read-only"
+    );
+    let cell = |kind: &str, text: &str| json!({"type": kind, "attrs": {"colspan": 1, "rowspan": 1}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]});
+    let table =
+        h.body()["content"].as_array().and_then(|c| c.iter().find(|n| n["type"] == "table").cloned()).expect("table");
+    assert_eq!(
+        table,
+        json!({"type": "table", "content": [
+            {"type": "tableRow", "content": [cell("tableHeader", "Beach"), cell("tableHeader", "Pairs")]},
+            {"type": "tableRow", "content": [cell("tableCell", "North"), cell("tableCell", "41")]}
+        ]}),
+        "the first row is the header, as the Word extractor writes it and TipTap reads it"
+    );
+    drop(dir);
+}
+
+/// Opens a blank document holding `body`, through a version restore, with the caret at `caret`.
+fn open_body_with_caret(h: &mut Harness, body: &Value, caret: usize) {
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    if let Some(ed) = h.rt.state.editor.as_mut() {
+        crate::versions::record(&mut ed.versions, "<p></p>", Some(body), 1, true);
+    }
+    h.rt.update(|app, tx| crate::editor::restore_version(app, 0, tx));
+    let ed = h.rt.state.editor.as_mut().expect("editor");
+    let crate::editor::Body::Editable { pieces, .. } = &mut ed.body else { panic!("editable") };
+    let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.first_mut() else { panic!("a run first") };
+    edit.set_caret(caret);
+    edit.focused = true;
+}
+
+#[test]
+fn insert_table_lands_where_tiptap_puts_it_and_the_table_tools_reshape_it() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("doc/table_cases.json")).expect("qa/table-cases.mjs");
+    let caret_for = |name: &str| match name {
+        "insert_in_empty_paragraph" | "insert_at_start_of_paragraph" | "insert_in_quote_start" => 6,
+        "insert_in_quote_mid" => 11,
+        "insert_in_quote_end" => 28,
+        "insert_in_quote_empty" => 13,
+        "insert_in_quote_before_paragraph" => 3,
+        "insert_in_list_mid" => 13,
+        "insert_in_list_end" => 19,
+        "insert_in_list_start" => 10,
+        "insert_in_last_item_end" => 7,
+        _ => 5,
+    };
+    for case in cases.iter().filter(|c| c["command"] == "insertTable") {
+        let name = case["name"].as_str().unwrap_or_default();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], caret_for(name));
+        h.click("fmt-table");
+        assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(case["after"].clone()), "{name}");
+        if name == "insert_mid_paragraph" {
+            h.primary('z');
+            assert_eq!(
+                crate::doc::as_stored(h.body()),
+                crate::doc::as_stored(case["body"].clone()),
+                "one undo step, split included"
+            );
+            h.key(
+                Key::Command('z'),
+                Mods { cmd: true, shift: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() },
+            );
+        }
+        if name == "insert_at_end_of_paragraph" {
+            h.type_text("Site");
+            let table = |h: &Harness| h.body()["content"][1].clone();
+            assert_eq!(
+                table(&h)["content"][0]["content"][0]["content"][0]["content"][0]["text"],
+                "Site",
+                "the caret is in the first cell"
+            );
+            h.click("table-row-after");
+            assert_eq!(table(&h)["content"].as_array().map(Vec::len), Some(4));
+            assert_eq!(
+                table(&h)["content"][1]["content"][0]["type"],
+                "tableCell",
+                "a row under the header row is plain"
+            );
+            h.click("table-col-del");
+            let rows = table(&h)["content"].as_array().cloned().unwrap_or_default();
+            assert!(rows.iter().all(|r| r["content"].as_array().map(Vec::len) == Some(2)), "a column went");
+            assert!(
+                rows.iter().all(|r| r["content"][0]["content"][0].get("content").is_none()),
+                "the caret's column (the one holding \"Site\") went, as deleteColumn takes it"
+            );
+            h.click("table-del");
+            assert_eq!(h.body()["content"].as_array().map(|c| c.iter().any(|n| n["type"] == "table")), Some(false));
+        }
+        drop(dir);
+    }
+}
+
+#[test]
+fn the_formatting_toolbar_acts_on_the_table_cell_with_the_caret() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let page = dir.path().join("survey.html");
+    std::fs::write(
+        &page,
+        "<p>Intro</p><table><tr><th>Beach</th><th>Terns</th></tr><tr><td>North</td><td>41</td></tr></table>",
+    )
+    .expect("page");
+    let path = page.to_string_lossy().into_owned();
+    h.rt.update(|app, tx| crate::transfer::import_path(app, path.clone(), tx));
+    h.until("the table to open", editable);
+    let i = {
+        let ed = h.rt.state.editor.as_ref().expect("editor");
+        let crate::editor::Body::Editable { pieces, .. } = &ed.body else { unreachable!() };
+        pieces.iter().position(|p| matches!(p, crate::editor::PieceView::Table { .. })).expect("an editable table")
+    };
+    let cell = |h: &Harness| h.body()["content"][1]["content"][1]["content"][0]["content"][0].clone();
+    h.click(&format!("cell-{i}-1-0"));
+    h.key(Key::Home, Mods::default());
+    h.key(Key::End, Mods { shift: true, ..Mods::default() });
+
+    h.click("fmt-bold");
+    assert_eq!(cell(&h)["content"][0]["marks"], json!([{"type": "bold"}]), "bold on the cell's text");
+    h.click("fmt-highlight-1");
+    let marks = cell(&h)["content"][0]["marks"].clone();
+    assert!(
+        marks.as_array().is_some_and(|m| m.contains(&json!({"type": "highlight", "attrs": {"color": "#fde68a"}}))),
+        "{marks}"
+    );
+    h.click("fmt-align");
+    assert_eq!(cell(&h)["attrs"]["textAlign"], "center");
+    h.click("fmt-colour");
+    h.primary('a');
+    h.type_text("#aa3300");
+    h.key(Key::Enter, Mods::default());
+    let marks = cell(&h)["content"][0]["marks"].clone();
+    assert!(
+        marks
+            .as_array()
+            .is_some_and(|m| m.iter().any(|m| m["type"] == "textStyle" && m["attrs"]["color"] == "#aa3300")),
+        "the colour typed in its field lands on the cell, not the field: {marks}"
+    );
+    h.click("fmt-h2");
+    assert_eq!(cell(&h)["type"], "heading");
+    assert_eq!(cell(&h)["attrs"]["level"], 2);
+    assert_eq!(cell(&h)["content"][0]["text"], "North", "the text stayed");
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], "Intro", "the paragraph above is untouched");
+
+    let blocks = |h: &Harness| h.body()["content"][1]["content"][1]["content"][0]["content"].clone();
+    h.click("fmt-normal");
+    h.click(&format!("cell-{i}-1-0"));
+    h.click("fmt-bullets");
+    let list = blocks(&h);
+    assert_eq!(list[0]["type"], "bulletList", "the cell's line is a list item now: {list}");
+    assert_eq!(list[0]["content"][0]["content"][0]["content"][0]["text"], "North");
+    h.click(&format!("cell-{i}-1-0"));
+    h.key(Key::End, Mods::default());
+    h.key(Key::Enter, Mods::default());
+    h.type_text("South");
+    let list = blocks(&h);
+    assert_eq!(list.as_array().map(Vec::len), Some(1), "one list: {list}");
+    assert_eq!(list[0]["content"].as_array().map(Vec::len), Some(2), "Enter makes a second item: {list}");
+    assert_eq!(list[0]["content"][1]["content"][0]["content"][0]["text"], "South");
+    h.click("fmt-bullets");
+    assert_eq!(blocks(&h)[0]["type"], "bulletList", "only the caret's item leaves the list");
+    assert_eq!(blocks(&h)[1]["type"], "paragraph");
+    assert_eq!(blocks(&h)[1]["content"][0]["text"], "South");
+    let ed = h.rt.state.editor.as_ref().expect("editor");
+    let crate::editor::Body::Editable { pieces, .. } = &ed.body else { unreachable!() };
+    assert!(matches!(pieces.get(i), Some(crate::editor::PieceView::Table { .. })), "the table is still editable");
+    drop(dir);
+}
+
+#[test]
+fn the_rows_and_columns_pickers_resize_the_table_one_undo_step_each() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_body_with_caret(&mut h, &json!({"type": "doc", "content": [{"type": "paragraph"}]}), 0);
+    h.click("fmt-table");
+    let shape = |h: &Harness| {
+        let table = h.body()["content"]
+            .as_array()
+            .and_then(|c| c.iter().find(|n| n["type"] == "table").cloned())
+            .expect("table");
+        let rows = table["content"].as_array().cloned().unwrap_or_default();
+        let kinds: Vec<Vec<String>> = rows
+            .iter()
+            .map(|r| {
+                r["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| c["type"].as_str().unwrap_or_default().to_string())
+                    .collect()
+            })
+            .collect();
+        kinds
+    };
+    assert_eq!(shape(&h).len(), 3);
+
+    h.click("table-rows-trigger");
+    assert_eq!(h.rt.state.editor.as_ref().and_then(|e| e.font_menu), Some("rows"));
+    h.click("option4");
+    assert_eq!(shape(&h).len(), 5, "five rows");
+    assert!(shape(&h).iter().all(|r| r.len() == 3));
+    h.click("table-cols-trigger");
+    h.click("option1");
+    let after = shape(&h);
+    assert_eq!((after.len(), after[0].len()), (5, 2), "five rows of two");
+    assert_eq!(after[0], ["tableHeader", "tableHeader"], "the header row stays a header row");
+    assert!(after[1..].iter().all(|r| r == &["tableCell", "tableCell"]));
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.font_menu.is_none()), "choosing closes the picker");
+
+    h.primary('z');
+    assert_eq!((shape(&h).len(), shape(&h)[0].len()), (5, 3), "one undo takes back the column change");
+    h.primary('z');
+    assert_eq!((shape(&h).len(), shape(&h)[0].len()), (3, 3), "and the next the rows");
+    drop(dir);
+}
+
+#[test]
+fn insert_image_rule_and_formula_land_where_tiptap_puts_them() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("doc/insert_cases.json")).expect("qa/insert-cases.mjs");
+    // The recorded ProseMirror positions as bytes of native's run (lines joined by "\n").
+    let selection = |place: &str| match place {
+        "empty_paragraph" | "start_of_paragraph" => (6, 6),
+        "selection" => (2, 5),
+        _ => (5, 5),
+    };
+    let mut ran = 0;
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        let place = name.split_once('_').map(|(_, p)| p).unwrap_or_default();
+        let place = place.strip_prefix("Rule_").or(place.strip_prefix("Math_")).unwrap_or(place);
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], 0);
+        {
+            let ed = h.rt.state.editor.as_mut().expect("editor");
+            let crate::editor::Body::Editable { pieces, .. } = &mut ed.body else { panic!() };
+            let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.first_mut() else { panic!() };
+            let (a, b) = selection(place);
+            edit.set_selection(a, b);
+        }
+        match case["command"].as_str().unwrap_or_default() {
+            "setHorizontalRule" => h.click("fmt-rule"),
+            "insertInlineMath" => {
+                h.click("fmt-formula");
+                assert!(h.rt.find("formula-latex").is_some(), "the formula sheet asks for LaTeX");
+                h.click("formula-insert");
+            }
+            "setImage" => {
+                let picture = dir.path().join("figure.png");
+                std::fs::write(&picture, [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]).expect("picture");
+                h.click("fmt-image");
+                assert!(h.rt.file_dialog().is_some(), "Image… asks for a file");
+                h.rt.resolve_file_dialog(Some(picture)).expect("the dialog takes the path");
+                h.until("the picture to be inserted", |a| {
+                    a.editor.as_ref().is_some_and(|e| matches!(&e.body, crate::editor::Body::Editable { pieces, .. }
+                        if pieces.iter().any(|p| matches!(p, crate::editor::PieceView::ReadOnly(n, _, _) if n["type"] == "image"))))
+                });
+            }
+            other => panic!("{name}: {other}"),
+        }
+        assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(case["after"].clone()), "{name}");
+        h.primary('z');
+        assert_eq!(
+            crate::doc::as_stored(h.body()),
+            crate::doc::as_stored(case["body"].clone()),
+            "{name}: one undo step"
+        );
+        ran += 1;
+        drop(dir);
+    }
+    assert_eq!(ran, 18);
+}
+
+#[test]
+fn backspace_and_delete_beside_a_picture_rule_or_formula_do_what_tiptap_does() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/block_key_cases.json")).expect("qa/block-key-cases.mjs");
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        let backspace = case["key"] == "Backspace";
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], 0);
+        {
+            let ed = h.rt.state.editor.as_mut().expect("editor");
+            let crate::editor::Body::Editable { pieces, .. } = &mut ed.body else { panic!() };
+            for piece in pieces.iter_mut() {
+                if let crate::editor::PieceView::Flow { edit, .. } = piece {
+                    edit.focused = false;
+                }
+            }
+            // "Before" is the first run, "After" the last.
+            let run = if backspace { pieces.len() - 1 } else { 0 };
+            let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.get_mut(run) else {
+                panic!("{name}: a run")
+            };
+            let caret = if backspace { 0 } else { edit.text.len() };
+            edit.set_caret(caret);
+            edit.focused = true;
+        }
+        let key = if backspace { Key::Backspace } else { Key::Delete };
+        h.key(key.clone(), Mods::default());
+        let first = &case["presses"][0]["doc"];
+        assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(first.clone()), "{name}: first press");
+        h.key(key, Mods::default());
+        let second = &case["presses"][1]["doc"];
+        assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(second.clone()), "{name}: second press");
+        if case["kind"] != "table" {
+            h.primary('z');
+            assert_eq!(
+                crate::doc::as_stored(h.body()),
+                crate::doc::as_stored(first.clone()),
+                "{name}: undo takes back the join"
+            );
+            h.primary('z');
+            assert_eq!(
+                crate::doc::as_stored(h.body()),
+                crate::doc::as_stored(case["body"].clone()),
+                "{name}: and then the block"
+            );
+        }
+        drop(dir);
+    }
+}
+
+#[test]
+fn a_picture_takes_focus_and_backspace_removes_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before"}]},
+        {"type": "image", "attrs": {"src": "data:image/png;base64,iVBORw0KGgo=", "alt": "a"}},
+        {"type": "paragraph", "content": [{"type": "text", "text": "After"}]}
+    ]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.click("ro-1");
+    h.key(Key::Backspace, Mods::default());
+    let types: Vec<Value> = h.body()["content"].as_array().into_iter().flatten().map(|n| n["type"].clone()).collect();
+    assert_eq!(types, ["paragraph", "paragraph"], "the picture went and both paragraphs stayed");
+    drop(dir);
+}
+
+/// The keyboard audit of one screen: every focusable control has a name, no two share
+/// an app key (rune-kit names a text field's own part `input` inside its keyed field),
+/// and Tab walks a cycle back to where it started without sticking. Returns the stops.
+fn keyboard_audit(h: &mut Harness, screen: &str) -> Vec<String> {
+    let els = h.rt.elements();
+    let focusable: Vec<_> = els.iter().filter(|e| e.focusable && !e.inert && !e.exiting).collect();
+    let unnamed: Vec<_> = focusable
+        .iter()
+        .filter(|e| [&e.label, &e.text].iter().all(|s| s.as_deref().is_none_or(|s| s.trim().is_empty())))
+        .map(|e| e.key.clone().unwrap_or_else(|| e.path.clone()))
+        .collect();
+    assert!(unnamed.is_empty(), "{screen}: controls without a name: {unnamed:?}");
+    let mut keys: Vec<&str> = focusable.iter().filter_map(|e| e.key.as_deref()).filter(|k| *k != "input").collect();
+    keys.sort_unstable();
+    let shared: Vec<_> = keys.windows(2).filter(|w| w[0] == w[1]).map(|w| w[0]).collect();
+    assert!(shared.is_empty(), "{screen}: keys shared by several controls: {shared:?}");
+    let mut stops: Vec<String> = Vec::new();
+    for _ in 0..focusable.len() + 2 {
+        h.key(Key::Tab, Mods::default());
+        // A text field's part is keyed `input` in every field, so it goes by its path.
+        let now = h.rt.elements().into_iter().find(|e| e.focused).map(|e| match e.key {
+            Some(k) if k != "input" => k,
+            _ => e.path,
+        });
+        let now = now.unwrap_or_else(|| panic!("{screen}: Tab left nothing focused after {stops:?}"));
+        if stops.first() == Some(&now) && stops.len() > 1 {
+            return stops;
+        }
+        if stops.last() == Some(&now) {
+            panic!("{screen}: Tab stuck on {now} after {stops:?}");
+        }
+        stops.push(now);
+    }
+    panic!("{screen}: Tab never came back to {:?}: {stops:?}", stops.first());
+}
+
+#[test]
+fn every_screen_is_named_and_walkable_with_tab() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let library = keyboard_audit(&mut h, "library");
+    for key in ["nav-home", "nav-trash", "open-settings", "new-doc", "new-doc-tile"] {
+        assert!(library.iter().any(|s| s == key), "library: Tab reaches {key}: {library:?}");
+    }
+    assert!(library.iter().any(|s| s.starts_with("details-")), "every tile's own Details button");
+
+    let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
+    h.click(&format!("open-{id}"));
+    h.until("the demo document", editable);
+    let editor = keyboard_audit(&mut h, "editor");
+    for key in ["back-to-library", "fmt-bold", "fmt-table", "toggle-assistant", "menu-file-button"] {
+        assert!(editor.iter().any(|s| s == key), "editor: Tab reaches {key}");
+    }
+    assert!(editor.iter().any(|s| s.starts_with("seg-")), "editor: Tab reaches the text");
+    assert!(editor.iter().any(|s| s.starts_with("cell-")), "editor: Tab reaches table cells");
+    assert!(editor.iter().any(|s| s.starts_with("ro-")), "editor: Tab reaches the picture and formula blocks");
+
+    h.menu("menu-file", "doc-export");
+    let export = keyboard_audit(&mut h, "export dialog");
+    assert!(export.iter().all(|s| s.starts_with("export-")), "Tab stays inside the dialog: {export:?}");
+    assert!(export.iter().any(|s| s == "export-close"), "the dialog's Close button is a stop: {export:?}");
+    h.click("export-close");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None), "Close closes it");
+    h.menu("menu-file", "doc-export");
+    h.key(Key::Escape, Mods::default());
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None), "and so does Escape");
+
+    h.primary(',');
+    let settings = keyboard_audit(&mut h, "settings");
+    assert!(settings.iter().any(|s| s == "close-settings"), "settings: Tab reaches Close: {settings:?}");
+    drop(dir);
+}
+
+#[test]
+fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
+    use quill_core::providers::{Protocol, Vendor};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    let rows = |h: &Harness| h.rt.state.settings.providers.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>();
+    let before = rows(&h).len();
+
+    h.click("preset-groq");
+    h.until("the Groq row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    let groq = rows(&h).into_iter().find(|p| p.id == "groq").expect("groq");
+    assert_eq!((groq.label.as_str(), groq.vendor, groq.protocol), ("Groq", Vendor::Compatible, Protocol::OpenaiChat));
+    assert_eq!(
+        (groq.base_url.as_str(), groq.default_model.as_str()),
+        ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")
+    );
+    h.click("preset-groq");
+    h.until("the second choice to settle", |a| a.settings.providers.len() == before + 1);
+    assert_eq!(rows(&h).iter().filter(|p| p.base_url.contains("groq")).count(), 1, "chosen twice, created once");
+
+    {
+        let s = &mut h.rt.state.settings;
+        s.new_label = rune::TextEdit::new("My OpenAI");
+        s.new_url = rune::TextEdit::new("https://api.openai.com/v1/");
+        s.new_model = rune::TextEdit::new("gpt-4o");
+    }
+    // Below the active provider's rows: scrolled to, as a reader would.
+    h.rt.update(|_, tx| tx.scroll_into_view("add-provider-submit"));
+    h.step(1.0 / 60.0);
+    h.click("add-provider-submit");
+    h.until("my OpenAI row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai"));
+    h.click("preset-openai");
+    h.until("my OpenAI to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai" && p.is_active));
+    assert!(!rows(&h).iter().any(|p| p.id == "openai"), "the saved row with that endpoint is reused, not copied");
+
+    h.click("preset-puter");
+    h.until("the Puter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
+    let puter = rows(&h).into_iter().find(|p| p.id == "puter").expect("puter");
+    assert_eq!(puter.models.first().map(String::as_str), Some("gpt-5.4-nano"));
+    assert_eq!(puter.models.len(), 7, "Puter has no model list endpoint, so the web's starters come with it");
+    drop(dir);
+}
+
+#[test]
+fn the_active_providers_model_roles_and_endpoint_are_edited_in_settings() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("preset-groq");
+    h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    let groq = |h: &Harness| {
+        h.rt.state.settings.providers.iter().find(|(p, _)| p.id == "groq").map(|(p, _)| p.clone()).expect("groq")
+    };
+
+    h.click("custom-model");
+    h.type_text("llama-3.3-70b-versatile");
+    h.key(Key::Enter, Mods::default());
+    h.until("the typed model", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.default_model == "llama-3.3-70b-versatile")
+    });
+    assert_eq!(
+        h.rt.state.assistant.provider.as_ref().map(|p| p.default_model.as_str()),
+        Some("llama-3.3-70b-versatile")
+    );
+    assert!(h.rt.state.settings.custom_model.text.is_empty(), "the field clears once used");
+
+    h.click("settings-thinking-model-trigger");
+    h.click("option1");
+    h.until("a thinking model", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.thinking_model == "llama-3.3-70b-versatile")
+    });
+    h.click("settings-thinking-model-trigger");
+    h.click("option0");
+    h.until("thinking back to the chat model", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.thinking_model.is_empty())
+    });
+    assert!(groq(&h).writing_model.is_empty());
+
+    h.click("endpoint");
+    h.primary('a');
+    h.type_text("https://api.groq.com/openai/v2");
+    h.key(Key::Enter, Mods::default());
+    h.until("the new endpoint", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.base_url == "https://api.groq.com/openai/v2")
+    });
+    h.click("endpoint");
+    h.primary('a');
+    h.key(Key::Backspace, Mods::default());
+    h.click("endpoint-save");
+    assert_eq!(groq(&h).base_url, "https://api.groq.com/openai/v2", "an empty endpoint is not written");
+    drop(dir);
+}
+
+#[test]
+fn a_focused_button_takes_enter_as_well_as_space() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    for (preset, key) in [("groq", Key::Enter), ("mistral", Key::Text(" ".into()))] {
+        let target = format!("preset-{preset}");
+        h.rt.update(|_, tx| tx.focus(target.clone(), true));
+        h.step(1.0 / 60.0);
+        h.key(key, Mods::default());
+        h.until("the preset to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == preset));
+    }
+    drop(dir);
+}
+
+#[test]
+fn enter_activates_tiles_template_cards_list_options_and_tabs() {
+    fn enter_on(h: &mut Harness, key: &str) {
+        let key = key.to_string();
+        h.rt.update(|_, tx| tx.focus(key.clone(), true));
+        h.step(1.0 / 60.0);
+        assert_eq!(h.rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).as_deref(), Some(key.as_str()));
+        h.key(Key::Enter, Mods::default());
+    }
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
+    enter_on(&mut h, &format!("open-{id}"));
+    h.until("the tile's document to open", |a| a.editor.as_ref().is_some_and(|e| e.id == id));
+
+    enter_on(&mut h, "menu-file-button");
+    enter_on(&mut h, "doc-export");
+    enter_on(&mut h, "export-md");
+    assert!(h.rt.file_dialog().is_some(), "Enter on a format asks where to save");
+    h.rt.resolve_file_dialog(None).expect("cancel");
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    h.click("back-to-library");
+    let before = h.rt.state.library.docs.len();
+    enter_on(&mut h, "new-doc");
+    enter_on(&mut h, "template-blank");
+    h.until("a new document from the card", |a| a.library.docs.len() == before + 1);
+
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    enter_on(&mut h, "settings-tab-appearance");
+    assert_eq!(h.rt.state.settings.tab, crate::settings::Tab::Appearance);
+    drop(dir);
+}
+
+#[test]
+fn openrouter_sign_in_opens_the_browser_and_a_cancelled_sign_in_can_be_retried() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("preset-openrouter");
+    h.until("OpenRouter without a key", |a| a.settings.providers.iter().any(|(p, has)| p.id == "openrouter" && !has));
+    let label = |h: &Harness| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("openrouter-connect")).and_then(|e| e.label)
+    };
+    assert_eq!(label(&h).as_deref(), Some("Connect to OpenRouter"));
+
+    h.click("openrouter-connect");
+    assert_eq!(h.rt.state.settings.openrouter, crate::settings::SignIn::Waiting);
+    let mut opened = Vec::new();
+    for _ in 0..200 {
+        opened.extend(h.rt.take_url_requests());
+        if !opened.is_empty() {
+            break;
+        }
+        let _ = h.woken.recv_timeout(std::time::Duration::from_millis(50));
+        h.step(1.0 / 60.0);
+    }
+    let url = opened.first().cloned().expect("the browser was asked to open the sign-in page");
+    assert!(url.starts_with("https://openrouter.ai/auth?"), "{url}");
+    assert_eq!(label(&h).as_deref(), Some("Waiting for OpenRouter…"));
+
+    // The reader declines in the browser: OpenRouter sends them back with an error.
+    let encoded =
+        url.split('&').find_map(|kv| kv.split_once("callback_url=").map(|(_, v)| v.to_string())).expect("callback");
+    let callback = encoded.replace("%3A", ":").replace("%2F", "/");
+    let (host, path) = callback.strip_prefix("http://").and_then(|r| r.split_once('/')).expect("loopback address");
+    assert!(host.starts_with("127.0.0.1:"), "a loopback callback: {callback}");
+    let (host, path) = (host.to_string(), format!("/{path}?error=access_denied"));
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(&host).expect("the callback listener");
+        // One write, as a browser sends its request: the listener reads a single chunk.
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).expect("send");
+        let mut page = String::new();
+        let _ = stream.read_to_string(&mut page);
+    });
+    h.until("the sign-in to end", |a| a.settings.openrouter == crate::settings::SignIn::Failed);
+    assert!(h.rt.state.toasts.iter().any(|t| t.text.contains("cancelled")), "the reason is shown");
+    assert_eq!(label(&h).as_deref(), Some("Try OpenRouter again"));
+    drop(dir);
+}
+
+#[test]
+fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-connectors");
+    let pill = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text)
+    };
+    let label = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label)
+    };
+    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
+    assert_eq!(pill(&h, "connector-puter-pill").as_deref(), Some("Not connected"));
+    assert_eq!(label(&h, "openrouter-connect-cta").as_deref(), Some("Connect with OpenRouter"));
+    assert_eq!(label(&h, "puter-setup").as_deref(), Some("Set up Puter"));
+
+    h.click("puter-setup");
+    h.until("Puter to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
+    assert_eq!(h.rt.state.settings.tab, crate::settings::Tab::Assistant, "Set up Puter opens Assistant");
+    h.click("settings-tab-connectors");
+    assert_eq!(label(&h, "puter-setup").as_deref(), Some("Manage in Assistant"));
+
+    h.click("settings-tab-assistant");
+    h.click("preset-openrouter");
+    h.until("an OpenRouter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "openrouter"));
+    h.click("settings-tab-connectors");
+    // A stored key, as the page last read it (tests cannot write the system keyring).
+    for (p, key) in h.rt.state.settings.providers.iter_mut() {
+        if p.id == "openrouter" {
+            *key = true;
+        }
+    }
+    h.step(1.0 / 60.0);
+    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Connected"));
+    h.click("openrouter-test");
+    h.until("the test", |a| a.connectors.openrouter_result.is_some());
+    assert_eq!(
+        h.rt.state.connectors.openrouter_result.clone().map(|r| r.1).as_deref(),
+        Some("No key is stored. Connect OpenRouter again."),
+        "the test reads the vault, not the page"
+    );
+
+    h.click("openrouter-disconnect");
+    assert!(h.rt.find("openrouter-confirm").is_some(), "disconnecting asks first");
+    h.click("openrouter-keep");
+    assert!(h.rt.find("openrouter-confirm").is_none());
+    h.click("openrouter-disconnect");
+    h.click("openrouter-disconnect-confirm");
+    h.until("OpenRouter to read as disconnected", |a| {
+        a.settings.providers.iter().any(|(p, key)| p.id == "openrouter" && !key)
+    });
+    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
+    assert!(h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "openrouter"), "the row stays for a reconnect");
+    drop(dir);
+}
+
+#[test]
+fn pasted_tables_pictures_and_rules_land_as_prosemirror_pastes_them() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("doc/paste_cases.json")).expect("qa/paste-cases.mjs");
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        // The recorded ProseMirror positions as bytes of native's run (lines joined by "\n").
+        let caret = match name {
+            "table_in_empty_paragraph"
+            | "text_then_table"
+            | "linked_image"
+            | "data_image"
+            | "rule"
+            | "mixed_start_of_line"
+            | "styled_cells" => 6,
+            "hard_break_mixed_before" => 2,
+            _ => 5,
+        };
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], caret);
+        let html = case["html"].as_str().unwrap_or_default();
+        h.rt.paste_content(rune::ClipboardContent::new(crate::ui::strip_html(html)).with_html(html));
+        h.step(1.0 / 60.0);
+        assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(case["after"].clone()), "{name}");
+        if name.contains("mixed") {
+            h.primary('z');
+            assert_eq!(
+                crate::doc::as_stored(h.body()),
+                crate::doc::as_stored(case["body"].clone()),
+                "{name}: one undo step"
+            );
+        }
+        drop(dir);
+    }
+}
+
+#[test]
+fn onboarding_sets_up_a_hosted_account_with_a_key_or_openrouter() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::first_launch(dir.path());
+    h.click("onboarding-start");
+    h.until("the looks to load", |a| !a.settings.themes.is_empty());
+    h.rt.state.local_tools = Some(Vec::new());
+    h.click("onboarding-continue");
+    assert!(h.rt.find("onboarding-openrouter-connect").is_some() && h.rt.find("onboarding-puter-use").is_some());
+    assert!(h.rt.find("onboarding-continue").is_none(), "nothing to continue with yet");
+    let label_of = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label)
+    };
+    keyboard_audit(&mut h, "onboarding's Connect your tools");
+    h.click("onboarding-key-toggle");
+    assert_eq!(h.rt.state.onboarding.key_provider, format!("preset:{}", crate::settings::PRESETS[0].0));
+    assert_eq!(label_of(&h, "onboarding-key-toggle").as_deref(), Some("Hide API key"));
+    h.click("onboarding-key-toggle");
+    assert!(h.rt.find("onboarding-keyform").is_none(), "Hide API key closes the form");
+
+    h.click("onboarding-puter-use");
+    assert!(
+        h.rt.elements().iter().any(|e| e.text.as_deref() == Some("then paste the token")),
+        "the form reads as Puter's token form"
+    );
+    assert_eq!(h.rt.state.onboarding.key_provider, "preset:puter");
+    assert!(h.rt.find("onboarding-keyform").is_some());
+    h.click("onboarding-key");
+    h.type_text("puter-token");
+    h.click("onboarding-key-save");
+    h.until("the key to be filed", |a| a.onboarding.key_saved || a.onboarding.key_error.is_some());
+    h.until("Puter to be the provider", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
+    let ob = &h.rt.state.onboarding;
+    assert!(
+        ob.key_saved || ob.key_error.as_deref() == Some("That key was not accepted. Check it and try again."),
+        "saved, or refused as the web words it where no keyring answers: {:?}",
+        ob.key_error
+    );
+    assert!(h.rt.find("onboarding-continue").is_some(), "a provider to continue with");
+
+    h.click("onboarding-openrouter-key");
+    assert_eq!(h.rt.state.onboarding.key_provider, "preset:openrouter");
+    let label =
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("onboarding-openrouter-signin"))
+            .and_then(|e| e.label);
+    assert_eq!(label.as_deref(), Some("Connect with OpenRouter"));
+    drop(dir);
+}
+
+#[test]
+fn a_pictures_title_is_its_tooltip_and_its_alt_text_its_label() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let src = crate::images::data_url("image/png", include_bytes!("demo-figure.png"));
+    let body = serde_json::json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Above"}]},
+        {"type": "image", "attrs": {"src": src, "alt": "Brightness", "title": "Figure 1, synthetic"}},
+        {"type": "image", "attrs": {"src": src, "alt": "Untitled"}},
+        {"type": "paragraph"}
+    ]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.until("the picture to decode", |a| matches!(a.images.get(&src), crate::images::Picture::Shown(..)));
+    h.step(1.0 / 60.0);
+    let pictures: Vec<_> = h.rt.elements().into_iter().filter(|e| e.role == "img").collect();
+    let shown: Vec<_> = pictures.iter().map(|e| (e.label.as_deref(), e.help.as_deref())).collect();
+    assert_eq!(shown, [(Some("Brightness"), Some("Figure 1, synthetic")), (Some("Untitled"), None)]);
+    drop(dir);
+}
+
+#[test]
+fn formatting_after_a_hard_break_lands_on_the_selected_line() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let broken = serde_json::json!({"type": "paragraph", "content": [
+        {"type": "text", "text": "One"}, {"type": "hardBreak"}, {"type": "text", "text": "Two"}
+    ]});
+    let body = serde_json::json!({"type": "doc", "content": [broken, {"type": "paragraph", "content": [{"type": "text", "text": "Three"}]}]});
+    open_body_with_caret(&mut h, &body, 0);
+    let select = |h: &mut Harness| {
+        let ed = h.rt.state.editor.as_mut().expect("editor");
+        let crate::editor::Body::Editable { pieces, .. } = &mut ed.body else { panic!() };
+        let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.first_mut() else { panic!() };
+        assert_eq!(edit.text, "One\nTwo\nThree");
+        edit.set_selection(8, 13);
+        edit.focused = true;
+    };
+    select(&mut h);
+    h.rt.update(|app, tx| crate::editor::toggle_highlight(app, tx, "#fde68a"));
+    h.step(1.0 / 60.0);
+    select(&mut h);
+    h.click("fmt-h2");
+    h.step(1.0 / 60.0);
+    let doc = h.body();
+    assert_eq!(doc["content"][0], broken, "the line with the hard break is untouched: {doc}");
+    assert_eq!(doc["content"][1]["type"], "heading", "{doc}");
+    assert_eq!(doc["content"][1]["attrs"]["level"], 2, "{doc}");
+    assert_eq!(doc["content"][1]["content"][0]["text"], "Three", "{doc}");
+    assert_eq!(doc["content"][1]["content"][0]["marks"][0]["type"], "highlight", "{doc}");
+    drop(dir);
+}
+
+#[test]
+fn an_inline_formula_is_a_typeset_pill_kept_whole_and_saved_as_its_node() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let math = serde_json::json!({"type": "inlineMath", "attrs": {"latex": "x^2"}});
+    let body = serde_json::json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "So "}, math.clone(), {"type": "text", "text": " grows"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 0);
+    let pills = |h: &Harness| {
+        let ed = h.rt.state.editor.as_ref().expect("editor");
+        let crate::editor::Body::Editable { pieces, .. } = &ed.body else { panic!() };
+        let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.first() else { panic!() };
+        edit.pills().map(|(r, id)| (r, id.to_string())).collect::<Vec<_>>()
+    };
+    assert_eq!(pills(&h), [(3..6, "math:x^2".to_string())], "the formula's LaTeX is one pill");
+    h.until("the formula to be typeset", |a| {
+        a.images.formula("x^2", false, 16.0 * crate::math::KATEX_SCALE, &crate::math::hex(a.theme.prose)).is_ok()
+    });
+    let (_, width, height, depth) =
+        h.rt.state
+            .images
+            .formula("x^2", false, 16.0 * crate::math::KATEX_SCALE, &crate::math::hex(h.rt.state.theme.prose))
+            .expect("typeset");
+    assert!(width > 0.0 && height > depth && depth >= 0.0, "{width} {height} {depth}");
+
+    {
+        let ed = h.rt.state.editor.as_mut().expect("editor");
+        let crate::editor::Body::Editable { pieces, .. } = &mut ed.body else { panic!() };
+        let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.first_mut() else { panic!() };
+        edit.set_caret(6);
+        edit.focused = true;
+    }
+    h.type_text(",");
+    let para = h.body()["content"][0].clone();
+    assert_eq!(para["content"][1], math, "typing beside it keeps the node: {para}");
+    assert_eq!(para["content"][2]["text"], ", grows", "{para}");
+    h.key(Key::Backspace, Mods::default());
+    h.key(Key::Backspace, Mods::default());
+    let para = h.body()["content"][0].clone();
+    assert_eq!(
+        para["content"],
+        serde_json::json!([{"type": "text", "text": "So  grows"}]),
+        "one Backspace takes the formula whole: {para}"
+    );
+    drop(dir);
+}
+
+const DIAGNOSTICS: &str = r#"{"search":{"configured":true,"reachable":true,"json":true,"results":3,"url":"http://127.0.0.1:8888"},"telemetry":{"convexConfigured":false,"ledger":"/tmp/synthetic/ledger.db"},"pipeline":{"platform":"Linux","python":"3.12.1","version":"0.35.8","workspace":"/tmp/synthetic/workspace"}}"#;
+
+#[test]
+fn the_system_panel_reports_what_the_sidecar_sees_as_the_web_does() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(dir.path(), &[("/diagnostics", "200 OK", "application/json", DIAGNOSTICS)]);
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-system");
+    h.until("the checks to come back", |a| !a.settings.system.checking && a.settings.system.report.is_some());
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("diagnostics asked");
+    assert!(asked.starts_with("GET /diagnostics"), "{asked}");
+    h.step(1.0 / 60.0);
+    let text_of = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.or(e.label))
+    };
+    assert_eq!(text_of(&h, "system-service").as_deref(), Some("Not running"), "the harness starts no sidecar");
+    assert_eq!(text_of(&h, "system-search").as_deref(), Some("SearXNG"));
+    assert_eq!(text_of(&h, "system-ledger").as_deref(), Some("Local only"));
+    assert_eq!(text_of(&h, "system-machine").as_deref(), Some("Reported"));
+    let texts: Vec<String> = h.rt.elements().into_iter().filter_map(|e| e.text).collect();
+    for line in
+        ["3 results from http://127.0.0.1:8888", "Linux · Python 3.12.1 · app 0.35.8", "/tmp/synthetic/ledger.db"]
+    {
+        assert!(texts.iter().any(|t| t == line), "{line} in {texts:?}");
+    }
+    keyboard_audit(&mut h, "Settings, System");
+    drop(dir);
+}
+
+const PROFILE: &str = r#"{"profile":{"documents":3,"words":1234,"mean_sentence_words":14.2,"contractions_per_1000_words":3.1,"natural_voice_score":72},"prompt":"Write plainly."}"#;
+
+#[test]
+fn the_writing_profile_is_built_from_the_library_shown_and_forgotten() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, requests) = fake_sidecar(dir.path(), &[("/profile", "200 OK", "application/json", PROFILE)]);
+    let mut h = Harness::new(dir.path(), true);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-writing");
+    assert!(h.rt.find("profile-empty").is_some(), "no profile yet");
+    h.click("profile-refresh");
+    h.until("the profile to be stored", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| !s.writing_profile.is_empty())
+    });
+    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("profile asked");
+    assert!(asked.starts_with("POST /profile"), "{asked}");
+    let body: Value = serde_json::from_str(asked.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    let texts = body["texts"].as_array().map_or(0, Vec::len);
+    assert_eq!(texts, h.rt.state.library.docs.iter().filter(|d| !d.content.trim().is_empty()).count(), "{body}");
+    assert!(texts > 0);
+    assert_eq!(h.rt.state.writing.writing_profile, "Write plainly.", "turns carry the new profile");
+    h.step(1.0 / 60.0);
+    let shown: Vec<String> = h.rt.elements().into_iter().filter_map(|e| e.text).collect();
+    for (value, label) in [("1,234", "words"), ("14.2", "avg words/sentence"), ("72", "voice score")] {
+        assert!(shown.iter().any(|t| t == value) && shown.iter().any(|t| t == label), "{value} {label} in {shown:?}");
+    }
+    h.click("profile-forget");
+    h.until("the profile to be forgotten", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.writing_profile.is_empty())
+    });
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("profile-empty").is_some());
+    drop(dir);
+}
+
+#[test]
+fn the_provider_page_lists_local_tools_and_shows_the_session_key_masked() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let tool = |id: &str, exec: &str, models: &[&str]| quill_core::cli_tools::DetectedTool {
+        id: id.into(),
+        label: id.to_uppercase(),
+        command: id.into(),
+        version: "1.0".into(),
+        base_url: String::new(),
+        exec: exec.into(),
+        models: models.iter().map(|m| m.to_string()).collect(),
+    };
+    h.rt.state.local_tools =
+        Some(vec![tool("opencode", "opencode run --format json", &["opencode/big"]), tool("notes", "", &[])]);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.step(1.0 / 60.0);
+    let text_of = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.or(e.label))
+    };
+    let press = |h: &mut Harness, key: &str| {
+        let target = key.to_string();
+        h.rt.update(|_, tx| tx.focus(target.clone(), true));
+        h.step(1.0 / 60.0);
+        h.key(Key::Enter, Mods::default());
+        h.step(1.0 / 60.0);
+    };
+    let shown = |h: &Harness| h.rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>();
+    assert!(shown(&h).iter().any(|t| t == "Local models need no key"));
+    assert_eq!(text_of(&h, "local-tools-found").as_deref(), Some("2 found"));
+    assert_eq!(text_of(&h, "local-tool-notes").as_deref(), Some("Not routable"), "a CLI with nothing to route to");
+    assert!(shown(&h).iter().any(|t| t == "1 model · v1.0 · opencode"), "{:?}", shown(&h));
+    assert_eq!(text_of(&h, "local-tool-opencode").as_deref(), Some("Use"));
+    press(&mut h, "local-tool-opencode");
+    h.until("the tool to be the provider", |a| {
+        a.settings.providers.iter().any(|(p, _)| p.id == "opencode" && p.is_active)
+    });
+    h.step(1.0 / 60.0);
+    assert_eq!(text_of(&h, "local-tool-opencode").as_deref(), Some("Refresh models"));
+    assert_eq!(text_of(&h, "provider-auth").as_deref(), Some("Login required"), "a CLI's own login is its credential");
+    assert!(!shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"), "no key card for a CLI");
+
+    press(&mut h, "preset-groq");
+    h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    h.step(1.0 / 60.0);
+    assert!(shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"));
+    let mask = "sk-".to_string() + &"\u{2022}".repeat(12);
+    assert_eq!(text_of(&h, "stored-key"), Some(mask), "nothing saved this session");
+    assert!(h.rt.find("stored-key-copy").is_none());
+    h.rt.state.settings.session_key = Some("sk-synthetic-123".into());
+    h.step(1.0 / 60.0);
+    assert_eq!(text_of(&h, "stored-key"), Some("\u{2022}".repeat(12)));
+    press(&mut h, "stored-key-show");
+    assert_eq!(text_of(&h, "stored-key").as_deref(), Some("sk-synthetic-123"));
+    press(&mut h, "stored-key-show");
+    assert_eq!(text_of(&h, "stored-key"), Some("\u{2022}".repeat(12)));
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    press(&mut h, "stored-key-copy");
+    h.step(1.0 / 60.0);
+    assert_eq!(board.text().as_deref().map(|s| s.as_str()), Some("sk-synthetic-123"));
+    keyboard_audit(&mut h, "Settings, Assistant");
+    drop(dir);
+}
+
+#[test]
+fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-appearance");
+    h.click("theme-make");
+    let draft =
+        |h: &Harness| h.rt.state.settings.theme_editor.draft.as_ref().map(|d| (d.name.text.clone(), d.tokens.clone()));
+    let (name, tokens) = draft(&h).expect("an editor");
+    assert_eq!(name, "Dark copy", "Dark is copied, never edited in place");
+    assert_eq!(tokens["--text-3"], "#9ca3af");
+    let shown = |h: &Harness| h.rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>();
+    assert!(shown(&h).iter().any(|t| t == "Every text and indicator pair clears its threshold."));
+
+    h.click("knob-0");
+    assert!(h.rt.find("knob-picker-0").is_some(), "the swatch opens a colour picker");
+    h.click("knob-0");
+
+    h.click("knob-hex-5");
+    h.primary('a');
+    h.type_text("#444444");
+    assert_eq!(draft(&h).expect("draft").1["--text-3"], "#444444");
+    let lines = shown(&h);
+    assert!(lines.iter().any(|t| t == "Not readable yet"), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "--text-3 on --main is 1.79:1, needs 4.5:1"), "the web's sentence: {lines:?}");
+    h.click("theme-save");
+    h.step(1.0 / 60.0);
+    assert!(
+        draft(&h).is_some() && h.rt.state.settings.themes.iter().all(|t| t.theme_id != "dark-copy"),
+        "an unreadable theme is not saved"
+    );
+
+    h.click("knob-hex-5");
+    h.primary('a');
+    h.type_text("#bfbfbf");
+    h.click("theme-name");
+    h.primary('a');
+    h.type_text("Quiet ink");
+    h.click("theme-save");
+    h.until("the theme to be saved and chosen", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.theme == "quiet-ink") && a.settings.theme_editor.draft.is_none()
+    });
+    let saved = h.rt.state.settings.themes.iter().find(|t| t.theme_id == "quiet-ink").expect("saved");
+    assert_eq!(saved.tokens["--text-3"], "#bfbfbf");
+    assert_eq!(h.rt.state.theme.text3, crate::theme::css("#bfbfbf").expect("colour"), "applied at once");
+    h.step(1.0 / 60.0);
+    assert!(shown(&h).iter().any(|t| t == "Quiet ink is yours, so it can be changed or removed."));
+    h.click("theme-delete");
+    h.until("the theme to be deleted", |a| a.settings.themes.iter().all(|t| t.theme_id != "quiet-ink"));
+    h.until("Dark to come back", |a| a.settings.settings.as_ref().is_some_and(|s| s.theme == "night"));
+    keyboard_audit(&mut h, "Settings, Appearance");
+    drop(dir);
+}
+
+#[test]
+fn density_is_saved_from_settings_and_the_toolbar_only_changes_this_session() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    let width = |h: &Harness| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("new-doc-tile")).expect("the new tile").target[2]
+    };
+    let comfortable = width(&h);
+
+    h.click("density-compact");
+    h.step(1.0 / 60.0);
+    assert!(width(&h) < comfortable, "the toolbar's Compact narrows the tiles");
+    h.click("density-comfortable");
+    h.step(1.0 / 60.0);
+    assert_eq!(width(&h), comfortable);
+
+    h.click("open-settings");
+    h.until("settings to load", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-appearance");
+    assert_eq!(
+        h.rt.state.settings.settings.as_ref().map(|s| s.density.as_str()),
+        Some("comfortable"),
+        "the toggle saved nothing"
+    );
+    h.click("density-compact-card");
+    h.until("the density to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.density == "compact"));
+    assert!(h.rt.state.library.compact, "applied at once");
+    keyboard_audit(&mut h, "Settings, Appearance with density");
+    drop(h);
+
+    let mut again = Harness::new(&path, false);
+    assert!(again.rt.state.library.compact, "the saved density is applied at launch");
+    again.step(1.0 / 60.0);
+    assert!(width(&again) < comfortable);
+    drop(dir);
+}
+
+#[test]
+fn a_paper_texture_is_chosen_drawn_behind_the_page_and_kept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.until("the bundled textures to be drawn", |a| a.backgrounds.tiles.len() == crate::backgrounds::BUNDLED.len());
+    let shown = |h: &Harness, key: &str| h.rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    assert!(!shown(&h, "page-texture"), "no texture until one is chosen");
+
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-appearance");
+    h.click("texture-linen");
+    h.until("the texture to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.editor_texture == "linen"));
+    assert!(shown(&h, "page-texture"), "drawn behind the page at once");
+    assert!(!shown(&h, "texture-wash"), "a bundled texture has nothing to tune");
+
+    let picture = path.join("speckle.svg");
+    std::fs::write(&picture, r##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="#808080"/></svg>"##)
+        .expect("picture");
+    crate::backgrounds::use_file(&mut h.rt.state, crate::backgrounds::Pick::Texture, picture);
+    h.until("the picked image to be saved", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| {
+            s.editor_texture.is_empty() && s.editor_texture_data.starts_with("data:image/svg+xml;base64,")
+        })
+    });
+    h.step(1.0 / 60.0);
+    assert!(
+        shown(&h, "texture-wash") && shown(&h, "texture-remove"),
+        "your own image gets the strength slider and Remove"
+    );
+    assert!(
+        h.rt.elements()
+            .iter()
+            .any(|e| e.key.as_deref() == Some("texture-custom") && e.label.as_deref() == Some("Your image"))
+    );
+
+    crate::backgrounds::use_file(&mut h.rt.state, crate::backgrounds::Pick::Texture, path.join("notes.txt"));
+    h.until("the refusal", |a| a.backgrounds.busy.is_none() && !a.backgrounds.error.is_empty());
+    assert!(h.rt.state.backgrounds.error.contains("is not an image Quill can use"), "{}", h.rt.state.backgrounds.error);
+    assert!(h.rt.state.writing.texture_data.starts_with("data:image/"), "a refused file leaves the texture alone");
+
+    h.click("texture-remove");
+    h.until("the image to be removed", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.editor_texture_data.is_empty())
+    });
+    h.step(1.0 / 60.0);
+    assert!(!shown(&h, "page-texture"));
+    h.click("texture-grain");
+    h.until("grain to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.editor_texture == "grain"));
+    keyboard_audit(&mut h, "Settings, Appearance with textures");
+    drop(h);
+
+    let again = Harness::new(&path, false);
+    assert_eq!(again.rt.state.writing.texture, "grain", "the texture is kept for the next launch");
+    drop(dir);
+}
+
+#[test]
+fn a_wallpaper_opens_the_panels_and_its_legibility_controls_are_kept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    let shown = |h: &Harness, key: &str| h.rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
+    let panel_alpha = |h: &Harness| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some("library-main"))
+            .expect("library")
+            .fill
+            .a
+    };
+    assert!((panel_alpha(&h) - 1.0).abs() < 1e-3, "opaque without a wallpaper");
+
+    h.click("open-settings");
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-appearance");
+    assert!(!shown(&h, "legibility"), "no sliders before there is a wallpaper");
+    let picture = path.join("dunes.svg");
+    std::fs::write(&picture, r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40"><rect width="64" height="40" fill="#c9a56b"/></svg>"##)
+        .expect("picture");
+    crate::backgrounds::use_file(&mut h.rt.state, crate::backgrounds::Pick::Wallpaper, picture);
+    h.until("the wallpaper to be saved", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.wallpaper.starts_with("data:image/svg+xml;base64,"))
+    });
+    assert_eq!(
+        h.rt.state.settings.settings.as_ref().map(|s| s.surface_alpha),
+        Some(82),
+        "untouched panels open to 82%"
+    );
+    h.step(1.0 / 60.0);
+    assert!(shown(&h, "wallpaper") && shown(&h, "legibility") && shown(&h, "wallpaper-remove"));
+    assert!((panel_alpha(&h) - 0.82).abs() < 1e-3, "the library panel lets the wallpaper through");
+    assert!(!shown(&h, "wallpaper-scrim"), "Dim waits under Fine-tuning");
+    h.click("fine-tuning");
+    assert!(shown(&h, "wallpaper-scrim"));
+
+    h.click("surface-alpha");
+    h.key(Key::End, Mods::default());
+    h.until("full opacity to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.surface_alpha == 100));
+    h.step(1.0 / 60.0);
+    assert!(!shown(&h, "wallpaper"), "at 100% the wallpaper is not drawn at all");
+    h.key(Key::Home, Mods::default());
+    h.until("the floor to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.surface_alpha == 60));
+    keyboard_audit(&mut h, "Settings, Appearance with a wallpaper");
+    drop(h);
+
+    let mut again = Harness::new(&path, false);
+    again.step(1.0 / 60.0);
+    assert!(shown(&again, "wallpaper"), "the wallpaper is kept for the next launch");
+    assert!((panel_alpha(&again) - 0.6).abs() < 1e-3);
+    again.click("open-settings");
+    again.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    again.click("settings-tab-appearance");
+    again.click("wallpaper-remove");
+    again
+        .until("the wallpaper to be removed", |a| a.settings.settings.as_ref().is_some_and(|s| s.wallpaper.is_empty()));
+    again.step(1.0 / 60.0);
+    assert!(!shown(&again, "wallpaper") && !shown(&again, "legibility"));
+    drop(dir);
+}
+
+#[test]
+fn a_bright_wallpaper_is_reported_unreadable_until_it_is_dimmed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    let shown = |h: &Harness, key: &str| h.rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
+    let text_of = |h: &Harness, key: &str| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+            .and_then(|e| e.text)
+            .unwrap_or_default()
+    };
+    h.click("open-settings");
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.click("settings-tab-appearance");
+    let picture = path.join("snow.svg");
+    std::fs::write(&picture, r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#ffffff"/></svg>"##)
+        .expect("picture");
+    crate::backgrounds::use_file(&mut h.rt.state, crate::backgrounds::Pick::Wallpaper, picture);
+    h.until("the wallpaper to be sampled", |a| !a.backgrounds.sampled.is_empty() && a.backgrounds.sampling.is_empty());
+    assert_eq!(
+        h.rt.state.backgrounds.sampled.values().next().cloned().flatten(),
+        Some(vec![[255.0; 3]]),
+        "a white image has one end"
+    );
+    h.click("surface-alpha");
+    h.key(Key::Home, Mods::default());
+    h.until("the floor to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.surface_alpha == 60));
+    h.step(1.0 / 60.0);
+    assert!(shown(&h, "readability-bad"), "white behind 60% panels is not readable");
+    assert!(text_of(&h, "readability-bad").ends_with("cannot be read over your image."));
+    assert!(
+        text_of(&h, "readability-0").contains("over the light of your image"),
+        "the failure names the end of the image: {}",
+        text_of(&h, "readability-0")
+    );
+
+    h.click("fine-tuning");
+    h.click("wallpaper-scrim");
+    h.key(Key::End, Mods::default());
+    h.until("the full dim to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.scrim == 80));
+    h.step(1.0 / 60.0);
+    assert!(shown(&h, "readability-ok") && !shown(&h, "readability-bad"), "dimmed, it clears");
+    drop(h);
+
+    let mut again = Harness::new(&path, false);
+    again.until("the saved wallpaper to be sampled at launch", |a| {
+        a.backgrounds.sampling.is_empty() && !a.backgrounds.sampled.is_empty()
+    });
+    drop(dir);
+}
+
+#[test]
+fn document_settings_keep_the_file_name_with_the_name_until_it_is_typed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-essay");
+    h.until("the essay to open", editable);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    assert_eq!(h.rt.state.document(&id).map(|d| d.filename.clone()), Some("untitled-essay.md".into()));
+    let filename = |h: &Harness| match &h.rt.state.dialog {
+        crate::dialogs::Dialog::Details { filename, .. } => filename.text.clone(),
+        _ => String::new(),
+    };
+
+    h.menu("menu-file", "doc-details");
+    keyboard_audit(&mut h, "Document settings");
+    h.click("details-title");
+    h.primary('a');
+    h.type_text("Tides & Light");
+    h.step(1.0 / 60.0);
+    assert_eq!(filename(&h), "tides-light.md", "the file name follows the name");
+    h.click("kind-Chapter");
+    h.click("details-new-label");
+    h.type_text("Coast");
+    h.key(Key::Enter, Mods::default());
+    h.click("details-save");
+    h.until("the details to save", |a| a.document(&id).is_some_and(|d| d.title == "Tides & Light"));
+    let saved = h.rt.state.document(&id).cloned().expect("row");
+    assert_eq!((saved.filename.as_str(), saved.kind.as_str()), ("tides-light.md", "Chapter"));
+    assert!(saved.collections.contains(&"Coast".to_string()), "{:?}", saved.collections);
+
+    h.menu("menu-file", "doc-details");
+    h.click("details-filename");
+    h.primary('a');
+    h.type_text("field-notes.md");
+    h.step(1.0 / 60.0);
+    h.click("details-title");
+    h.primary('a');
+    h.type_text("Renamed again");
+    h.step(1.0 / 60.0);
+    assert_eq!(filename(&h), "field-notes.md", "a typed file name stays put");
+    h.primary('a');
+    h.key(Key::Backspace, Mods::default());
+    for label in saved.collections.clone() {
+        h.click(&format!("label-{label}"));
+    }
+    h.click("details-save");
+    h.until("the defaults to save", |a| a.document(&id).is_some_and(|d| d.title == "Untitled document"));
+    let saved = h.rt.state.document(&id).cloned().expect("row");
+    assert_eq!(saved.filename, "field-notes.md");
+    assert_eq!(saved.collections, vec!["Notes".to_string()], "no label left means Notes");
+    drop(dir);
+}
+
+#[test]
+fn a_font_chosen_with_nothing_selected_goes_to_what_is_typed_next() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.key(Key::Enter, Mods::default());
+    let before = h.body();
+
+    h.click("fmt-font-family-trigger");
+    h.click("option3");
+    h.click("fmt-font-size-trigger");
+    h.click("option5");
+    assert_eq!(h.body(), before, "an empty selection changes nothing in the document");
+    h.step(1.0 / 60.0);
+    assert!(
+        h.rt.elements().iter().any(|e| !e.exiting && e.text.as_deref() == Some("Calibri")),
+        "the toolbar shows the stored font"
+    );
+
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.type_text("Hello");
+    let body = h.body();
+    let last = body["content"].as_array().and_then(|c| c.last()).cloned().expect("a paragraph");
+    assert_eq!(last["content"][0]["text"], "Hello");
+    assert_eq!(
+        last["content"][0]["marks"],
+        json!([{"type": "textStyle", "attrs": {"fontFamily": "Calibri", "fontSize": "14pt"}}]),
+        "both choices, as TipTap's stored mark"
+    );
+
+    h.key(Key::Home, Mods::default());
+    h.click("fmt-font-family-trigger");
+    h.click("option12");
+    h.click("seg-0");
+    h.key(Key::End, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    h.type_text("!");
+    let body = h.body();
+    let last = body["content"].as_array().and_then(|c| c.last()).cloned().expect("a paragraph");
+    assert_eq!(last["content"][0]["text"], "Hello!", "{last}");
+    assert!(
+        !body.to_string().contains("Anton") && !body.to_string().contains("Impact"),
+        "typed elsewhere, the stored font lapses: {last}"
+    );
+    drop(dir);
+}
+
+#[test]
+fn a_font_chosen_in_an_empty_cell_selection_goes_to_the_next_typing_there() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let cell =
+        json!({"type": "tableCell", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "A"}]}]});
+    let doc = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Above"}]},
+        {"type": "table", "content": [{"type": "tableRow", "content": [cell]}]}
+    ]});
+    open_body_with_caret(&mut h, &doc, 0);
+    let i = match &h.rt.state.editor.as_ref().expect("editor").body {
+        crate::editor::Body::Editable { pieces, .. } => {
+            pieces.iter().position(|p| matches!(p, crate::editor::PieceView::Table { .. })).expect("an editable table")
+        }
+        _ => panic!("editable"),
+    };
+    let key = format!("cell-{i}-0-0");
+    h.click(&key);
+    h.key(Key::End, Mods::default());
+    let before = h.body();
+    h.click("fmt-font-family-trigger");
+    h.click("option3");
+    assert_eq!(h.body(), before, "nothing selected, nothing changed yet");
+
+    h.click(&key);
+    h.key(Key::End, Mods::default());
+    h.type_text("B");
+    let runs = h.body()["content"][1]["content"][0]["content"][0]["content"][0]["content"].clone();
+    assert_eq!(runs[0], json!({"type": "text", "text": "A"}), "{runs}");
+    assert_eq!(
+        runs[1],
+        json!({"type": "text", "text": "B", "marks": [{"type": "textStyle", "attrs": {"fontFamily": "Calibri"}}]}),
+        "{runs}"
+    );
+    drop(dir);
+}
+
+const ONE_STAGE: &str = "event: stage\ndata: {\"step\": \"Searching the web\", \"source\": \"engine\"}\n\n";
+
+#[test]
+fn a_running_turn_draws_its_clock_and_orb_at_the_frame_time() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, _request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", ONE_STAGE)]);
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.state.assistant.composer = rune::TextEdit::new("Find sources on tides");
+    h.click("assistant-send");
+    let text_of = |h: &Harness, key: &str| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+            .and_then(|e| e.text)
+            .unwrap_or_default()
+    };
+    h.until("the stage to arrive", |a| {
+        crate::assistant::messages(&a.assistant)
+            .last()
+            .is_some_and(|m| m.steps.iter().any(|s| s.step == "Searching the web"))
+    });
+    h.step(1.0 / 60.0);
+    let before = text_of(&h, "assistant-timer");
+    let dots = |h: &Harness| {
+        let elements = h.rt.elements();
+        let Some(orb) = elements.iter().find(|e| e.key.as_deref() == Some("assistant-orb")) else { return 0 };
+        let path = format!("{}/", orb.path);
+        elements.iter().filter(|e| e.path.starts_with(&path)).count()
+    };
+    assert!(dots(&h) > 100, "the searching globe is drawn as the package's dots: {}", dots(&h));
+    for _ in 0..90 {
+        h.step(1.0 / 30.0);
+    }
+    let after = text_of(&h, "assistant-timer");
+    assert_ne!(before, after, "the clock follows the frame time with no event arriving");
+    assert!(
+        crate::assistant::messages(&h.rt.state.assistant)
+            .last()
+            .is_some_and(|m| m.live == crate::assistant::Live::Running)
+    );
+    drop(dir);
+}
+
+/// The run and byte `chars` characters into the first textblock of the node `path`
+/// leads to: the run holding the shortest leading part of the path as its parent and
+/// one of its nodes, so a top-level node is found in its run and a quote's own child in
+/// the run inside that quote.
+fn run_point(app: &App, path: &[u32], chars: usize) -> (usize, usize) {
+    let Some(Body::Editable { pieces, .. }) = app.editor.as_ref().map(|e| &e.body) else { panic!("editable") };
+    (0..path.len())
+        .find_map(|k| {
+            pieces.iter().enumerate().find_map(|(i, p)| match p {
+                crate::editor::PieceView::Flow { seg, edit, .. } if seg.parent == path[..k] => {
+                    seg.first_line_of(path[k]).map(|line| {
+                        let start = crate::doc::flow::line_spans(&seg.lines)[line].start;
+                        (i, edit.text[start..].char_indices().nth(chars).map_or(edit.text.len(), |(b, _)| start + b))
+                    })
+                }
+                _ => None,
+            })
+        })
+        .unwrap_or_else(|| panic!("no run holds the node at {path:?}"))
+}
+
+/// A case's end: `[node, chars, depth]` at the top level, or `[{path, offset}]` inside a quote.
+fn case_point(app: &App, end: &Value) -> (usize, usize) {
+    let number = |v: &Value| v.as_u64().unwrap_or_default();
+    match &end[0] {
+        Value::Object(inner) => {
+            let path: Vec<u32> = inner["path"].as_array().into_iter().flatten().map(|v| number(v) as u32).collect();
+            run_point(app, &path, number(&inner["offset"]) as usize)
+        }
+        node => run_point(app, &[number(node) as u32], number(&end[1]) as usize),
+    }
+}
+
+/// Puts the caret where the case's selection starts and extends it with Shift+Right,
+/// across the blocks between, to where it ends; select-all is Ctrl/Cmd+A.
+fn select_case(h: &mut Harness, case: &Value) {
+    if case["all"] == true {
+        h.click("seg-0");
+        h.primary('a');
+        return;
+    }
+    // A list item's paragraph sits at the start of its node's only line.
+    let start = case_point(&h.rt.state, &case["from"]);
+    let end = case_point(&h.rt.state, &case["to"]);
+    {
+        let ed = h.rt.state.editor.as_mut().expect("editor");
+        let Body::Editable { pieces, .. } = &mut ed.body else { panic!() };
+        for (i, piece) in pieces.iter_mut().enumerate() {
+            if let crate::editor::PieceView::Flow { edit, .. } = piece {
+                edit.focused = i == start.0;
+                if i == start.0 {
+                    edit.set_caret(start.1);
+                }
+            }
+        }
+    }
+    let shift = Mods { shift: true, ..Mods::default() };
+    for _ in 0..400 {
+        let head = h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).map(|s| s.head);
+        if head == Some(end) {
+            return;
+        }
+        h.key(Key::Right, shift);
+    }
+    panic!("{}: Shift+Right never reached {end:?}", case["name"]);
+}
+
+#[test]
+fn a_selection_across_blocks_copies_deletes_and_types_as_tiptap_does() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/cross_select_cases.json")).expect("qa/cross-select-cases.mjs");
+    let stored = |v: &Value| crate::doc::as_stored(v.clone());
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], 0);
+        let original = h.body();
+        assert_eq!(stored(&original), stored(&case["body"]), "{name}: opened as the web holds it");
+
+        select_case(&mut h, case);
+        let (slice, html, text) =
+            crate::editor::selection_copied(&h.rt.state).unwrap_or_else(|| panic!("{name}: a selection"));
+        assert_eq!(
+            stored(&json!({"type": "doc", "content": slice})),
+            stored(&json!({"type": "doc", "content": case["copied"]["slice"]})),
+            "{name}: the slice"
+        );
+        assert_eq!(text, case["copied"]["text"].as_str().unwrap_or_default(), "{name}: the text");
+        assert!(html.contains("<p") || html.contains("<h"), "{name}: HTML for rich pastes: {html}");
+        let between = h.rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with("selected-")));
+        assert_eq!(
+            between,
+            !case["copied"]["slice"].as_array().is_some_and(|s| s
+                .iter()
+                .all(|n| matches!(n["type"].as_str(), Some("paragraph" | "heading" | "bulletList")))),
+            "{name}: the blocks inside are drawn selected"
+        );
+
+        h.key(Key::Backspace, Mods::default());
+        assert_eq!(stored(&h.body()), stored(&case["deleted"]), "{name}: Backspace");
+        let mut path: Vec<u32> = case["caret"]["path"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|v| v.as_u64().unwrap_or_default() as u32)
+            .collect();
+        if path.is_empty() {
+            path.push(case["caret"]["node"].as_u64().unwrap_or_default() as u32);
+        }
+        let caret = run_point(&h.rt.state, &path, case["caret"]["offset"].as_u64().unwrap_or_default() as usize);
+        let Some(Body::Editable { pieces, .. }) = h.rt.state.editor.as_ref().map(|e| &e.body) else { panic!() };
+        let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.get(caret.0) else { panic!("{name}: a run") };
+        assert!(edit.focused && edit.range() == (caret.1, caret.1), "{name}: the caret where TipTap leaves it");
+        h.primary('z');
+        assert_eq!(stored(&h.body()), stored(&original), "{name}: one undo takes it back");
+
+        select_case(&mut h, case);
+        h.type_text("X");
+        assert_eq!(stored(&h.body()), stored(&case["typed"]), "{name}: typing over it");
+        h.primary('z');
+        assert_eq!(stored(&h.body()), stored(&original), "{name}: typing over it is one undo step");
+
+        h.click("mode-suggesting");
+        select_case(&mut h, case);
+        h.type_text("X");
+        // The web leaves text typed over select-all unmarked: its mark lands on the
+        // position before the text. Native marks it, as the web's suggestion mode means to.
+        let suggested = if case["all"] == true {
+            json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "X", "marks": [{"type": "suggestion"}]}]}]})
+        } else {
+            case["suggested"].clone()
+        };
+        assert_eq!(stored(&h.body()), stored(&suggested), "{name}: typing over it while Suggesting");
+        drop(dir);
+    }
+}
+
+#[test]
+fn a_cross_block_selection_ends_with_a_click_or_an_arrow() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before"}]},
+        {"type": "horizontalRule"},
+        {"type": "paragraph", "content": [{"type": "text", "text": "After"}]},
+    ]});
+    open_body_with_caret(&mut h, &body, 6);
+    let shift = Mods { shift: true, ..Mods::default() };
+    h.key(Key::Right, shift);
+    h.key(Key::Right, shift);
+    let sel = h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).expect("a selection across the rule");
+    assert_eq!((sel.anchor, sel.head), ((0, 6), (2, 1)));
+    assert!(h.rt.find("selected-1").is_some(), "the rule is drawn selected");
+    h.key(Key::Left, shift);
+    h.key(Key::Left, shift);
+    assert!(
+        h.rt.state.editor.as_ref().is_some_and(|e| e.doc_selection.is_none()),
+        "back in its first run, the run's own selection"
+    );
+    h.key(Key::Right, shift);
+    h.key(Key::Right, Mods::default());
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.doc_selection.is_none()), "an arrow collapses it");
+    assert!(h.rt.find("selected-1").is_none());
+    h.primary('a');
+    assert!(h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).is_some_and(|s| s.all));
+    h.click("seg-2");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.doc_selection.is_none()), "a click ends select-all");
+    assert_eq!(h.body()["content"].as_array().map(Vec::len), Some(3), "and nothing was changed");
+    drop(dir);
+}
+
+#[test]
+fn shift_click_in_another_run_selects_across_the_blocks_between() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before text"}]},
+        {"type": "horizontalRule"},
+        {"type": "paragraph", "content": [{"type": "text", "text": "After text"}]},
+    ]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.click("seg-0");
+    h.key(Key::Home, Mods::default());
+    h.key(Key::Right, Mods::default());
+    h.key(Key::Right, Mods::default());
+    h.key(Key::Right, Mods::default());
+    let shift = Mods { shift: true, ..Mods::default() };
+    let rect = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("seg-2")).expect("the second run").rect;
+    let (x, y) = (rect[0] + 30.0, rect[1] + rect[3] / 2.0);
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(shift));
+    h.rt.pointer_down(x, y);
+    h.rt.pointer_up(x, y);
+    h.step(1.0 / 60.0);
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(Mods::default()));
+    let sel =
+        h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).expect("a selection from the caret to the click");
+    assert_eq!(sel.anchor, (0, 3), "anchored at the caret placed before");
+    assert_eq!(sel.head.0, 2, "ending in the run clicked");
+    assert!(h.rt.find("selected-1").is_some(), "the rule between is drawn selected");
+    let head = sel.head.1;
+    h.key(Key::Backspace, Mods::default());
+    let after = "After text";
+    let kept = format!("Bef{}", &after[head..]);
+    assert_eq!(
+        h.body()["content"][0]["content"][0]["text"],
+        Value::from(kept),
+        "deleted from the caret to the click, joined"
+    );
+    assert_eq!(h.body()["content"].as_array().map(Vec::len), Some(1));
+
+    // Past the end of a run's text, where its caret already is: the click moves nothing.
+    let mut h = Harness::new(dir.path(), false);
+    open_body_with_caret(&mut h, &body, 3);
+    h.key(Key::Right, Mods::default());
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(shift));
+    h.click("seg-2");
+    h.rt.physical_input(rune::PhysicalInput::Modifiers(Mods::default()));
+    let sel = h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).expect("a selection to the end of the run");
+    assert_eq!((sel.anchor, sel.head), ((0, 4), (2, 10)));
+    drop(dir);
+}
+
+#[test]
+fn select_all_in_a_table_cell_takes_the_whole_document() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/cross_select_cases.json")).expect("qa/cross-select-cases.mjs");
+    let case = cases.iter().find(|c| c["name"] == "select_all").expect("the select-all case");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_body_with_caret(&mut h, &case["body"], 0);
+    h.click("cell-1-1-0");
+    h.primary('a');
+    let sel = h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).expect("select-all from the cell");
+    assert!(sel.all);
+    let (_, _, text) = crate::editor::selection_copied(&h.rt.state).expect("a selection");
+    assert_eq!(text, case["copied"]["text"].as_str().unwrap_or_default());
+    h.key(Key::Backspace, Mods::default());
+    assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(case["deleted"].clone()));
+    drop(dir);
+}
+
+/// Drags the primary button from `from` to `to` (window points) in ten moves.
+fn drag(h: &mut Harness, from: (f32, f32), to: (f32, f32)) {
+    h.rt.pointer_down(from.0, from.1);
+    h.step(1.0 / 60.0);
+    for k in 1..=10 {
+        let f = k as f32 / 10.0;
+        h.rt.pointer_move(from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+        h.step(1.0 / 60.0);
+    }
+    h.rt.pointer_up(to.0, to.1);
+    h.step(1.0 / 60.0);
+    h.step(1.0 / 60.0);
+}
+
+#[test]
+fn a_drag_runs_the_selection_across_the_blocks_between() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before text"}]},
+        {"type": "horizontalRule"},
+        {"type": "paragraph", "content": [{"type": "text", "text": "After text"}]},
+    ]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.step(1.0 / 60.0);
+    let rect =
+        |h: &Harness, key: &str| h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).expect(key).rect;
+    let (first, last) = (rect(&h, "piece-0"), rect(&h, "piece-2"));
+    drag(&mut h, (first[0] + 20.0, first[1] + 10.0), (last[0] + 40.0, last[1] + 10.0));
+    let sel = h.rt.state.editor.as_ref().and_then(|e| e.doc_selection).expect("a selection across the rule");
+    assert_eq!(sel.anchor.0, 0);
+    assert_eq!(sel.head.0, 2);
+    assert!(
+        sel.anchor.1 > 0 && sel.anchor.1 < 11 && sel.head.1 > 0 && sel.head.1 < 10,
+        "both ends inside the text: {sel:?}"
+    );
+    assert!(h.rt.find("selected-1").is_some(), "the rule between is drawn selected");
+    let Some(Body::Editable { pieces, .. }) = h.rt.state.editor.as_ref().map(|e| &e.body) else { panic!() };
+    let Some(crate::editor::PieceView::Flow { edit, .. }) = pieces.get(2) else { panic!() };
+    assert!(edit.focused && (edit.anchor, edit.focus) == (0, sel.head.1), "the run the drag ended in holds the keys");
+    h.key(Key::Backspace, Mods::default());
+    let joined = format!("{}{}", &"Before text"[..sel.anchor.1], &"After text"[sel.head.1..]);
+    assert_eq!(h.body()["content"][0]["content"][0]["text"], Value::from(joined));
+    assert_eq!(h.body()["content"].as_array().map(Vec::len), Some(1));
+
+    // Out of the first run and back: only its own selection is left.
+    let mut h = Harness::new(dir.path(), false);
+    open_body_with_caret(&mut h, &body, 0);
+    h.step(1.0 / 60.0);
+    let (first, last) = (rect(&h, "piece-0"), rect(&h, "piece-2"));
+    h.rt.pointer_down(first[0] + 20.0, first[1] + 10.0);
+    h.step(1.0 / 60.0);
+    for y in [first[1] + 30.0, last[1] + 10.0, first[1] + 12.0] {
+        h.rt.pointer_move(first[0] + 60.0, y);
+        h.step(1.0 / 60.0);
+        h.step(1.0 / 60.0);
+    }
+    h.rt.pointer_up(first[0] + 60.0, first[1] + 12.0);
+    h.step(1.0 / 60.0);
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.doc_selection.is_none()), "back in its first run");
+    drop(dir);
+}
+
+#[test]
+fn an_input_method_composes_in_the_field_and_only_its_commit_reaches_the_document() {
+    use rune::Ime;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body =
+        json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Tide "}]}]});
+    open_body_with_caret(&mut h, &body, 5);
+    let text = |h: &Harness| h.body()["content"][0]["content"].clone();
+
+    h.rt.ime(Ime::Preedit("nihon".into(), Some((5, 5)), Vec::new()));
+    h.step(1.0 / 60.0);
+    assert_eq!(text(&h), json!([{"type": "text", "text": "Tide "}]), "the composition is not the document's yet");
+    assert_eq!(h.rt.focused_preedit().map(|(s, _)| s.to_string()), Some("nihon".into()), "it shows in the field");
+    h.rt.ime(Ime::Commit("日本".into()));
+    h.step(1.0 / 60.0);
+    assert_eq!(text(&h), json!([{"type": "text", "text": "Tide 日本"}]), "the commit is");
+
+    h.rt.ime(Ime::Preedit("ka".into(), Some((2, 2)), Vec::new()));
+    h.step(1.0 / 60.0);
+    h.rt.ime(Ime::Preedit(String::new(), None, Vec::new()));
+    h.step(1.0 / 60.0);
+    assert_eq!(text(&h), json!([{"type": "text", "text": "Tide 日本"}]), "a cancelled composition leaves nothing");
+
+    h.click("mode-suggesting");
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    h.rt.ime(Ime::Preedit("go".into(), Some((2, 2)), Vec::new()));
+    h.step(1.0 / 60.0);
+    h.rt.ime(Ime::Commit("語".into()));
+    h.step(1.0 / 60.0);
+    assert_eq!(
+        text(&h),
+        json!([{"type": "text", "text": "Tide 日本"}, {"type": "text", "text": "語", "marks": [{"type": "suggestion"}]}]),
+        "while Suggesting, the committed text is a suggestion"
+    );
+    h.primary('z');
+    // Commits close together share an undo step, as ProseMirror groups typing within
+    // 500 ms, so only what holds either way is checked.
+    assert!(!text(&h).to_string().contains('語'), "undo takes the commit back: {}", text(&h));
+
+    // Composing over a selection that runs across a rule replaces all of it, as typing does.
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/cross_select_cases.json")).expect("qa/cross-select-cases.mjs");
+    let case = cases.iter().find(|c| c["name"] == "across_a_rule").expect("the rule case");
+    let mut h = Harness::new(dir.path(), false);
+    open_body_with_caret(&mut h, &case["body"], 0);
+    select_case(&mut h, case);
+    h.rt.ime(Ime::Preedit("nihon".into(), Some((5, 5)), Vec::new()));
+    h.step(1.0 / 60.0);
+    h.rt.ime(Ime::Commit("日本".into()));
+    h.step(1.0 / 60.0);
+    let wanted = serde_json::to_string(&case["typed"]).expect("json").replace("BefX", "Bef日本");
+    let wanted: Value = serde_json::from_str(&wanted).expect("json");
+    assert_eq!(
+        crate::doc::as_stored(h.body()),
+        crate::doc::as_stored(wanted),
+        "the commit replaced the whole selection"
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.doc_selection.is_none()));
+    drop(dir);
+}
+
+#[test]
+fn the_arrow_keys_carry_the_caret_through_rules_tables_and_runs() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let cell = |kind: &str, text: &str| json!({"type": kind, "attrs": {"colspan": 1, "rowspan": 1}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]});
+    let body = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "One"}]},
+        {"type": "horizontalRule"},
+        {"type": "paragraph", "content": [{"type": "text", "text": "Two"}]},
+        {"type": "table", "content": [
+            {"type": "tableRow", "content": [cell("tableHeader", "A"), cell("tableHeader", "B")]},
+            {"type": "tableRow", "content": [cell("tableCell", "C"), cell("tableCell", "D")]}
+        ]},
+        {"type": "paragraph", "content": [{"type": "text", "text": "Three"}]},
+    ]});
+    open_body_with_caret(&mut h, &body, 3);
+    // Where the caret is: the focused run or cell and its caret, or the focused block's key.
+    let at = |h: &Harness| -> String {
+        let Some(Body::Editable { pieces, .. }) = h.rt.state.editor.as_ref().map(|e| &e.body) else { panic!() };
+        for (i, piece) in pieces.iter().enumerate() {
+            match piece {
+                crate::editor::PieceView::Flow { edit, .. } if edit.focused => {
+                    return format!("run {i} at {}", edit.range().0);
+                }
+                crate::editor::PieceView::Table { rows, .. } => {
+                    for (r, row) in rows.iter().enumerate() {
+                        for (c, cell) in row.iter().enumerate() {
+                            if cell.edit.focused {
+                                return format!("cell {r},{c} at {}", cell.edit.range().0);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        h.rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default()
+    };
+    let mut walk = |key: Key, want: &[&str]| {
+        for w in want {
+            h.key(key.clone(), Mods::default());
+            assert_eq!(at(&h), *w, "after {key:?}");
+        }
+    };
+    walk(
+        Key::Right,
+        &[
+            "ro-1",
+            "run 2 at 0",
+            "run 2 at 1",
+            "run 2 at 2",
+            "run 2 at 3",
+            "cell 0,0 at 0",
+            "cell 0,0 at 1",
+            "cell 0,1 at 0",
+        ],
+    );
+    walk(
+        Key::Down,
+        &["cell 0,1 at 1", "cell 1,0 at 0", "cell 1,0 at 1", "cell 1,1 at 0", "cell 1,1 at 1", "run 4 at 0"],
+    );
+    walk(Key::Up, &["cell 1,1 at 1", "cell 1,1 at 0", "cell 1,0 at 1"]);
+    walk(
+        Key::Left,
+        &["cell 1,0 at 0", "cell 0,1 at 1", "cell 0,1 at 0", "cell 0,0 at 1", "cell 0,0 at 0", "run 2 at 3"],
+    );
+    walk(Key::Home, &["run 2 at 0"]);
+    walk(Key::Up, &["ro-1", "run 0 at 3"]);
+    drop(dir);
+}
+
+#[test]
+fn the_menu_bar_aligns_clears_shares_and_trashes_as_the_web_does() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "Some "},
+        {"type": "text", "text": "bold", "marks": [{"type": "bold"}, {"type": "highlight", "attrs": {"color": "#fde68a"}}]},
+        {"type": "text", "text": " text"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.primary('a');
+    h.menu("menu-format", "menu-align-center");
+    assert_eq!(
+        h.body()["content"][0]["attrs"]["textAlign"],
+        "center",
+        "Align centre sets it, not the next in the cycle"
+    );
+    h.click("seg-0");
+    h.primary('a');
+    h.menu("menu-format", "menu-clear");
+    assert_eq!(
+        crate::doc::as_stored(h.body()["content"][0]["content"].clone()),
+        json!([{"type": "text", "text": "Some bold text"}]),
+        "Clear formatting takes the marks the field shows and those it keeps aside"
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.menu.is_none()), "choosing an item closes the menu");
+
+    h.menu("menu-file", "doc-share");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::Share { .. }));
+    let state = |h: &Harness| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("share-text-state"))
+            .and_then(|e| e.text)
+            .unwrap_or_default()
+    };
+    assert_eq!(state(&h), "Copy");
+    h.click("share-text");
+    assert_eq!(state(&h), "Copied");
+    assert_eq!(crate::editor::plain_text(&h.rt.state), "Some bold text", "what Copy plain text copies");
+    for _ in 0..120 {
+        h.step(1.0 / 60.0);
+    }
+    assert_eq!(state(&h), "Copy", "and the label goes back after 1.6 s");
+    h.click("share-export");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::Export { .. }), "Export a file… opens Export");
+    h.rt.state.dialog = crate::dialogs::Dialog::None;
+
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).expect("editor");
+    h.menu("menu-file", "menu-trash");
+    assert_eq!(h.rt.state.screen, Screen::Library, "Move to Trash leaves the editor");
+    h.until("the document in the trash", |a| a.library.trashed.iter().any(|d| d.id == id));
+    drop(dir);
+}
+
+#[test]
+fn format_with_the_assistant_asks_for_a_format_turn() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (_sidecar, request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.menu("menu-tools", "menu-ai-format");
+    let body = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the sidecar was asked");
+    assert!(body.contains("\"task\":\"FORMAT\""), "a FORMAT turn: {body}");
+    assert!(body.contains("Format this document: tidy the Markdown"), "in the web's words: {body}");
+    drop(dir);
+}
+
+#[test]
+fn a_panic_shows_the_crash_page_and_reload_brings_quill_back() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::recovering(dir.path());
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    h.rt.update(|_, _| panic!("the outline lost its place"));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.panic_report().is_some(), "the panic was caught");
+    let text_of = |h: &Harness, key: &str| {
+        h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text)
+    };
+    assert_eq!(text_of(&h, "crash-message").as_deref(), Some("the outline lost its place"));
+    assert!(text_of(&h, "crash-stack").is_none(), "the detail is folded away");
+    h.click("crash-detail");
+    assert!(text_of(&h, "crash-stack").is_some_and(|s| s.contains("the outline lost its place")), "and opens");
+    h.click("crash-reload");
+    h.step(1.0 / 60.0);
+    assert!(h.rt.panic_report().is_none(), "Reload Quill brings the app back");
+    assert_eq!(h.rt.state.screen, Screen::Library, "at the library, as a reload opens it");
+    assert!(h.rt.find("new-doc").is_some());
+    drop(dir);
+}
+
+#[test]
+fn the_toolbar_labels_its_buttons_above_them_as_the_web_does() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let hover = |h: &mut Harness, key: &str| {
+        let (x, y) = h.rt.find(key).unwrap_or_else(|| panic!("{key}"));
+        h.rt.pointer_move(x, y);
+        h.step(1.0 / 60.0);
+        h.step(1.0 / 60.0);
+        h.rt.help_tooltip().map(|(text, rect)| (text.to_string(), rect))
+    };
+    let (text, tip) = hover(&mut h, "fmt-bold").expect("a tooltip at once on the first hover");
+    assert_eq!(text, "Bold");
+    let button = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("fmt-bold")).expect("bold").rect;
+    assert!(tip[1] + tip[3] <= button[1] + 0.5, "above the button: {tip:?} {button:?}");
+    assert_eq!(hover(&mut h, "fmt-strike").map(|t| t.0).as_deref(), Some("Strikethrough"), "and on to the next");
+    assert_eq!(hover(&mut h, "fmt-quote").map(|t| t.0).as_deref(), Some("Blockquote"));
+    assert_eq!(hover(&mut h, "fmt-align").map(|t| t.0).as_deref(), Some("Align left"));
+    drop(dir);
+}
+
+#[test]
+fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    let title = h.rt.state.library.docs.first().expect("the seeded library").title.clone();
+    let shades = |h: &Harness| {
+        h.rt.elements().iter().filter_map(|e| e.text.as_deref()).filter(|s| s.contains(['░', '▒', '▓', '█'])).count()
+    };
+    let readable = |h: &Harness| h.rt.elements().iter().any(|e| e.text.as_deref() == Some(title.as_str()));
+    let run = |h: &mut Harness, secs: f64| {
+        for _ in 0..(secs * 60.0) as usize {
+            h.step(1.0 / 60.0);
+        }
+    };
+    run(&mut h, 0.2);
+    assert!(shades(&h) > 0, "the tiles' text is decoding");
+    assert!(readable(&h), "while a screen reader reads the real title");
+    run(&mut h, crate::reveal::LENGTH);
+    assert_eq!(shades(&h), 0, "every character has landed");
+    assert!(readable(&h));
+
+    h.click("layout-list");
+    run(&mut h, 0.2);
+    assert!(shades(&h) > 0, "a new view decodes in again");
+    run(&mut h, crate::reveal::LENGTH);
+    assert_eq!(shades(&h), 0);
+
+    h.rt.state.writing.reduce_motion = true;
+    h.click("layout-grid");
+    for _ in 0..12 {
+        h.step(1.0 / 60.0);
+        assert_eq!(shades(&h), 0, "reduced motion fades the grid in instead");
+    }
+    drop(dir);
+}
+
+#[test]
+fn a_quote_holding_a_table_is_edited_around_and_inside_the_table() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let p = |s: &str| serde_json::json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
+    let cell = |kind: &str, s: &str| serde_json::json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
+    let row = |cells: Vec<Value>| serde_json::json!({ "type": "tableRow", "content": cells });
+    let table = serde_json::json!({ "type": "table", "content": [
+        row(vec![cell("tableHeader", "Site"), cell("tableHeader", "Lux")]),
+        row(vec![cell("tableCell", "North"), cell("tableCell", "41")]),
+    ] });
+    let quote = serde_json::json!({ "type": "blockquote", "content": [p("Above"), table, p("Below")] });
+    open_body_with_caret(&mut h, &serde_json::json!({ "type": "doc", "content": [p("Intro"), quote, p("Outro")] }), 0);
+    let shape = |h: &Harness| -> Vec<String> {
+        let Some(crate::editor::Body::Editable { pieces, .. }) = h.rt.state.editor.as_ref().map(|e| &e.body) else {
+            return vec![];
+        };
+        pieces
+            .iter()
+            .map(|piece| match piece {
+                crate::editor::PieceView::Flow { seg, .. } => format!("run {:?}", seg.parent),
+                crate::editor::PieceView::Table { path, .. } => format!("table {path:?}"),
+                crate::editor::PieceView::ReadOnly(_, path, _) => format!("block {path:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(
+        shape(&h),
+        ["run []", "run [1]", "table [1, 1]", "run [1]", "run []"],
+        "the quote is opened, not read-only"
+    );
+
+    h.click("seg-1");
+    h.key(Key::End, Mods::default());
+    h.type_text(", quoted");
+    h.click("seg-3");
+    h.key(Key::Home, Mods::default());
+    h.type_text("Just ");
+    h.click("cell-2-1-1");
+    h.key(Key::End, Mods::default());
+    h.type_text(" pairs");
+    let text = |v: &Value| v["content"][0]["text"].as_str().unwrap_or_default().to_string();
+    let quoted = |h: &Harness| h.body()["content"][1].clone();
+    let lux = |h: &Harness| text(&quoted(h)["content"][1]["content"][1]["content"][1]["content"][0]);
+    let after = quoted(&h);
+    assert_eq!(h.body()["content"].as_array().map(Vec::len), Some(3), "nothing left the quote");
+    assert_eq!(text(&after["content"][0]), "Above, quoted");
+    assert_eq!(text(&after["content"][2]), "Just Below");
+    assert_eq!(lux(&h), "41 pairs");
+
+    h.primary('z');
+    assert_eq!(lux(&h), "41", "undone with the document's history");
+    h.key(Key::Command('z'), Mods { cmd: true, shift: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
+    assert_eq!(quoted(&h), after);
+    h.until("the edit to save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+    let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    h.click("back-to-library");
+    h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
+    h.click(&format!("open-{doc}"));
+    h.until("the document to reopen", editable);
+    assert_eq!(quoted(&h), after, "kept across a reopen");
+    assert_eq!(shape(&h)[1..4], ["run [1]", "table [1, 1]", "run [1]"]);
+
+    h.click("seg-1");
+    h.click("fmt-quote");
+    let lifted = h.body();
+    assert_eq!(lifted["content"][1]["type"], "paragraph", "Quote on a quoted line lifts it out, as toggleBlockquote");
+    assert_eq!(text(&lifted["content"][1]), "Above, quoted");
+    let rest: Vec<_> =
+        lifted["content"][2]["content"].as_array().into_iter().flatten().map(|n| n["type"].clone()).collect();
+    assert_eq!(rest, ["table", "paragraph"], "the table and the line after it stay quoted");
+    drop(dir);
+}
+
+fn point_in(app: &App, path: &[u32], chars: usize) -> Option<(usize, usize)> {
+    let Some(Body::Editable { pieces, ydoc }) = app.editor.as_ref().map(|e| &e.body) else { return None };
+    crate::editor::run_point(pieces, &ydoc.to_prosemirror(), path, chars)
+}
+
+#[test]
+fn keys_at_the_edges_of_quotes_lists_and_code_act_as_tiptaps_do() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/edge_key_cases.json")).expect("qa/edge-key-cases.mjs");
+    let stored = |v: &Value| crate::doc::as_stored(v.clone());
+    let numbers = |v: &Value| -> Vec<u32> {
+        v.as_array().into_iter().flatten().filter_map(Value::as_u64).map(|n| n as u32).collect()
+    };
+    let mut wrong = Vec::new();
+    for case in &cases {
+        let name = case["name"].as_str().unwrap_or_default();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &case["body"], 0);
+        let Some((piece, byte)) =
+            point_in(&h.rt.state, &numbers(&case["at"]["path"]), case["at"]["offset"].as_u64().unwrap_or(0) as usize)
+        else {
+            wrong.push(format!("{name}: no run for the start"));
+            continue;
+        };
+        h.click(&format!("seg-{piece}"));
+        if let Some(Body::Editable { pieces, .. }) = h.rt.state.editor.as_mut().map(|e| &mut e.body) {
+            for (i, p) in pieces.iter_mut().enumerate() {
+                if let crate::editor::PieceView::Flow { edit, .. } = p {
+                    edit.focused = i == piece;
+                    if i == piece {
+                        edit.set_caret(byte);
+                    }
+                }
+            }
+        }
+        match case["action"].as_str().unwrap_or_default() {
+            "Backspace" => h.key(Key::Backspace, Mods::default()),
+            "Delete" => h.key(Key::Delete, Mods::default()),
+            "Enter" => h.key(Key::Enter, Mods::default()),
+            "Tab" => h.key(Key::Tab, Mods::default()),
+            "Shift-Tab" => h.key(Key::Tab, Mods { shift: true, ..Mods::default() }),
+            _ => h.click("fmt-quote"),
+        }
+        if stored(&h.body()) != stored(&case["after"]) {
+            wrong.push(format!("{name}: {}", serde_json::to_string(&stored(&h.body())).unwrap_or_default()));
+            continue;
+        }
+        let caret = point_in(
+            &h.rt.state,
+            &numbers(&case["caret"]["path"]),
+            case["caret"]["offset"].as_u64().unwrap_or(0) as usize,
+        );
+        let focused = match h.rt.state.editor.as_ref().map(|e| &e.body) {
+            Some(Body::Editable { pieces, .. }) => pieces.iter().enumerate().find_map(|(i, p)| match p {
+                crate::editor::PieceView::Flow { edit, .. } if edit.focused => Some((i, edit.range().0)),
+                _ => None,
+            }),
+            _ => None,
+        };
+        if caret.is_none() || caret != focused {
+            wrong.push(format!("{name}: caret {focused:?}, TipTap's at {caret:?}"));
+        }
+        drop(dir);
+    }
+    assert!(wrong.is_empty(), "{} of {} cases differ:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+#[test]
+fn typing_markdown_shortcuts_makes_what_tiptaps_input_rules_make() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("doc/input_rule_cases.json")).expect("qa/input-rule-cases.mjs");
+    let mut wrong = Vec::new();
+    for case in &cases {
+        let typed = case["typed"].as_str().unwrap_or_default();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut h = Harness::new(dir.path(), false);
+        open_body_with_caret(&mut h, &json!({ "type": "doc", "content": [{ "type": "paragraph" }] }), 0);
+        h.click("seg-0");
+        h.type_text(typed);
+        if crate::doc::as_stored(h.body()) != crate::doc::as_stored(case["after"].clone()) {
+            wrong.push(format!(
+                "{typed:?}: {}",
+                serde_json::to_string(&crate::doc::as_stored(h.body())).unwrap_or_default()
+            ));
+        }
+        drop(dir);
+    }
+    assert!(wrong.is_empty(), "{} of {} differ:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_list_item_holding_a_table_is_edited_around_and_inside_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let p = |s: &str| json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
+    let cell = |kind: &str, s: &str| json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
+    let table = json!({ "type": "table", "content": [
+        { "type": "tableRow", "content": [cell("tableHeader", "Site"), cell("tableHeader", "Lux")] },
+        { "type": "tableRow", "content": [cell("tableCell", "North"), cell("tableCell", "41")] },
+    ] });
+    let li = |content: Vec<Value>| json!({ "type": "listItem", "content": content });
+    let list = json!({ "type": "bulletList", "content": [li(vec![p("one")]), li(vec![p("two"), table, p("after")]), li(vec![p("three")])] });
+    open_body_with_caret(&mut h, &json!({ "type": "doc", "content": [p("Intro"), list, p("Outro")] }), 0);
+    let shape = |h: &Harness| -> Vec<String> {
+        let Some(Body::Editable { pieces, .. }) = h.rt.state.editor.as_ref().map(|e| &e.body) else { return vec![] };
+        pieces
+            .iter()
+            .map(|piece| match piece {
+                crate::editor::PieceView::Flow { seg, .. } => format!("run {:?}@{}", seg.parent, seg.start),
+                crate::editor::PieceView::Table { path, .. } => format!("table {path:?}"),
+                crate::editor::PieceView::ReadOnly(_, path, _) => format!("block {path:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(
+        shape(&h),
+        ["run []@0", "run [1]@0", "run [1, 1]@0", "table [1, 1, 1]", "run [1, 1]@2", "run [1]@2", "run []@2"],
+        "the list is opened around its item that holds a table"
+    );
+    let item_text = |h: &Harness, item: usize, child: usize| {
+        h.body()["content"][1]["content"][item]["content"][child]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    for (seg, text) in [("seg-1", " a"), ("seg-2", " b"), ("seg-4", " c"), ("seg-5", " d")] {
+        h.click(seg);
+        h.key(Key::End, Mods::default());
+        h.type_text(text);
+    }
+    h.click("cell-3-1-1");
+    h.key(Key::End, Mods::default());
+    h.type_text(" pairs");
+    assert_eq!(item_text(&h, 0, 0), "one a");
+    assert_eq!(item_text(&h, 1, 0), "two b");
+    assert_eq!(item_text(&h, 1, 2), "after c");
+    assert_eq!(item_text(&h, 2, 0), "three d");
+    assert_eq!(
+        h.body()["content"][1]["content"][1]["content"][1]["content"][1]["content"][1]["content"][0]["content"][0]["text"],
+        "41 pairs"
+    );
+    let edited = h.body();
+
+    h.until("the edit to save", |a| a.editor.as_ref().is_some_and(|e| !e.is_busy()));
+    let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    h.click("back-to-library");
+    h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
+    h.click(&format!("open-{doc}"));
+    h.until("the document to reopen", editable);
+    assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(edited), "kept across a reopen");
+
+    h.click("seg-5");
+    h.key(Key::Home, Mods::default());
+    h.key(Key::Backspace, Mods::default());
+    let body = h.body();
+    let items: Vec<_> = body["content"][1]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|i| i["content"].as_array().map_or(0, Vec::len))
+        .collect();
+    assert_eq!(items, [1, 3], "the last item left the list, the item holding the table stayed");
+    assert_eq!(body["content"][2]["type"], "paragraph");
+    assert_eq!(
+        body["content"][2]["content"][0]["text"], "three d",
+        "lifted to a paragraph after the list, as liftListItem"
+    );
+    drop(dir);
+}
+
+#[test]
+fn typing_shortcuts_work_in_table_cells() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let cell = |kind: &str| json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [{ "type": "paragraph" }] });
+    let row = |kind: &str| json!({ "type": "tableRow", "content": [cell(kind), cell(kind), cell(kind)] });
+    let table = json!({ "type": "table", "content": [row("tableHeader"), row("tableCell")] });
+    open_body_with_caret(
+        &mut h,
+        &json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Intro" }] }, table, { "type": "paragraph" }] }),
+        0,
+    );
+    for (key, typed) in [("cell-1-1-0", "a **b** c"), ("cell-1-1-1", "- x"), ("cell-1-1-2", "---")] {
+        h.click(key);
+        h.type_text(typed);
+    }
+    let cells = h.body()["content"][1]["content"][1]["content"].clone();
+    let bold: Vec<_> = cells[0]["content"][0]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| (t["text"].clone(), t["marks"].clone()))
+        .collect();
+    assert_eq!(bold[1].0, "b");
+    assert_eq!(bold[1].1[0]["type"], "bold", "closed by ** in a cell");
+    assert!(bold[2].1.is_null(), "what follows is plain");
+    assert_eq!(cells[1]["content"][0]["type"], "bulletList", "- makes a list in the cell");
+    assert_eq!(cells[1]["content"][0]["content"][0]["content"][0]["content"][0]["text"], "x");
+    assert_eq!(cells[2]["content"][0]["content"][0]["text"], "---", "no rule is placed in a cell");
+    drop(dir);
+}

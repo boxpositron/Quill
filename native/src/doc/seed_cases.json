@@ -1,0 +1,1318 @@
+{
+ "template": {
+  "html": "<h1>Thesis title</h1><p><em>Author · Institution</em></p><h2>Abstract</h2><p>One &amp; two</p><ul><li>Point</li><li><p>Para</p></li></ul><p>Line<br>break</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 1
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Thesis title"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "Author · Institution"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Abstract"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "One & two"
+      }
+     ]
+    },
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Point"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Para"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Line"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "break"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "whitespace": {
+  "html": "<p>  lead and   inner  </p><p>a <b> b</b> c</p><p>x<br> y </p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "lead and inner"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "b"
+      },
+      {
+       "type": "text",
+       "text": " c"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "x"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "y"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_plain": {
+  "html": "<table><tr><td>a</td><td>b</td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "a"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "b"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_headers": {
+  "html": "<table><tr><th>Beach</th><th>Terns</th></tr><tr><td>North</td><td><p>41</p></td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Beach"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Terns"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_sections": {
+  "html": "<p>before</p><table><thead><tr><th>H</th></tr></thead><tbody><tr><td>x <b>bold</b></td></tr></tbody></table><p>after</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "before"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "H"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "x "
+            },
+            {
+             "type": "text",
+             "marks": [
+              {
+               "type": "bold"
+              }
+             ],
+             "text": "bold"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "after"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_spans": {
+  "html": "<table><tr><td colspan=\"2\">wide</td></tr><tr><td rowspan=\"2\">tall</td><td>b</td></tr><tr><td>c</td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 2,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "wide"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 2,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "tall"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "b"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "c"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_empty_cells": {
+  "html": "<table><tr><td></td><td><p></p></td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           }
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_indented": {
+  "html": "<table>\n <tbody>\n  <tr>\n   <td> a </td>\n  </tr>\n </tbody>\n</table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "a"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_paragraphs": {
+  "html": "<table><tr><td><p>one</p><p>two</p></td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "one"
+            }
+           ]
+          },
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "two"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "image_linked": {
+  "html": "<p>Intro</p><img src=\"https://example.org/figure.png\" alt=\"Figure\">",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "https://example.org/figure.png",
+      "alt": "Figure",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    }
+   ]
+  }
+ },
+ "image_attrs": {
+  "html": "<img src=\"https://example.org/a.png\" alt=\"A\" title=\"T\" width=\"320\" height=\"200\">",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "image",
+     "attrs": {
+      "src": "https://example.org/a.png",
+      "alt": "A",
+      "title": "T",
+      "width": 320,
+      "height": 200
+     }
+    }
+   ]
+  }
+ },
+ "image_data_dropped": {
+  "html": "<p>Intro</p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"Figure\">",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "image_no_src": {
+  "html": "<p>Intro</p><img alt=\"Nothing\">",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "table_marks": {
+  "html": "<table><tr><td>see <a href=\"https://example.org\">link</a> and <em>this</em><br>next</td></tr></table>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "see "
+            },
+            {
+             "type": "text",
+             "marks": [
+              {
+               "type": "link",
+               "attrs": {
+                "href": "https://example.org",
+                "target": "_blank",
+                "rel": "noopener noreferrer nofollow",
+                "class": null,
+                "title": null
+               }
+              }
+             ],
+             "text": "link"
+            },
+            {
+             "type": "text",
+             "text": " and "
+            },
+            {
+             "type": "text",
+             "marks": [
+              {
+               "type": "italic"
+              }
+             ],
+             "text": "this"
+            },
+            {
+             "type": "hardBreak"
+            },
+            {
+             "type": "text",
+             "text": "next"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "aligned": {
+  "html": "<p style=\"text-align: center;\">c</p><h2 style=\"text-align: right\">r</h2><p style=\"text-align: justify; line-height: 1.5;\">j</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": "center",
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "c"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": "right",
+      "lineHeight": null,
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "r"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": "justify",
+      "lineHeight": "1.5"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "j"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "line_height": {
+  "html": "<p style=\"line-height: 1.5;\">tall</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": "1.5"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "tall"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "highlight": {
+  "html": "<p>a <mark>marked</mark> b</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ],
+       "text": "marked"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "text_style": {
+  "html": "<p><span style=\"font-family: Georgia; font-size: 14pt;\">serif</span> <span style=\"letter-spacing: 0.1em\">wide</span></p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "Georgia",
+          "fontSize": "14pt",
+          "letterSpacing": null
+         }
+        }
+       ],
+       "text": "serif"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "",
+          "fontSize": "",
+          "letterSpacing": "0.1em"
+         }
+        }
+       ],
+       "text": "wide"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "spans_plain": {
+  "html": "<p><span>plain</span> <span class=\"x\">cls</span></p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "plain cls"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "inline_math": {
+  "html": "<p>so <span data-latex=\"x^2\" data-type=\"inline-math\"></span> grows</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "so "
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "x^2"
+       }
+      },
+      {
+       "type": "text",
+       "text": " grows"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "block_math": {
+  "html": "<p>before</p><div data-latex=\"\\frac{a}{b}\" data-type=\"block-math\"></div><p>after</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "before"
+      }
+     ]
+    },
+    {
+     "type": "blockMath",
+     "attrs": {
+      "latex": "\\frac{a}{b}"
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "after"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "mention": {
+  "html": "<p>see <span class=\"writer-mention is-section\" data-mention=\"section\" data-id=\"section-1\" data-label=\"Readings\">@Readings</span>.</p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "see "
+      },
+      {
+       "type": "mention",
+       "attrs": {
+        "id": "section-1",
+        "label": "Readings",
+        "kind": "section"
+       }
+      },
+      {
+       "type": "text",
+       "text": "."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "ordered_start": {
+  "html": "<ol start=\"3\"><li><p>three</p></li></ol>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 3,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "three"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "code_language": {
+  "html": "<pre><code class=\"language-rust\">fn x() {}</code></pre>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": "rust"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "fn x() {}"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "link_defaults": {
+  "html": "<p><a href=\"https://example.org\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">l</a></p>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": null
+         }
+        }
+       ],
+       "text": "l"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "div_wrapper": {
+  "html": "<div><p>in a div</p></div>",
+  "json": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "in a div"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

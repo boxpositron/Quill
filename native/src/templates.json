@@ -1,0 +1,128 @@
+[
+ {
+  "id": "blank",
+  "name": "Blank document",
+  "eyebrow": "No scaffolding",
+  "description": "An empty page with one heading, ready for anything.",
+  "title": "Untitled document",
+  "heading": "Untitled document",
+  "kind": "Draft",
+  "collections": [
+   "Notes"
+  ],
+  "color": "#6a8792",
+  "content": "<h2>New section</h2><p><br></p>"
+ },
+ {
+  "id": "thesis",
+  "name": "Thesis",
+  "eyebrow": "Long-form research",
+  "description": "Title page, abstract, chapters, methodology and references.",
+  "title": "Untitled thesis",
+  "heading": "Thesis title",
+  "kind": "Thesis",
+  "collections": [
+   "Thesis"
+  ],
+  "color": "#5b6c8a",
+  "content": "<h1>Thesis title</h1><p><em>Author · Institution · Year</em></p><h2>Abstract</h2><p>Write the argument of the thesis in one paragraph: the question, the method, the finding and why it matters.</p><h2>Acknowledgements</h2><p>Thank the people and institutions whose help made this work possible.</p><h2>1. Introduction</h2><h3>1.1 Background</h3><p>Set the context and explain why the question is worth asking.</p><h3>1.2 Research question</h3><p>State the central question and the scope of the study.</p><h3>1.3 Structure of the thesis</h3><p>Signpost the chapters that follow.</p><h2>2. Literature review</h2><h3>2.1 Key debates</h3><p>Map the conversation your work joins.</p><h3>2.2 Gap in the literature</h3><p>Identify what existing work has not yet answered.</p><h2>3. Methodology</h2><h3>3.1 Research design</h3><p>Describe the approach and why it fits the question.</p><h3>3.2 Data collection</h3><p>Explain the sources, sample and instruments.</p><h3>3.3 Analysis</h3><p>Describe how the evidence will be read.</p><h3>3.4 Limitations</h3><p>Name the boundaries of the study honestly.</p><h2>4. Results</h2><p>Present the findings without interpreting them yet.</p><h2>5. Discussion</h2><p>Interpret the results against the literature and the research question.</p><h2>6. Conclusion</h2><p>Return to the question, state the contribution and suggest what follows.</p><h2>References</h2><ul><li>Add references in your department’s citation style.</li></ul><h2>Appendices</h2><p>Supporting material that would interrupt the argument if placed in the body.</p>"
+ },
+ {
+  "id": "essay",
+  "name": "Essay",
+  "eyebrow": "Argument and close reading",
+  "description": "A thesis, three movements of argument and a conclusion.",
+  "title": "Untitled essay",
+  "heading": "Essay title",
+  "kind": "Essay",
+  "collections": [
+   "Essays"
+  ],
+  "color": "#8a5a2b",
+  "content": "<h1>Essay title</h1><p><em>Author · Course · Date</em></p><h2>Introduction</h2><p>Open with the question, state the claim and signpost how the essay will argue it.</p><h2>First movement</h2><p>Develop the first part of the argument and ground it in evidence.</p><h2>Second movement</h2><p>Complicate the claim. Bring in the strongest counter-reading and answer it.</p><h2>Third movement</h2><p>Show what follows once the objection has been met.</p><h2>Conclusion</h2><p>Return to the opening claim and say what the reader should now see differently.</p><h2>Works cited</h2><ul><li>Add sources in the required citation style.</li></ul>"
+ },
+ {
+  "id": "paper",
+  "name": "Research paper",
+  "eyebrow": "Journal or conference submission",
+  "description": "Abstract, related work, method, results, limitations and references.",
+  "title": "Untitled paper",
+  "heading": "Paper title",
+  "kind": "Paper",
+  "collections": [
+   "Papers"
+  ],
+  "color": "#35597a",
+  "content": "<h1>Paper title</h1><p><em>Author · Affiliation · Conference or journal</em></p><h2>Abstract</h2><p>State the problem, the method, the main result and why it matters in one paragraph.</p><h2>Keywords</h2><p>Add four to six terms that describe the topic, method and contribution.</p><h2>1. Introduction</h2><p>Motivate the problem, state the contribution and outline the paper.</p><h2>2. Related work</h2><p>Map the closest prior work and name the gap this paper fills.</p><h2>3. Method</h2><h3>3.1 Design</h3><p>Describe the approach and the choices behind it.</p><h3>3.2 Data and materials</h3><p>Record the sources, sample and instruments.</p><h2>4. Results</h2><p>Present the findings with the tables and figures the claims rest on.</p><h2>5. Discussion</h2><p>Interpret the results and connect them back to the related work.</p><h2>6. Limitations</h2><p>Name the boundaries of the study and what they mean for the claims.</p><h2>7. Conclusion</h2><p>Restate the contribution and suggest the next question.</p><h2>References</h2><ul><li>Add references in the venue’s citation style.</li></ul>"
+ },
+ {
+  "id": "report",
+  "name": "Report",
+  "eyebrow": "Findings and recommendations",
+  "description": "Summary, context, findings, recommendations and next steps.",
+  "title": "Untitled report",
+  "heading": "Report title",
+  "kind": "Report",
+  "collections": [
+   "Reports"
+  ],
+  "color": "#3d6f6a",
+  "content": "<h1>Report title</h1><p><em>Prepared by · For · Date</em></p><h2>Executive summary</h2><p>Give the reader the finding and the recommendation in a short paragraph.</p><h2>Background</h2><p>Explain why this report exists and what it covers.</p><h2>Findings</h2><h3>Finding one</h3><p>State the evidence and what it shows.</p><h3>Finding two</h3><p>Add the second observation and its significance.</p><h2>Recommendations</h2><ul><li>Recommendation one, with an owner and a date.</li><li>Recommendation two, with the cost and the expected result.</li></ul><h2>Next steps</h2><p>Say who does what, and when the report should be reviewed.</p><h2>Appendix</h2><p>Tables, method notes and raw material.</p>"
+ },
+ {
+  "id": "proposal",
+  "name": "Proposal",
+  "eyebrow": "Plan, scope and budget",
+  "description": "Problem, approach, scope, deliverables, timeline, risks and budget.",
+  "title": "Untitled proposal",
+  "heading": "Proposal title",
+  "kind": "Proposal",
+  "collections": [
+   "Proposals"
+  ],
+  "color": "#8a4a5c",
+  "content": "<h1>Proposal title</h1><p><em>Prepared by · For · Date</em></p><h2>Problem</h2><p>Describe the problem, who it affects and why it is worth solving now.</p><h2>Approach</h2><p>Explain the method, the reasoning behind it and what makes it credible.</p><h2>Scope</h2><p>State what is included and, just as clearly, what is not.</p><h2>Deliverables</h2><ul><li>Deliverable one, with the form it takes.</li><li>Deliverable two, with the standard it must meet.</li></ul><h2>Timeline</h2><p>Lay out the phases, the milestones and the dates each one lands on.</p><h2>Risks</h2><p>Name the main risks, how likely they are and how the plan handles them.</p><h2>Budget</h2><p>Give the total, the main lines and what each one buys.</p>"
+ },
+ {
+  "id": "cv",
+  "name": "CV / résumé",
+  "eyebrow": "Professional profile",
+  "description": "Contact details, summary, experience, education and skills.",
+  "title": "Untitled CV",
+  "heading": "Full name",
+  "kind": "CV",
+  "collections": [
+   "CVs"
+  ],
+  "color": "#4f6b57",
+  "content": "<h1>Full name</h1><p><em>email@example.com · phone · city · website</em></p><h2>Professional summary</h2><p>Two or three lines on the work you do, the value you bring and the role you are looking for.</p><h2>Experience</h2><h3>Job title — Company</h3><p><em>Start — Present · Location</em></p><ul><li>Lead with the result, then the action that produced it.</li><li>Use numbers where they are honest: scope, time, revenue, users.</li></ul><h3>Previous role — Company</h3><p><em>Dates · Location</em></p><ul><li>One achievement the reader can verify or discuss.</li></ul><h2>Education</h2><h3>Qualification — Institution</h3><p><em>Year</em></p><h2>Skills</h2><p>Tools, methods and languages that matter for this role.</p><h2>Selected projects</h2><p>Optional: two projects with a line on the problem and the outcome.</p><h2>Certifications</h2><p>Optional: issuer and year.</p>"
+ },
+ {
+  "id": "notes",
+  "name": "Meeting notes",
+  "eyebrow": "Fast capture",
+  "description": "Attendees, agenda, decisions and action items.",
+  "title": "Untitled meeting notes",
+  "heading": "Meeting notes",
+  "kind": "Notes",
+  "collections": [
+   "Notes"
+  ],
+  "color": "#7a5c9e",
+  "content": "<h1>Meeting notes</h1><p><em>Date · Time · Location</em></p><h2>Attendees</h2><ul><li>Name — role</li></ul><h2>Agenda</h2><ul><li>Item one</li><li>Item two</li></ul><h2>Notes</h2><p>Capture decisions and the reasoning behind them, not a transcript.</p><h2>Decisions</h2><ul><li>What was agreed.</li></ul><h2>Action items</h2><ul><li>Owner — action — due date.</li></ul>"
+ },
+ {
+  "id": "chapter",
+  "name": "Book chapter",
+  "eyebrow": "Long-form manuscript",
+  "description": "Chapter opening, scenes or sections, and a closing turn.",
+  "title": "Untitled chapter",
+  "heading": "Chapter title",
+  "kind": "Chapter",
+  "collections": [
+   "Chapters"
+  ],
+  "color": "#6a4a3a",
+  "content": "<h1>Chapter title</h1><p><em>Book title</em></p><p>Open in a scene, a voice or a question. Give the reader a reason to turn the page.</p><h2>Section one</h2><p>Develop the first movement of the chapter.</p><h2>Section two</h2><p>Turn the argument or the story.</p><h2>Section three</h2><p>Land the chapter somewhere the next one can begin.</p>"
+ }
+]

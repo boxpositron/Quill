@@ -1,0 +1,3004 @@
+[
+ {
+  "name": "table_in_empty_paragraph",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "table_at_end_of_paragraph",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "table_mid_paragraph",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "text_then_table",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<p>Before the table</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Before the table"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After it"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "linked_image",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<img src=\"https://example.org/figure.png\" alt=\"Figure\">",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "https://example.org/figure.png",
+      "alt": "Figure",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "data_image",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"Figure\">",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "rule",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<hr>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "mixed_mid",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After itduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "mixed_end_of_line",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After it"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "table_then_text_mid",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After itduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "text_then_table_mid",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "mixed_start_of_line",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After itOutro"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "bold_text",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<b>bold</b> words",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "text": " wordsduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "hard_break_mixed_after",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "One"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "Two"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "One"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "T"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After itwo"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "hard_break_mixed_before",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "One"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "Two"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 3,
+  "html": "<p><b>Before</b> and plain</p><table><tbody><tr><th><p>Site</p></th><th><p>Lux</p></th></tr><tr><td><p>North</p></td><td><p>41</p></td></tr></tbody></table><p>After it</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "On"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Before"
+      },
+      {
+       "type": "text",
+       "text": " and plain"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "After ite"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "Two"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "word_paragraphs",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p class=MsoNormal><b><span style='font-size:14.0pt'>Bold big</span></b> text<o:p></o:p></p><p class=MsoNormal><i>Second</i> line</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "",
+          "fontSize": "14.0pt",
+          "letterSpacing": null
+         }
+        },
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Bold big"
+      },
+      {
+       "type": "text",
+       "text": " text"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "Second"
+      },
+      {
+       "type": "text",
+       "text": " lineduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "heading_and_list",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<h2>Head</h2><ul><li><p>one</p></li><li><p>two</p></li></ul>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "IntroHead"
+      }
+     ]
+    },
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "one"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "twoduction"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "inline_marks",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<mark>marked</mark> <span style=\"color: #aa3300\">red</span> <u>under</u> <s>gone</s> <code>x</code>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ],
+       "text": "marked"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "",
+          "fontSize": "",
+          "letterSpacing": null
+         }
+        }
+       ],
+       "text": "red"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "underline"
+        }
+       ],
+       "text": "under"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "strike"
+        }
+       ],
+       "text": "gone"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ],
+       "text": "x"
+      },
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "link",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<a href=\"https://example.org/a\">a link</a> after",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org/a",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": null
+         }
+        }
+       ],
+       "text": "a link"
+      },
+      {
+       "type": "text",
+       "text": " afterduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "styled_cells",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "at": 8,
+  "html": "<table><tbody><tr><td style=\"background:#eee\"><b>A</b></td><td>B</td></tr></tbody></table>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "marks": [
+              {
+               "type": "bold"
+              }
+             ],
+             "text": "A"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "B"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "google_docs",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<meta charset=\"utf-8\"><b style=\"font-weight:normal;\" id=\"docs-internal-guid-1\"><p dir=\"ltr\"><span style=\"font-weight:700\">Bold</span><span> normal</span></p><p dir=\"ltr\"><span style=\"font-style:italic\">Second</span></p></b>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "",
+          "fontSize": "",
+          "letterSpacing": null
+         }
+        },
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "Bold"
+      },
+      {
+       "type": "text",
+       "text": " normal"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "",
+          "fontSize": "",
+          "letterSpacing": null
+         }
+        },
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "Second"
+      },
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "quote_paste",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<blockquote><p>quoted</p></blockquote>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Introquotedduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "code_paste",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<pre><code>let x = 1;</code></pre>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Introlet x = 1;duction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "heading_only",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<h2>Head</h2>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "IntroHeadduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "list_first",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<ul><li><p>one</p></li><li><p>two</p></li></ul><p>after</p>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Introone"
+      }
+     ]
+    },
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "two"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "afterduction"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "quote_last",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<p>before</p><blockquote><p>quoted</p></blockquote>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Introbefore"
+      }
+     ]
+    },
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "quotedduction"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "list_only",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "at": 6,
+  "html": "<ol><li><p>one</p></li><li><p>two</p></li></ol>",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Introone"
+      }
+     ]
+    },
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 1,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "twoduction"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ }
+]

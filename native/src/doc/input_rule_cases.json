@@ -1,0 +1,668 @@
+[
+ {
+  "typed": "# Title",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 1
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Title"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "## Section",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Section"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "### Part",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 3
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Part"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "- item",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "item"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "* item",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "item"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "1. first",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 1,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "first"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "> quoted",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "quoted"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "``` code",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "code"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "---",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a **bold** b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a *it* b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "it"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a ~~gone~~ b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "strike"
+        }
+       ],
+       "text": "gone"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a `code` b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ],
+       "text": "code"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a ==mark== b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ],
+       "text": "mark"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "[ ] task",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "[ ] task"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "1) first",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "1) first"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "3. third",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 3,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "third"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a __bold__ b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a _it_ b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "it"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "a == no== b",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ],
+       "text": " no"
+      },
+      {
+       "type": "text",
+       "text": " b"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "typed": "```js x",
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": "js"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "x"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ }
+]

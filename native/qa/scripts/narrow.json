@@ -1,0 +1,19 @@
+{
+ "events": [
+  {
+   "t": 0.8,
+   "type": "tap",
+   "key": "toggle-assistant"
+  },
+  {
+   "t": 1.8,
+   "type": "mark",
+   "name": "drawer"
+  },
+  {
+   "t": 2,
+   "type": "mark",
+   "name": "end"
+  }
+ ]
+}

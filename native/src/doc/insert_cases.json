@@ -1,0 +1,1228 @@
+[
+ {
+  "name": "setImage_empty_paragraph",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 8
+  }
+ },
+ {
+  "name": "setImage_end_of_paragraph",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 8
+  }
+ },
+ {
+  "name": "setImage_start_of_paragraph",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setImage_mid_paragraph",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setImage_end_of_last_paragraph",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 8
+  }
+ },
+ {
+  "name": "setImage_selection",
+  "command": "setImage",
+  "args": {
+   "src": "data:image/png;base64,iVBORw0KGgo=",
+   "alt": "figure.png"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 3,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "In"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,iVBORw0KGgo=",
+      "alt": "figure.png",
+      "title": null,
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 6,
+   "to": 6
+  }
+ },
+ {
+  "name": "setHorizontalRule_empty_paragraph",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setHorizontalRule_end_of_paragraph",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setHorizontalRule_start_of_paragraph",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setHorizontalRule_mid_paragraph",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setHorizontalRule_end_of_last_paragraph",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "setHorizontalRule_selection",
+  "command": "setHorizontalRule",
+  "args": null,
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 3,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "In"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 6,
+   "to": 6
+  }
+ },
+ {
+  "name": "insertInlineMath_empty_paragraph",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "insertInlineMath_end_of_paragraph",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 7
+  }
+ },
+ {
+  "name": "insertInlineMath_start_of_paragraph",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 8,
+  "to": 8,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      },
+      {
+       "type": "text",
+       "text": "Outro"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 9,
+   "to": 9
+  }
+ },
+ {
+  "name": "insertInlineMath_mid_paragraph",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      },
+      {
+       "type": "text",
+       "text": "duction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 7
+  }
+ },
+ {
+  "name": "insertInlineMath_end_of_last_paragraph",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 6,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Intro"
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 7,
+   "to": 7
+  }
+ },
+ {
+  "name": "insertInlineMath_selection",
+  "command": "insertInlineMath",
+  "args": {
+   "latex": "E = mc^2"
+  },
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "Introduction"
+      }
+     ]
+    }
+   ]
+  },
+  "from": 3,
+  "to": 6,
+  "ok": true,
+  "after": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "In"
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "E = mc^2"
+       }
+      },
+      {
+       "type": "text",
+       "text": "troduction"
+      }
+     ]
+    }
+   ]
+  },
+  "caret": {
+   "from": 4,
+   "to": 7
+  }
+ }
+]

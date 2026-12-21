@@ -1,0 +1,6 @@
+{"events": [
+  {"t": 0.5, "type": "mark", "name": "welcome"},
+  {"t": 0.8, "type": "tap", "key": "onboarding-start"},
+  {"t": 1.8, "type": "mark", "name": "look"},
+  {"t": 2.2, "type": "mark", "name": "end"}
+]}
