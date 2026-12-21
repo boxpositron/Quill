@@ -21,7 +21,6 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use tauri::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -364,8 +363,9 @@ fn parse_profile(value: &serde_json::Value) -> AppResult<DropboxProfile> {
     if value.get("disabled").and_then(|value| value.as_bool()) == Some(true) {
         return Err(AppError::Other("this Dropbox account is disabled".into()));
     }
-    let account_id = nonempty_string(value.get("account_id"))
-        .ok_or_else(|| AppError::Other("Dropbox returned an account profile without an id".into()))?;
+    let account_id = nonempty_string(value.get("account_id")).ok_or_else(|| {
+        AppError::Other("Dropbox returned an account profile without an id".into())
+    })?;
     let email = nonempty_string(value.get("email"));
     let display_name = nonempty_string(value.pointer("/name/display_name"))
         .or_else(|| nonempty_string(value.pointer("/name/familiar_name")))
@@ -426,13 +426,11 @@ async fn read_credential(pool: &SqlitePool) -> AppResult<Option<StoredCredential
     if !meta.has_credential {
         return Ok(None);
     }
-    let raw = secrets::read_for_job(CONNECTOR_ID)
-        .await
-        .map_err(|error| {
-            AppError::Keyring(format!(
-                "could not read the stored Dropbox credential: {error}"
-            ))
-        })?;
+    let raw = secrets::read_for_job(CONNECTOR_ID).await.map_err(|error| {
+        AppError::Keyring(format!(
+            "could not read the stored Dropbox credential: {error}"
+        ))
+    })?;
     let credential: StoredCredential = serde_json::from_str(&raw).map_err(|error| {
         AppError::Other(format!(
             "the stored Dropbox credential could not be read ({error}); \
@@ -555,9 +553,7 @@ async fn fetch_profile(
         .body("null")
         .send()
         .await
-        .map_err(|error| {
-            ProfileFailure::Failed(format!("could not reach Dropbox: {error}"))
-        })?;
+        .map_err(|error| ProfileFailure::Failed(format!("could not reach Dropbox: {error}")))?;
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
     if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -566,9 +562,7 @@ async fn fetch_profile(
     }
     if !status.is_success() {
         let reason = parse_error_reason(&body, "Dropbox rejected the account request");
-        return Err(ProfileFailure::Failed(format!(
-            "{reason} (HTTP {status})"
-        )));
+        return Err(ProfileFailure::Failed(format!("{reason} (HTTP {status})")));
     }
     let value: serde_json::Value = serde_json::from_str(&body).map_err(|error| {
         ProfileFailure::Failed(format!(
@@ -641,12 +635,9 @@ async fn wait_for_code(
     callback_path: &str,
 ) -> AppResult<String> {
     loop {
-        let (mut stream, _) = listener
-            .accept()
-            .await
-            .map_err(|error| {
-                AppError::Other(format!("the Dropbox sign-in listener stopped: {error}"))
-            })?;
+        let (mut stream, _) = listener.accept().await.map_err(|error| {
+            AppError::Other(format!("the Dropbox sign-in listener stopped: {error}"))
+        })?;
         let mut buffer = vec![0u8; 8192];
         let read = stream.read(&mut buffer).await.unwrap_or(0);
         let request = String::from_utf8_lossy(&buffer[..read]);
@@ -798,7 +789,12 @@ pub async fn status(pool: &SqlitePool) -> AppResult<DropboxStatus> {
     }
 }
 
-pub async fn connect(_app: &tauri::AppHandle, pool: &SqlitePool) -> AppResult<DropboxStatus> {
+/// Runs the PKCE sign-in: `open_url` shows the authorization page in the
+/// reader's browser, and the code comes back to a loopback listener.
+pub async fn connect(
+    pool: &SqlitePool,
+    open_url: impl FnOnce(&str) -> Result<(), String>,
+) -> AppResult<DropboxStatus> {
     let config = DropboxConfig::from_env()?;
     let redirect = config.redirect()?;
     let listener = TcpListener::bind((redirect.bind_host.as_str(), redirect.port))
@@ -829,13 +825,8 @@ pub async fn connect(_app: &tauri::AppHandle, pool: &SqlitePool) -> AppResult<Dr
     let verifier = verifier();
     let challenge = challenge(&verifier);
     let state = state_token();
-    let url = auth_url(
-        &config.app_key,
-        &redirect.uri,
-        &challenge,
-        &state,
-    )?;
-    tauri_plugin_opener::open_url(url, None::<&str>)
+    let url = auth_url(&config.app_key, &redirect.uri, &challenge, &state)?;
+    open_url(&url)
         .map_err(|error| AppError::Other(format!("could not open the browser: {error}")))?;
 
     let code = tokio::time::timeout(
@@ -915,9 +906,7 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<DropboxTestResult> 
         };
         match refresh_credential(&client, config, &credential, now).await {
             Ok(updated) => {
-                if let Err(error) = save_credential(pool, &updated).await {
-                    return Err(error);
-                }
+                save_credential(pool, &updated).await?;
                 credential = updated;
                 refreshed = true;
             }
@@ -942,9 +931,7 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<DropboxTestResult> 
             };
             match refresh_credential(&client, config, &credential, now).await {
                 Ok(updated) => {
-                    if let Err(error) = save_credential(pool, &updated).await {
-                        return Err(error);
-                    }
+                    save_credential(pool, &updated).await?;
                     credential = updated;
                     profile_result = fetch_profile(&client, &credential.access_token).await;
                 }
@@ -985,39 +972,6 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<DropboxTestResult> 
         email: profile.email,
         checked_at: Utc::now().to_rfc3339(),
     })
-}
-
-// ---------------------------------------------------------------------------
-// Tauri commands
-// ---------------------------------------------------------------------------
-
-#[tauri::command]
-pub async fn connector_dropbox_status(
-    state: State<'_, crate::AppState>,
-) -> AppResult<DropboxStatus> {
-    status(&state.pool).await
-}
-
-#[tauri::command]
-pub async fn connector_dropbox_connect(
-    app: tauri::AppHandle,
-    state: State<'_, crate::AppState>,
-) -> AppResult<DropboxStatus> {
-    connect(&app, &state.pool).await
-}
-
-#[tauri::command]
-pub async fn connector_dropbox_disconnect(
-    state: State<'_, crate::AppState>,
-) -> AppResult<()> {
-    disconnect(&state.pool).await
-}
-
-#[tauri::command]
-pub async fn connector_dropbox_test(
-    state: State<'_, crate::AppState>,
-) -> AppResult<DropboxTestResult> {
-    test_connection(&state.pool).await
 }
 
 #[cfg(test)]
@@ -1085,7 +1039,10 @@ mod tests {
         assert_eq!(parsed.host_str(), Some("www.dropbox.com"));
         assert_eq!(parsed.path(), "/oauth2/authorize");
         let pairs: HashMap<String, String> = parsed.query_pairs().into_owned().collect();
-        assert_eq!(pairs.get("client_id").map(String::as_str), Some("my-app-key"));
+        assert_eq!(
+            pairs.get("client_id").map(String::as_str),
+            Some("my-app-key")
+        );
         assert_eq!(pairs.get("response_type").map(String::as_str), Some("code"));
         assert_eq!(
             pairs.get("redirect_uri").map(String::as_str),
@@ -1128,7 +1085,8 @@ mod tests {
 
     #[test]
     fn configured_secrets_are_included_in_token_requests() {
-        let exchange = code_exchange_form("auth-code", "verifier-value", &config(Some("app-secret")));
+        let exchange =
+            code_exchange_form("auth-code", "verifier-value", &config(Some("app-secret")));
         assert!(exchange
             .iter()
             .any(|(key, value)| *key == "client_secret" && value == "app-secret"));

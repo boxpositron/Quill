@@ -506,7 +506,7 @@ mod tests {
             .connect_with(options)
             .await
             .expect("open in-memory database");
-        sqlx::migrate!("./migrations")
+        sqlx::migrate!("../src-tauri/migrations")
             .run(&pool)
             .await
             .expect("migrations");

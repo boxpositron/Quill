@@ -186,6 +186,104 @@ impl Supervisor {
     }
 }
 
+pub const STOPPED: &str = "stopped";
+pub const STARTING: &str = "starting";
+pub const READY: &str = "ready";
+pub const FAILED: &str = "failed";
+
+/// What the windows are told about the sidecar, on every transition.
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineStatus {
+    pub state: String,
+    pub detail: String,
+}
+
+pub fn stopped() -> PipelineStatus {
+    PipelineStatus {
+        state: STOPPED.to_string(),
+        detail: "the pipeline is not running".to_string(),
+    }
+}
+
+/// Report the truth at call time rather than the last known transition: the
+/// sidecar can die on its own, and a status cached from mount time would keep
+/// promising a pipeline that is no longer there.
+pub async fn status(supervisor: &Supervisor) -> PipelineStatus {
+    let base = crate::chat::base_url();
+    let Some(python) = supervisor.running().await else {
+        return stopped();
+    };
+    if serving(&base).await {
+        PipelineStatus {
+            state: READY.to_string(),
+            detail: format!("{} is serving {base}", python.display()),
+        }
+    } else {
+        PipelineStatus {
+            state: STARTING.to_string(),
+            detail: format!("{} is not answering yet", python.display()),
+        }
+    }
+}
+
+/// Start the sidecar unless something already answers `/health`, as both apps do
+/// before a call that needs it (chat, completions, conversion, verify, transcription).
+///
+/// Chat is the one path that can be reached without the old thesis-run card, so
+/// it is also the one that must not silently fall through to the direct provider
+/// just because nobody remembered to press Start. A missing or broken sidecar is
+/// still allowed to fall back; this only gives it the chance to be used.
+pub async fn ensure_started(supervisor: &Supervisor, data: &Path) -> Result<(), String> {
+    // Configure first: a bundled app claims a fresh loopback port so an
+    // orphaned sidecar from an older build cannot be mistaken for this one.
+    configure_bundled(data).map_err(|err| err.to_string())?;
+    let base = crate::chat::base_url();
+    if serving(&base).await {
+        return Ok(());
+    }
+    supervisor.start(&base).await
+}
+
+/// Point a packaged run at its bundled sidecar and the app-data workspace `data`.
+pub fn configure_bundled(data: &Path) -> AppResult<()> {
+    let database = data.join("database");
+    std::fs::create_dir_all(&database)
+        .map_err(|err| AppError::Other(format!("cannot create {}: {err}", database.display())))?;
+
+    // Usage and session rows must live in the app-data directory, not beside
+    // the executable. On Windows the install tree is read-only or replaced on
+    // update, which is why token usage appeared to reset on every launch.
+    if std::env::var("QUILL_DB_PATH")
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
+        std::env::set_var("QUILL_DB_PATH", database.join("quill.db"));
+    }
+
+    let Some(binary) = bundled_binary() else {
+        return Ok(());
+    };
+    // A port that survives a crash is also a port the next build can inherit.
+    // The packaged app owns a fresh loopback port for its own sidecar; dev
+    // keeps the conventional 8000 and may still adopt an external sidecar.
+    let configured = std::env::var("QUILL_API_URL").unwrap_or_default();
+    if configured.trim().is_empty() {
+        if let Some(port) = free_loopback_port() {
+            std::env::set_var("QUILL_API_URL", format!("http://127.0.0.1:{port}"));
+        }
+    }
+    std::env::set_var("QUILL_SIDECAR_BIN", &binary);
+    std::env::set_var("QUILL_PIPELINE_ROOT", data);
+    Ok(())
+}
+
+fn free_loopback_port() -> Option<u16> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    listener.local_addr().ok().map(|address| address.port())
+}
+
 /// Is something answering `/health` at `base`?
 ///
 /// Deliberately independent of the child handle: a sidecar can outlive the app
@@ -268,7 +366,7 @@ fn spawn_binary(binary: &Path, root: &Path, port: &str) -> std::io::Result<Child
 /// The sidecar Tauri copies beside the main executable for a bundled build.
 ///
 /// Development has no such file and falls through to the project venv.
-pub(crate) fn bundled_binary() -> Option<PathBuf> {
+pub fn bundled_binary() -> Option<PathBuf> {
     bundled_tool("quill-sidecar")
 }
 
@@ -277,7 +375,7 @@ pub(crate) fn bundled_binary() -> Option<PathBuf> {
 /// SearXNG is shipped the same way, so both tools share the lookup: the bare
 /// name Tauri writes when it bundles, and the target-suffixed name a local
 /// `target/<profile>` can still hold next to a hand-copied build.
-pub(crate) fn bundled_tool(tool: &str) -> Option<PathBuf> {
+pub fn bundled_tool(tool: &str) -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     for name in [tool.to_string(), format!("{tool}.exe")] {
         let candidate = dir.join(name);

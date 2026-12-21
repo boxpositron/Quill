@@ -13,7 +13,7 @@ async fn test_pool() -> SqlitePool {
         .connect_with(options)
         .await
         .expect("open in-memory database");
-    sqlx::migrate!("./migrations")
+    sqlx::migrate!("../src-tauri/migrations")
         .run(&pool)
         .await
         .expect("apply migrations");
@@ -396,8 +396,8 @@ async fn operations_on_a_provider_that_does_not_exist_are_reported() {
 // The migration
 // ---------------------------------------------------------------------------
 
-const MIGRATION: &str = include_str!("../../migrations/0005_providers.sql");
-const MIGRATION_ROLES: &str = include_str!("../../migrations/0007_provider_roles.sql");
+const MIGRATION: &str = include_str!("../../../src-tauri/migrations/0005_providers.sql");
+const MIGRATION_ROLES: &str = include_str!("../../../src-tauri/migrations/0007_provider_roles.sql");
 
 /// The exact column shape. This is the test that catches a migration which
 /// applied successfully but produced a table the module cannot read -- a
@@ -502,7 +502,7 @@ async fn applying_the_migrations_twice_changes_nothing() {
     let pool = test_pool().await;
     create(&pool, named("openai")).await.expect("create");
 
-    sqlx::migrate!("./migrations")
+    sqlx::migrate!("../src-tauri/migrations")
         .run(&pool)
         .await
         .expect("a second run must be a no-op, not an error");

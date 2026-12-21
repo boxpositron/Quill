@@ -37,6 +37,7 @@ impl From<keyring::Error> for AppError {
     }
 }
 
+#[cfg(feature = "tauri")]
 impl From<tauri::Error> for AppError {
     fn from(value: tauri::Error) -> Self {
         AppError::Other(value.to_string())

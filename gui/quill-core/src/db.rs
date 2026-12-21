@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{AppError, AppResult};
 
-static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../src-tauri/migrations");
 
 /// Applies pending schema migrations to an existing pool.
 ///
@@ -29,10 +29,14 @@ pub fn database_path() -> AppResult<PathBuf> {
 }
 
 pub async fn init_pool() -> AppResult<SqlitePool> {
-    let path = database_path()?;
+    init_pool_at(&database_path()?).await
+}
 
+/// Opens (creating if needed) and migrates the database at `path`, with the
+/// same connection settings as the canonical one.
+pub async fn init_pool_at(path: &std::path::Path) -> AppResult<SqlitePool> {
     let options = SqliteConnectOptions::new()
-        .filename(&path)
+        .filename(path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Full)

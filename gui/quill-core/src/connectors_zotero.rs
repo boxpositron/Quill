@@ -17,7 +17,6 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 
-use crate::commands::SharedState;
 use crate::error::{AppError, AppResult};
 use crate::secrets;
 
@@ -545,13 +544,12 @@ async fn load_stored_credential() -> AppResult<StoredCredential> {
 }
 
 // ---------------------------------------------------------------------------
-// Tauri commands
+// Operations
 // ---------------------------------------------------------------------------
 
 /// Returns the stored connection summary without ever exposing the API key.
-#[tauri::command]
-pub async fn connector_zotero_status(state: SharedState<'_>) -> AppResult<ZoteroStatus> {
-    let secret_status = secrets::status(&state.pool, CONNECTOR_ID).await?;
+pub async fn status(pool: &sqlx::SqlitePool) -> AppResult<ZoteroStatus> {
+    let secret_status = secrets::status(pool, CONNECTOR_ID).await?;
     if !secret_status.has_credential {
         return Ok(ZoteroStatus::disconnected());
     }
@@ -573,9 +571,8 @@ pub async fn connector_zotero_status(state: SharedState<'_>) -> AppResult<Zotero
 /// and stores the credential in the OS keyring. `user_id` is optional: when
 /// omitted it is detected from the key. `library_type` defaults to "user";
 /// pass "group" with a numeric `library_id` to point at a group library.
-#[tauri::command]
-pub async fn connector_zotero_connect(
-    state: SharedState<'_>,
+pub async fn connect(
+    pool: &sqlx::SqlitePool,
     api_key: String,
     user_id: Option<i64>,
     library_type: Option<String>,
@@ -664,7 +661,7 @@ pub async fn connector_zotero_connect(
     };
     let serialized = serde_json::to_string(&stored)
         .map_err(|error| AppError::Other(format!("cannot save Zotero credentials: {error}")))?;
-    let secret_status = secrets::set(&state.pool, CONNECTOR_ID, &serialized).await?;
+    let secret_status = secrets::set(pool, CONNECTOR_ID, &serialized).await?;
 
     Ok(ZoteroStatus {
         connected: true,
@@ -676,14 +673,12 @@ pub async fn connector_zotero_connect(
     })
 }
 
-#[tauri::command]
-pub async fn connector_zotero_disconnect(state: SharedState<'_>) -> AppResult<()> {
-    secrets::delete(&state.pool, CONNECTOR_ID).await
+pub async fn disconnect(pool: &sqlx::SqlitePool) -> AppResult<()> {
+    secrets::delete(pool, CONNECTOR_ID).await
 }
 
 /// Re-validates the stored credential against Zotero without modifying it.
-#[tauri::command]
-pub async fn connector_zotero_test(_state: SharedState<'_>) -> AppResult<ZoteroTestResult> {
+pub async fn test_connection() -> AppResult<ZoteroTestResult> {
     let stored = load_stored_credential().await?;
     let client = zotero_client()?;
     let info = fetch_key_info(&client, &stored.api_key).await?;
@@ -732,9 +727,7 @@ pub async fn connector_zotero_test(_state: SharedState<'_>) -> AppResult<ZoteroT
 }
 
 /// Lists top-level references in the connected library (paginated).
-#[tauri::command]
-pub async fn connector_zotero_items(
-    _state: SharedState<'_>,
+pub async fn items(
     limit: Option<u32>,
     start: Option<u32>,
     query: Option<String>,
@@ -762,8 +755,7 @@ pub async fn connector_zotero_items(
 }
 
 /// Lists the personal library and any group libraries visible to the key.
-#[tauri::command]
-pub async fn connector_zotero_libraries(_state: SharedState<'_>) -> AppResult<Vec<ZoteroLibrary>> {
+pub async fn libraries() -> AppResult<Vec<ZoteroLibrary>> {
     let stored = load_stored_credential().await?;
     let client = zotero_client()?;
     let url = reqwest::Url::parse_with_params(

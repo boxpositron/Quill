@@ -37,7 +37,6 @@ use std::time::Duration;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use tauri::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -200,7 +199,12 @@ fn is_sandbox_requested() -> bool {
         }
     }
     env_value("QUILL_ORCID_SANDBOX")
-        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -249,11 +253,16 @@ fn redirect_from_env() -> AppResult<RedirectTarget> {
         }
     }
     let port = match env_value("QUILL_ORCID_REDIRECT_PORT") {
-        Some(raw) if !raw.trim().is_empty() => raw.trim().parse::<u16>().ok().filter(|p| *p > 0).ok_or_else(|| {
-            AppError::Other(
-                "QUILL_ORCID_REDIRECT_PORT must be a port number between 1 and 65535.".into(),
-            )
-        })?,
+        Some(raw) if !raw.trim().is_empty() => raw
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p > 0)
+            .ok_or_else(|| {
+                AppError::Other(
+                    "QUILL_ORCID_REDIRECT_PORT must be a port number between 1 and 65535.".into(),
+                )
+            })?,
         _ => DEFAULT_REDIRECT_PORT,
     };
     Ok(RedirectTarget {
@@ -326,7 +335,11 @@ fn build_auth_url(
     Ok(url.to_string())
 }
 
-fn classify_callback(url: &reqwest::Url, expected_path: &str, expected_state: &str) -> CallbackOutcome {
+fn classify_callback(
+    url: &reqwest::Url,
+    expected_path: &str,
+    expected_state: &str,
+) -> CallbackOutcome {
     if url.path() != expected_path {
         return CallbackOutcome::NotCallback;
     }
@@ -370,9 +383,7 @@ fn string_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> 
 
 fn jwt_payload_claims(token: &str) -> Option<serde_json::Value> {
     let payload = token.split('.').nth(1)?;
-    let decoded = URL_SAFE_NO_PAD
-        .decode(payload.trim_end_matches('='))
-        .ok()?;
+    let decoded = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
     serde_json::from_slice::<serde_json::Value>(&decoded).ok()
 }
 
@@ -420,14 +431,12 @@ fn parse_token_response(value: &serde_json::Value) -> AppResult<ParsedToken> {
             "ORCID returned an ORCID iD Quill could not understand: {raw_orcid}"
         ))
     })?;
-    let name = string_field(value, "name")
-        .map(str::to_string)
-        .or_else(|| {
-            id_claims
-                .as_ref()
-                .and_then(|claims| string_field(claims, "name"))
-                .map(str::to_string)
-        });
+    let name = string_field(value, "name").map(str::to_string).or_else(|| {
+        id_claims
+            .as_ref()
+            .and_then(|claims| string_field(claims, "name"))
+            .map(str::to_string)
+    });
     let refresh_token = string_field(value, "refresh_token").map(str::to_string);
     let token_type = string_field(value, "token_type").map(str::to_string);
     let scope = string_field(value, "scope").map(str::to_string);
@@ -583,7 +592,9 @@ async fn post_token(
         .form(form)
         .send()
         .await
-        .map_err(|error| AppError::Other(format!("could not reach ORCID's token endpoint: {error}")))?;
+        .map_err(|error| {
+            AppError::Other(format!("could not reach ORCID's token endpoint: {error}"))
+        })?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
     let body: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
@@ -628,7 +639,9 @@ async fn refresh_stored_credential(
         .as_deref()
         .filter(|token| !token.is_empty())
         .ok_or_else(|| {
-            AppError::Other("the stored ORCID credential has no refresh token; reconnect ORCID".into())
+            AppError::Other(
+                "the stored ORCID credential has no refresh token; reconnect ORCID".into(),
+            )
         })?;
     let body = post_token(
         client,
@@ -711,10 +724,9 @@ async fn wait_for_code(
     expected_state: &str,
 ) -> AppResult<String> {
     loop {
-        let (mut stream, _) = listener
-            .accept()
-            .await
-            .map_err(|error| AppError::Other(format!("the ORCID sign-in listener stopped: {error}")))?;
+        let (mut stream, _) = listener.accept().await.map_err(|error| {
+            AppError::Other(format!("the ORCID sign-in listener stopped: {error}"))
+        })?;
         let mut buffer = vec![0u8; 8192];
         let read = stream.read(&mut buffer).await.unwrap_or(0);
         let request = String::from_utf8_lossy(&buffer[..read]);
@@ -729,7 +741,12 @@ async fn wait_for_code(
         };
         match classify_callback(&url, expected_path, expected_state) {
             CallbackOutcome::NotCallback => {
-                let _ = write_page(&mut stream, false, "That address is not a Quill ORCID sign-in.").await;
+                let _ = write_page(
+                    &mut stream,
+                    false,
+                    "That address is not a Quill ORCID sign-in.",
+                )
+                .await;
             }
             CallbackOutcome::Waiting => {
                 let _ = write_page(
@@ -808,39 +825,6 @@ async fn load_credential() -> AppResult<StoredCredential> {
 }
 
 // ---------------------------------------------------------------------------
-// Tauri commands
-// ---------------------------------------------------------------------------
-
-/// Public status: whether connected and the non-secret profile summary.
-#[tauri::command]
-pub async fn connector_orcid_status(state: State<'_, crate::AppState>) -> AppResult<ConnectorStatus> {
-    status(&state.pool).await
-}
-
-/// Runs the ORCID OAuth authorization-code flow in the system browser and
-/// stores the resulting credential in the OS keyring.
-#[tauri::command]
-pub async fn connector_orcid_connect(
-    state: State<'_, crate::AppState>,
-) -> AppResult<ConnectorStatus> {
-    connect(&state.pool).await
-}
-
-/// Deletes the stored ORCID credential from the OS keyring.
-#[tauri::command]
-pub async fn connector_orcid_disconnect(state: State<'_, crate::AppState>) -> AppResult<()> {
-    disconnect(&state.pool).await
-}
-
-/// Validates the stored ORCID credential against the public ORCID API.
-#[tauri::command]
-pub async fn connector_orcid_test(
-    state: State<'_, crate::AppState>,
-) -> AppResult<ConnectorTestResult> {
-    test_connection(&state.pool).await
-}
-
-// ---------------------------------------------------------------------------
 // Flow implementation
 // ---------------------------------------------------------------------------
 
@@ -862,7 +846,12 @@ pub async fn status(pool: &SqlitePool) -> AppResult<ConnectorStatus> {
     }
 }
 
-pub async fn connect(pool: &SqlitePool) -> AppResult<ConnectorStatus> {
+/// Runs the ORCID OAuth authorization-code flow: `open_url` shows the sign-in
+/// page in the reader's browser, and the credential is stored in the OS keyring.
+pub async fn connect(
+    pool: &SqlitePool,
+    open_url: impl FnOnce(&str) -> Result<(), String>,
+) -> AppResult<ConnectorStatus> {
     // Validate configuration before opening a browser or a port, so a missing
     // client id is an immediate, actionable error rather than a half-finished
     // sign-in.
@@ -876,7 +865,7 @@ pub async fn connect(pool: &SqlitePool) -> AppResult<ConnectorStatus> {
         &config.scope,
         &state,
     )?;
-    tauri_plugin_opener::open_url(auth_url, None::<&str>)
+    open_url(&auth_url)
         .map_err(|error| AppError::Other(format!("could not open the browser: {error}")))?;
 
     let code = tokio::time::timeout(
@@ -906,14 +895,24 @@ pub async fn connect(pool: &SqlitePool) -> AppResult<ConnectorStatus> {
     // Enrich the display name from the person record. The authenticated ORCID
     // iD from the token response is already authoritative; a transient profile
     // read failure should not discard a completed authorization.
-    match fetch_person(&client, config.endpoints.api, &credential.orcid, &credential.access_token).await {
+    match fetch_person(
+        &client,
+        config.endpoints.api,
+        &credential.orcid,
+        &credential.access_token,
+    )
+    .await
+    {
         Ok(person) => {
             if let Some(name) = display_name_from_person(&person) {
                 credential.display_name = Some(name);
             }
         }
         Err(failure) => {
-            tracing::warn!("ORCID person lookup skipped after sign-in: {}", failure.message);
+            tracing::warn!(
+                "ORCID person lookup skipped after sign-in: {}",
+                failure.message
+            );
         }
     }
     save_credential(pool, &credential).await?;
@@ -971,7 +970,12 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<ConnectorTestResult
                     message: "ORCID rejected the stored token. Configure QUILL_ORCID_CLIENT_ID and QUILL_ORCID_CLIENT_SECRET, then reconnect ORCID.".into(),
                 });
             };
-            if stored.refresh_token.as_deref().unwrap_or_default().is_empty() {
+            if stored
+                .refresh_token
+                .as_deref()
+                .unwrap_or_default()
+                .is_empty()
+            {
                 return Ok(ConnectorTestResult {
                     ok: false,
                     orcid: Some(stored.orcid.clone()),
@@ -994,7 +998,14 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<ConnectorTestResult
                     });
                 }
             };
-            match fetch_person(&client, &api_base, &refreshed.orcid, &refreshed.access_token).await {
+            match fetch_person(
+                &client,
+                &api_base,
+                &refreshed.orcid,
+                &refreshed.access_token,
+            )
+            .await
+            {
                 Ok(person) => {
                     let mut saved = refreshed;
                     if let Some(name) = display_name_from_person(&person) {
@@ -1019,7 +1030,9 @@ pub async fn test_connection(pool: &SqlitePool) -> AppResult<ConnectorTestResult
                         orcid: Some(refreshed.orcid.clone()),
                         display_name: refreshed.display_name.clone(),
                         checked_at: checked_at(),
-                        message: "ORCID rejected the refreshed token. Disconnect and reconnect ORCID.".into(),
+                        message:
+                            "ORCID rejected the refreshed token. Disconnect and reconnect ORCID."
+                                .into(),
                     })
                 }
                 Err(retry_failure) => Err(AppError::Other(retry_failure.message)),
@@ -1050,8 +1063,14 @@ mod tests {
         assert_eq!(parsed.path(), "/oauth/authorize");
         let params: std::collections::HashMap<_, _> = parsed.query_pairs().into_owned().collect();
         assert_eq!(params.get("client_id").map(String::as_str), Some("APP-123"));
-        assert_eq!(params.get("response_type").map(String::as_str), Some("code"));
-        assert_eq!(params.get("scope").map(String::as_str), Some("/authenticate"));
+        assert_eq!(
+            params.get("response_type").map(String::as_str),
+            Some("code")
+        );
+        assert_eq!(
+            params.get("scope").map(String::as_str),
+            Some("/authenticate")
+        );
         assert_eq!(
             params.get("redirect_uri").map(String::as_str),
             Some("http://127.0.0.1:45871/orcid/callback")
@@ -1098,7 +1117,10 @@ mod tests {
             CallbackOutcome::StateMismatch
         );
         let other = reqwest::Url::parse("http://127.0.0.1:45871/favicon.ico").unwrap();
-        assert_eq!(classify_callback(&other, path, state), CallbackOutcome::NotCallback);
+        assert_eq!(
+            classify_callback(&other, path, state),
+            CallbackOutcome::NotCallback
+        );
     }
 
     #[test]
@@ -1114,7 +1136,10 @@ mod tests {
         });
         let parsed = parse_token_response(&body).expect("token");
         assert_eq!(parsed.access_token, "f5af9f51-07e6-4332-8f1a-c0c11c1e3728");
-        assert_eq!(parsed.refresh_token.as_deref(), Some("f725f747-3a65-49f6-a231-3e8944ce464d"));
+        assert_eq!(
+            parsed.refresh_token.as_deref(),
+            Some("f725f747-3a65-49f6-a231-3e8944ce464d")
+        );
         assert_eq!(parsed.expires_in, Some(631138518));
         assert_eq!(parsed.scope.as_deref(), Some("/authenticate"));
         assert_eq!(parsed.name.as_deref(), Some("Sofia Garcia"));
@@ -1131,7 +1156,8 @@ mod tests {
     #[test]
     fn token_response_falls_back_to_id_token_claims() {
         // {"sub":"0000-0002-1825-0097","name":"Ada Lovelace"}
-        let payload = URL_SAFE_NO_PAD.encode(br#"{"sub":"0000-0002-1825-0097","name":"Ada Lovelace"}"#);
+        let payload =
+            URL_SAFE_NO_PAD.encode(br#"{"sub":"0000-0002-1825-0097","name":"Ada Lovelace"}"#);
         let body = json!({
             "access_token": "token",
             "id_token": format!("header.{payload}.signature")
@@ -1144,11 +1170,21 @@ mod tests {
     #[test]
     fn person_name_prefers_credit_name_then_given_family() {
         let credit = json!({"name": {"credit-name": {"value": "Sofia Garcia"}, "given-names": {"value": "Sofia"}, "family-name": {"value": "Garcia"}}});
-        assert_eq!(display_name_from_person(&credit).as_deref(), Some("Sofia Garcia"));
+        assert_eq!(
+            display_name_from_person(&credit).as_deref(),
+            Some("Sofia Garcia")
+        );
         let plain = json!({"name": {"credit-name": null, "given-names": {"value": "Ada"}, "family-name": {"value": "Lovelace"}}});
-        assert_eq!(display_name_from_person(&plain).as_deref(), Some("Ada Lovelace"));
-        let only_family = json!({"name": {"given-names": {"value": ""}, "family-name": {"value": "Curie"}}});
-        assert_eq!(display_name_from_person(&only_family).as_deref(), Some("Curie"));
+        assert_eq!(
+            display_name_from_person(&plain).as_deref(),
+            Some("Ada Lovelace")
+        );
+        let only_family =
+            json!({"name": {"given-names": {"value": ""}, "family-name": {"value": "Curie"}}});
+        assert_eq!(
+            display_name_from_person(&only_family).as_deref(),
+            Some("Curie")
+        );
         assert_eq!(display_name_from_person(&json!({})), None);
     }
 
@@ -1218,8 +1254,10 @@ mod tests {
             &json!({"error": "invalid_grant", "error_description": "Invalid authorization code"})
         )
         .contains("Invalid authorization code"));
-        assert!(token_error_message(status, &json!({"error": "invalid_client"}))
-            .contains("invalid_client"));
+        assert!(
+            token_error_message(status, &json!({"error": "invalid_client"}))
+                .contains("invalid_client")
+        );
         assert!(token_error_message(status, &json!({})).contains("HTTP 400"));
     }
 }

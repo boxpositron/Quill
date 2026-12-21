@@ -222,7 +222,7 @@ mod tests {
             .connect_with(options)
             .await
             .expect("open in-memory database");
-        sqlx::migrate!("./migrations")
+        sqlx::migrate!("../src-tauri/migrations")
             .run(&pool)
             .await
             .expect("migrations");
@@ -347,7 +347,7 @@ mod tests {
 
         // The actual migration file, not a paraphrase of it.
         sqlx::raw_sql(include_str!(
-            "../migrations/0003_secrets_meta_composite_key.sql"
+            "../../src-tauri/migrations/0003_secrets_meta_composite_key.sql"
         ))
         .execute(&pool)
         .await
