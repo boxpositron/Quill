@@ -446,7 +446,9 @@ fn group(t: &Theme, title: &str) -> El {
     text(title.to_uppercase()).font(ui::SMALL).color(t.text3).pl(10.0).pt(14.0).pb(4.0)
 }
 
-fn sidebar(app: &App) -> El {
+/// `controls`: the width the macOS window controls take at the top-left
+/// (`Cx::titlebar_inset`), 0 where none are drawn over the view.
+fn sidebar(app: &App, controls: f32) -> El {
     let t = &app.theme;
     let lib = &app.library;
     let nav = &lib.nav;
@@ -473,6 +475,7 @@ fn sidebar(app: &App) -> El {
         .fill(crate::backgrounds::surface(app, t.sidebar))
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
+        .pt(if controls > 0.0 { ui::BELOW_WINDOW_CONTROLS } else { 12.0 })
         .gap(8.0)
         .child(text("Quill").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
         .child(
@@ -769,7 +772,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(content.pb(40.0).layer_opacity(wave.opacity())),
         );
 
-    let mut root = row().key("library").w_full().h_full().child(sidebar(app)).child(main);
+    let mut root = row().key("library").w_full().h_full().child(sidebar(app, cx.titlebar_inset())).child(main);
     if let Some(menu) = &lib.menu {
         root = root.child(menu_view(t, menu, trash_view));
     }

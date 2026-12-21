@@ -4,6 +4,15 @@ use rune::{El, Tx, row, text};
 use crate::app::{App, Toast};
 use crate::theme::Theme;
 
+/// Where the macOS window controls sit, inset into the app's own top band (the close
+/// button's top-left, in points from the window's corner): centred on the editor's 48-point
+/// top bar, with the library sidebar's wordmark starting below them.
+pub const WINDOW_CONTROLS: (f32, f32) = (18.0, 18.0);
+
+/// How far down the library sidebar starts its content while the controls are drawn
+/// over it: below the 14-point buttons with the sidebar's usual 10-point gap.
+pub const BELOW_WINDOW_CONTROLS: f32 = WINDOW_CONTROLS.1 + 14.0 + 10.0;
+
 pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0);
 pub const LABEL: TextStyle = TextStyle::new(13.0, 500.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);

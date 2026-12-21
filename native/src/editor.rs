@@ -2993,7 +2993,9 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
     col().w_full().child(toolbar).child(tools)
 }
 
-fn topbar(app: &App, ed: &Editor) -> El {
+/// `controls`: the width the macOS window controls take at the bar's leading edge
+/// (`Cx::titlebar_inset`), 0 where none are drawn over it.
+fn topbar(app: &App, ed: &Editor, controls: f32) -> El {
     let t = &app.theme;
     let (status, failing) = save_label(ed);
     row()
@@ -3001,6 +3003,7 @@ fn topbar(app: &App, ed: &Editor) -> El {
         .w_full()
         .h(48.0)
         .px(12.0)
+        .pl(12.0 + controls)
         .gap(8.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
@@ -3360,7 +3363,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     }
     let mut editor = col().key("editor").w_full().h_full().fill(crate::backgrounds::surface(app, t.main));
     if app.zen.is_none() {
-        editor = editor.child(topbar(app, ed)).child(menu_bar(app, ed, layer)).child(toolbar(app, ed, layer));
+        editor = editor
+            .child(topbar(app, ed, cx.titlebar_inset()))
+            .child(menu_bar(app, ed, layer))
+            .child(toolbar(app, ed, layer));
     }
     editor.child(middle)
 }
