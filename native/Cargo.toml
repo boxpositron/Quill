@@ -39,8 +39,11 @@ ratex-parser = "0.1.16"
 ratex-layout = "0.1.16"
 ratex-types = "0.1.16"
 ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
-# keyring's Secret Service backend links libdbus; building it from source
-# keeps the native app buildable where the dbus development files are absent.
+
+# keyring's Secret Service backend links libdbus on these targets only (macOS and
+# Windows use their own keychains); building it from source keeps the native app
+# buildable where the dbus development files are absent.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))'.dependencies]
 libdbus-sys = { version = "0.2", features = ["vendored"] }
 
 [build-dependencies]
