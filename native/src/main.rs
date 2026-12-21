@@ -53,6 +53,9 @@ fn main() {
         ..AppSpec::new("Quill", (1280.0, 840.0), app::App::boot, app::view)
     };
     window_state::apply(rune::App::new(spec), saved)
+        // A standard titled window on macOS, as the Tauri app has: the view draws no
+        // titlebar of its own, so content under a transparent one met the traffic lights.
+        .chrome(rune::Chrome { full_size_content: false, ..rune::Chrome::DEFAULT })
         .recover_panics_with(app::crash_view)
         .capture_panic_location(true)
         .on_window(window_state::remember)
