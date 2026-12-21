@@ -365,6 +365,11 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The pace of layout and colour changes across the app: tokens.css's `--dur-short`
+/// (200 ms), which the web's panels, hovers and resizes use, in place of Rune's 0.3 to
+/// 0.4 s springs.
+const MOTION: rune::Spring = rune::Spring::new(0.2, 0.0);
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let t = app.theme;
     let mut layer = Vec::new();
@@ -378,6 +383,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let mut root = col()
         .key("root")
+        .token_motion(MOTION)
         .w_full()
         .h_full()
         .fill(t.backdrop)
