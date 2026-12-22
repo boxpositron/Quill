@@ -409,6 +409,37 @@ impl Board {
         self.columns[c].cards.remove(k);
         true
     }
+
+    /// Adds an empty column at `index` (the end when past it) and returns its id.
+    pub fn add_column(&mut self, title: &str, index: usize) -> Option<String> {
+        let title = title.trim();
+        if title.is_empty() {
+            return None;
+        }
+        let id = new_id();
+        let at = index.min(self.columns.len());
+        self.columns.insert(
+            at,
+            Column {
+                id: id.clone(),
+                title: title.into(),
+                cards: Vec::new(),
+            },
+        );
+        Some(id)
+    }
+
+    /// Renames the column with `id`; false when there is none or the title is empty.
+    pub fn rename_column(&mut self, id: &str, title: &str) -> bool {
+        let title = title.trim();
+        match self.columns.iter_mut().find(|c| c.id == id) {
+            Some(column) if !title.is_empty() => {
+                column.title = title.into();
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 pub async fn get_board(pool: &SqlitePool, document_id: &str) -> AppResult<Board> {

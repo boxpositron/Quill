@@ -1,5 +1,6 @@
 #[macro_use]
 mod i18n;
+mod agents;
 mod app;
 #[cfg(test)]
 mod app_tests;
@@ -27,6 +28,7 @@ mod library;
 mod local;
 mod maps;
 mod math;
+mod mcp;
 mod mention;
 mod onboarding;
 mod orb;
@@ -54,6 +56,7 @@ use rune::AppSpec;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     updates::handle_cli(&args);
+    mcp::handle_cli(&args);
     let saved = backend::data_dir(&args).ok().and_then(|dir| window_state::load(&dir));
     let spec = AppSpec {
         min_size: Some((900.0, 600.0)),

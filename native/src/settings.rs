@@ -1592,6 +1592,7 @@ fn system_tab(app: &App) -> El {
                 services,
             )),
         ))
+        .child(section(t, "Agents", card(t, "system-agents", crate::agents::rows(app))))
         .child(section(t, t!("system.updates"), card(t, "system-updates", [updates_row(app)])))
         .child(section(
             t,

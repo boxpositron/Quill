@@ -119,6 +119,7 @@ pub struct App {
     /// What the open document shows: its page, its board, its map or its notes.
     pub doc_view: crate::editor::DocView,
     pub board: Option<crate::board::State>,
+    pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
     pub voice: crate::voice::Voice,
@@ -205,6 +206,7 @@ impl App {
             map_editor: None,
             doc_view: Default::default(),
             board: None,
+            mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
             writing: Writing::default(),

@@ -4319,3 +4319,43 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     assert_eq!(maps[0].nodes.len(), 2);
     drop(dir);
 }
+
+#[test]
+fn the_agent_server_starts_from_settings_answers_only_with_its_token_and_stops() {
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-system");
+    h.click("mcp-http");
+    h.until("the agent server", |a| a.mcp_server.is_some());
+    let (port, token) = {
+        let s = h.rt.state.mcp_server.as_ref().expect("server");
+        (s.handle.port(), s.token.clone())
+    };
+    assert_eq!(token.len(), 48, "24 random bytes as hex");
+    let status = |auth: &str| {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}"#;
+        write!(
+            stream,
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write");
+        let mut head = [0u8; 12];
+        stream.read_exact(&mut head).expect("status line");
+        String::from_utf8_lossy(&head[9..12]).to_string()
+    };
+    assert_eq!(status(""), "401");
+    assert_eq!(status("Authorization: Bearer wrong\r\n"), "401");
+    assert_eq!(status(&format!("Authorization: Bearer {token}\r\n")), "200");
+    h.click("mcp-http");
+    h.until("the server stopped", |a| a.mcp_server.is_none());
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err()
+            || status(&format!("Authorization: Bearer {token}\r\n")) != "200",
+        "nothing answers once it is switched off"
+    );
+}
