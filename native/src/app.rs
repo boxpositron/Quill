@@ -360,6 +360,10 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= library::tick(app, now, tx);
     changed |= crate::updates::poll(app, tx);
     changed |= follow_looks(app, tx);
+    if now < SPLASH {
+        tx.wake_at(now + 1.0 / 60.0);
+        changed = true;
+    }
     for toast in &mut app.toasts {
         if toast.until.is_none() {
             toast.until = Some(now + if toast.error { 6.0 } else { 3.5 });
@@ -404,6 +408,32 @@ fn follow_looks(app: &mut App, tx: &mut Tx) -> bool {
         tx.set_color_scheme(if want.dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light });
     }
     changed
+}
+
+/// How long the splash shows at launch, the last quarter of it fading out.
+const SPLASH: f64 = 0.75;
+
+/// The wordmark on the backdrop while the library opens. It takes no input, so the app
+/// under it is usable from the first frame.
+fn splash(app: &App) -> Option<El> {
+    let left = SPLASH - app.now;
+    if left <= 0.0 {
+        return None;
+    }
+    let t = &app.theme;
+    Some(
+        col()
+            .key("splash")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .fill(t.backdrop)
+            .opacity((left / 0.25).min(1.0) as f32)
+            .inert()
+            .a11y_hidden()
+            .child(rune::text("kahku").font(rune::TextStyle { size: 64.0, ..ui::DISPLAY }).color(t.text1)),
+    )
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -458,6 +488,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             stack = stack.child(ui::toast(&t, toast));
         }
         root = root.child(stack);
+    }
+    if let Some(splash) = splash(app) {
+        root = root.child(splash);
     }
     rune_kit::root(root, layer)
 }

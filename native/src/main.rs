@@ -29,6 +29,7 @@ mod onboarding;
 mod orb;
 #[cfg(test)]
 mod overflow_tests;
+mod preview;
 mod profile;
 mod readonly;
 mod reveal;

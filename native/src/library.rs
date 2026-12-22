@@ -241,7 +241,7 @@ fn press_tile(app: &mut App, id: &str, tx: &mut Tx) {
         restore(app, id.to_string());
     } else {
         tx.instant();
-        editor::open(app, id.to_string());
+        crate::preview::open(app, id);
     }
 }
 
@@ -592,68 +592,90 @@ fn tile(t: &Theme, lib: &Library, doc: &Document, wave: Wave, at: (f32, f32)) ->
     let trash_view = lib.nav == Nav::Trash;
     let chosen = lib.selected.contains(&doc.id);
     let id = doc.id.clone();
-    let words = ui::strip_html(&without_headings(&doc.content));
-    let excerpt = if words.trim().is_empty() { "No text yet".to_string() } else { ui::excerpt(&words, 240) };
-    let edition = if trash_view { format!("Deleted · {}", doc.kind) } else { doc.kind.clone() };
+    let paragraphs = ui::html_paragraphs(&without_headings(&doc.content));
+    let words = paragraphs.iter().map(|p| p.split_whitespace().count()).sum::<usize>();
+    let excerpt =
+        if paragraphs.is_empty() { "No text yet".to_string() } else { ui::excerpt(&paragraphs.join("\n"), 260) };
+    let kind = if trash_view { format!("Deleted · {}", doc.kind) } else { doc.kind.clone() };
     let open_id = id.clone();
     let (w, h) = tile_size(lib);
     let centre = |y: f32| (at.0 + w / 2.0, at.1 + y);
-    let lines = if lib.compact { 4 } else { 7 };
-    let body = col()
-        .key(format!("sheet-{id}"))
+    let lines = if lib.compact { 3 } else { 6 };
+    let menu_id = open_id.clone();
+    let mut body = col()
+        .key(format!("open-{id}"))
+        .role("button")
+        .label(tile_label(lib, doc))
+        .focusable(true)
+        .focus_ring(2.0, -2.0, t.focus)
         .grow(1.0)
         .min_h(0.0)
-        .padding(14.0)
-        .gap(8.0)
-        .child(el().h(3.0).w(36.0).radius(2.0).fill(cover(doc)).a11y_hidden())
-        .child(wave.text(doc.title.clone(), centre(40.0), ui::COVER, t.text1, |e| e.wrap().max_lines(3)))
-        .child(wave.text(excerpt, centre(h / 2.0), ui::SMALL, t.text3, |e| e.wrap().max_lines(lines)).grow(1.0))
-        .child(wave.text(edition, centre(h - 60.0), ui::SMALL, t.text2, |e| e));
-    let mut actions = row().key(format!("tile-actions-{id}")).gap(2.0).px(6.0).pb(6.0);
+        .w_full()
+        .px(16.0)
+        .pt(16.0)
+        .pb(12.0)
+        .gap(10.0)
+        .pressable(move |app: &mut App, tx| press_tile(app, &open_id, tx))
+        .on_secondary_press(move |app: &mut App, p, _| open_menu(app, &menu_id, p.x, p.y))
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .a11y_hidden()
+                .child(el().w(18.0).h(4.0).radius(2.0).fill(cover(doc)))
+                .child(status_dot(t, &doc.status))
+                .child(wave.text(kind, centre(24.0), ui::SMALL, t.text3, |e| e.truncate()).grow(1.0))
+                .children((!trash_view).then(|| wave.text(edited(doc), centre(24.0), ui::SMALL, t.text3, |e| e))),
+        )
+        .child(wave.text(doc.title.clone(), centre(56.0), ui::COVER, t.text1, |e| e.wrap().max_lines(3)))
+        .child(wave.text(excerpt, centre(h / 2.0), ui::SMALL, t.text3, |e| e.wrap().max_lines(lines)).grow(1.0));
+    if lib.selecting {
+        body = body.checked(chosen);
+    }
+    let meta = if words == 1 { "1 word".to_string() } else { format!("{words} words") };
+    let mut footer = row()
+        .key(format!("tile-actions-{id}"))
+        .w_full()
+        .h(40.0)
+        .pl(16.0)
+        .pr(6.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+        .child(wave.text(meta, centre(h - 20.0), ui::SMALL, t.text3, |e| e.truncate()).grow(1.0));
     if trash_view {
         let (r, p) = (id.clone(), id.clone());
-        actions = actions
-            .child(ui::button(t, &format!("restore-{id}"), "Restore", move |app, _| restore(app, r.clone())))
-            .child(ui::button(t, &format!("purge-{id}"), "Delete forever", move |app, _| {
+        footer = footer
+            .child(ui::quiet(t, &format!("restore-{id}"), "Restore", move |app, _| restore(app, r.clone())))
+            .child(ui::quiet(t, &format!("purge-{id}"), "Delete forever", move |app, _| {
                 crate::dialogs::confirm_purge(app, &p)
             }));
     } else {
         let (d, info) = (id.clone(), id.clone());
-        actions = actions
-            .child(ui::quiet(t, &format!("details-{id}"), "Details", move |app, _| {
-                crate::dialogs::open_details(app, &info)
-            }))
-            .child(ui::quiet(t, &format!("trash-{id}"), "Trash", move |app, _| trash(app, d.clone())));
+        footer = footer
+            .child(ui::icon_button(
+                t,
+                &format!("details-{id}"),
+                &crate::icons::DOTS_THREE_OUTLINE,
+                "Details",
+                move |app, _| crate::dialogs::open_details(app, &info),
+            ))
+            .child(ui::icon_button(t, &format!("trash-{id}"), &crate::icons::TRASH, "Move to Trash", move |app, _| {
+                trash(app, d.clone())
+            }));
     }
-    let mut card = col()
+    col()
         .key(format!("doc-{id}"))
         .w(w)
         .h(h)
-        .radius(3.0)
+        .radius(10.0)
         .fill(t.main)
         .border(if chosen { 2.0 } else { 1.0 }, if chosen { t.accent } else { t.border })
-        .clip_rounded(3.0)
-        .child(body)
-        .child(actions);
-    let menu_id = open_id.clone();
-    let mut press = el()
-        .key(format!("open-{}", doc.id))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h(h - 46.0)
-        .role("button")
-        .label(tile_label(lib, doc))
-        .focusable(true)
-        .focus_ring(2.0, 1.0, t.focus)
         .hover(t.hover)
-        .press(t.active)
-        .pressable(move |app: &mut App, tx| press_tile(app, &open_id, tx))
-        .on_secondary_press(move |app: &mut App, p, _| open_menu(app, &menu_id, p.x, p.y));
-    if lib.selecting {
-        press = press.checked(chosen);
-    }
-    card = card.child(press);
-    card
+        .press_scale(0.99)
+        .clip_rounded(10.0)
+        .child(body)
+        .child(footer)
 }
 
 fn list_row(t: &Theme, lib: &Library, doc: &Document, wave: Wave, y: f32) -> El {
@@ -716,7 +738,7 @@ fn tile_size(lib: &Library) -> (f32, f32) {
 }
 
 /// When a document was last edited, as Recent says it: "just now", "5m ago", or a date.
-fn edited(doc: &Document) -> String {
+pub fn edited(doc: &Document) -> String {
     let at = chrono::NaiveDateTime::parse_from_str(&doc.updated_at, "%Y-%m-%d %H:%M:%S")
         .map(|t| t.and_utc().timestamp_millis())
         .unwrap_or_default();
@@ -757,7 +779,7 @@ fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
         .h(h)
         .center()
         .gap(8.0)
-        .radius(3.0)
+        .radius(10.0)
         .border(1.0, t.border_strong)
         .border_dash(4.0, 4.0)
         .hover(t.hover)

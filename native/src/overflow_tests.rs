@@ -63,6 +63,7 @@ fn open_document(h: &mut Harness) {
             .find(|d| d.title.contains("Tidal"))
             .map_or_else(|| h.rt.state.library.docs[0].id.clone(), |d| d.id.clone());
     h.click(&format!("doc-{id}"));
+    h.click("preview-open");
     h.until("the editor", |a| a.editor.is_some());
 }
 
@@ -85,6 +86,13 @@ fn screens() -> Vec<(&'static str, Visit)> {
     vec![
         ("library", |_| {}),
         ("library-all", |h| h.browse_all()),
+        ("library-preview", |h| {
+            h.browse_all();
+            h.until("the seeded library", |a| !a.library.docs.is_empty());
+            let id = h.rt.state.library.docs[0].id.clone();
+            h.click(&format!("open-{id}"));
+            h.until("the preview body", |a| matches!(&a.dialog, crate::dialogs::Dialog::Preview { body: Some(_), .. }));
+        }),
         ("library-list", |h| {
             h.browse_all();
             h.click("layout-list")

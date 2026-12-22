@@ -40,6 +40,20 @@ impl QuillDoc {
     /// Builds the document from its stored snapshot and update tail, in the
     /// order `ydoc::load` returns them. Only edits made after loading are
     /// reported by [`QuillDoc::take_update`].
+    /// The document a stored Yjs state describes: its snapshot with the updates after it.
+    pub fn from_state(state: &quill_core::ydoc::YdocState) -> Result<Self, String> {
+        use base64::Engine as _;
+        use base64::engine::general_purpose::STANDARD as BASE64;
+        let snapshot = state.snapshot.as_deref().map(|s| BASE64.decode(s)).transpose().map_err(|e| e.to_string())?;
+        let updates: Vec<Vec<u8>> = state
+            .updates
+            .iter()
+            .map(|u| BASE64.decode(&u.update))
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        Self::load(snapshot.as_deref(), updates.iter().map(Vec::as_slice))
+    }
+
     pub fn load<'a>(snapshot: Option<&'a [u8]>, updates: impl IntoIterator<Item = &'a [u8]>) -> Result<Self, String> {
         let doc = Doc::with_options(Options { offset_kind: OffsetKind::Utf16, ..Options::default() });
         let fragment = doc.get_or_insert_xml_fragment(FRAGMENT);

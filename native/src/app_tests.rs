@@ -66,6 +66,12 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
+    /// Opens document `id` from its tile: the preview first, then Open in editor.
+    pub(crate) fn open_doc(&mut self, id: &str) {
+        self.click(&format!("open-{id}"));
+        self.click("preview-open");
+    }
+
     /// Goes to All documents, the grid view, from Recent where the library opens.
     pub(crate) fn browse_all(&mut self) {
         self.click("nav-all");
@@ -1501,7 +1507,7 @@ fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
 
     h.click("back-to-library");
     h.until("the library", |a| a.editor.is_none() || matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{id}"));
+    h.open_doc(&id);
     h.until("the document to reopen", editable);
     assert_eq!(h.body(), kept, "the restore was saved like any edit");
     assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(2), "history read back from its file");
@@ -1551,7 +1557,7 @@ fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening
 
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(
         h.rt.state.editor.as_ref().map(|e| e.comments.clone()),
@@ -1712,7 +1718,7 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     let mut h = Harness::new(dir.path(), false);
 
     h.browse_all();
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "the active conversation is the new one");
     h.click("assistant-sessions");
@@ -1769,7 +1775,7 @@ fn table_cells_are_edited_in_place_undone_and_kept() {
 
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(table(&h), expected, "kept across a reopen");
     drop(dir);
@@ -2190,7 +2196,7 @@ fn every_screen_is_named_and_walkable_with_tab() {
     assert!(library.iter().any(|s| s.starts_with("details-")), "every tile's own Details button");
 
     let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
-    h.click(&format!("open-{id}"));
+    h.open_doc(&id);
     h.until("the demo document", editable);
     let editor = keyboard_audit(&mut h, "editor");
     for key in ["back-to-library", "fmt-bold", "fmt-table", "toggle-assistant", "menu-file-button"] {
@@ -2343,6 +2349,11 @@ fn enter_activates_tiles_template_cards_list_options_and_tabs() {
     h.until("the seeded library", |a| a.library.docs.len() >= 3);
     let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
     enter_on(&mut h, &format!("open-{id}"));
+    assert!(
+        matches!(&h.rt.state.dialog, crate::dialogs::Dialog::Preview { id: shown, .. } if *shown == id),
+        "Enter on a tile previews it"
+    );
+    enter_on(&mut h, "preview-open");
     h.until("the tile's document to open", |a| a.editor.as_ref().is_some_and(|e| e.id == id));
 
     enter_on(&mut h, "menu-file-button");
@@ -3903,7 +3914,7 @@ fn a_quote_holding_a_table_is_edited_around_and_inside_the_table() {
     let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(quoted(&h), after, "kept across a reopen");
     assert_eq!(shape(&h)[1..4], ["run [1]", "table [1, 1]", "run [1]"]);
@@ -4068,7 +4079,7 @@ fn a_list_item_holding_a_table_is_edited_around_and_inside_it() {
     let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(edited), "kept across a reopen");
 
@@ -4181,4 +4192,39 @@ fn light_mode_paints_the_light_theme_and_follows_the_system_when_asked() {
     let reopened = Harness::new(dir.path(), false);
     assert_eq!(reopened.rt.state.looks.appearance, crate::theme::Appearance::System);
     assert_eq!(reopened.rt.state.looks.light, crate::theme::Theme::paper(), "the light theme is kept");
+}
+
+#[test]
+fn a_tile_previews_its_document_changes_its_status_and_copies_it_as_markdown() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, true);
+    h.browse_all();
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
+
+    h.click(&format!("open-{id}"));
+    assert!(h.rt.state.editor.is_none(), "a tile opens a preview, not the editor");
+    h.until("the preview to load the body", |a| {
+        matches!(&a.dialog, crate::dialogs::Dialog::Preview { body: Some(_), .. })
+    });
+    let crate::dialogs::Dialog::Preview { body: Some(body), .. } = &h.rt.state.dialog else { unreachable!() };
+    let kinds: Vec<&str> =
+        body["content"].as_array().into_iter().flatten().filter_map(|n| n["type"].as_str()).collect();
+    assert!(kinds.contains(&"table") && kinds.contains(&"bulletList"), "the body the editor would open: {kinds:?}");
+
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    h.click("preview-copy");
+    h.step(1.0 / 60.0);
+    let copied = board.text().map(|s| s.to_string()).unwrap_or_default();
+    assert!(copied.starts_with("# Field Notes on Tidal Light"), "Markdown, heading first: {copied}");
+
+    h.click("preview-status-Published");
+    h.until("the saved status to come back", |a| a.library.docs.iter().any(|d| d.id == id && d.status == "Published"));
+    drop(h);
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    assert_eq!(rt.block_on(documents::get(&pool, &id)).expect("row").status, "Published");
+    drop(dir);
 }

@@ -1,6 +1,6 @@
 use crate::ui::Pressable;
 use quill_core::documents::{self, NewDocument, UpdateDocument};
-use rune::{El, TextEdit, Tx, col, row, text};
+use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Kit, TextInput};
 use serde::Deserialize;
 
@@ -57,6 +57,13 @@ pub enum Dialog {
     },
     Export {
         id: String,
+    },
+    /// A document read before it is opened: its body once loaded, and when Copy as
+    /// Markdown last copied it.
+    Preview {
+        id: String,
+        copied: Option<f64>,
+        body: Option<Box<serde_json::Value>>,
     },
     /// File > Share…: what was copied last and when, shown as "Copied" for 1.6 s.
     Share {
@@ -241,37 +248,77 @@ fn sheet(t: &Theme, key: &str, label: &str, width: f32, body: El) -> El {
     col().key(format!("{key}-scrim")).absolute(0.0, 0.0).w_full().h_full().center().fill(t.scrim).child(panel)
 }
 
-fn template_card(t: &Theme, template: &Template) -> El {
+/// A template as a card: a miniature of its first page, tinted with its colour, over
+/// its name and what it is for.
+fn template_card(t: &Theme, reading: rune::TextStyle, template: &Template) -> El {
     let chosen = template.clone();
+    let tint = template.color.as_deref().and_then(crate::theme::css).unwrap_or(t.accent);
+    let body = crate::preview::from_html(&template.content);
+    let page =
+        col().w_full().h(150.0).padding(14.0).pb(0.0).fill(tint.alpha(0.14)).clip_rounded(0.0).a11y_hidden().child(
+            col()
+                .w_full()
+                .h(170.0)
+                .px(16.0)
+                .pt(14.0)
+                .radius(4.0)
+                .fill(t.main)
+                .shadow(2.0, 8.0, rune::Color::BLACK.alpha(if t.dark { 0.4 } else { 0.1 }))
+                .clip_rounded(4.0)
+                .child(el().w(24.0).h(3.0).radius(2.0).fill(tint).mb(8.0))
+                .child(crate::preview::page(t, &body, reading, 0.42, Some(7))),
+        );
     col()
         .key(format!("template-{}", template.id))
         .role("button")
         .label(format!("{}: {}", template.name, template.description))
         .focusable(true)
-        .w(196.0)
-        .h(132.0)
-        .padding(14.0)
-        .gap(6.0)
-        .radius(3.0)
+        .w(284.0)
+        .radius(10.0)
+        .fill(t.main)
         .border(1.0, t.border)
+        .clip_rounded(10.0)
         .hover(t.hover)
-        .press(t.active)
+        .press_scale(0.98)
         .focus_ring(2.0, 1.0, t.focus)
         .pressable(move |app: &mut App, tx| {
             tx.instant();
             create_from(app, &chosen)
         })
-        .child(text(template.eyebrow.to_uppercase()).font(ui::SMALL).color(t.text3).wrap().max_lines(2).a11y_hidden())
-        .child(text(template.name.clone()).font(ui::LABEL).color(t.text1).a11y_hidden())
-        .child(text(template.description.clone()).font(ui::SMALL).color(t.text2).wrap().max_lines(3).a11y_hidden())
+        .child(page)
+        .child(
+            col()
+                .w_full()
+                .padding(14.0)
+                .gap(4.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+                .a11y_hidden()
+                .child(text(template.eyebrow.clone()).font(ui::SMALL).color(t.text3).truncate())
+                .child(text(template.name.clone()).font(ui::LABEL).color(t.text1))
+                .child(text(template.description.clone()).font(ui::SMALL).color(t.text2).wrap().max_lines(2).h(36.0)),
+        )
 }
 
-fn templates_view(t: &Theme) -> El {
-    let mut grid = row().key("template-grid").gap(12.0).flex_wrap().w_full().focus_group();
+fn templates_view(app: &App) -> El {
+    let t = &app.theme;
+    let reading = ui::prose(app.writing.reading);
+    let mut grid = row().key("template-grid").gap(16.0).flex_wrap().w_full().focus_group();
     for template in templates() {
-        grid = grid.child(template_card(t, &template));
+        grid = grid.child(template_card(t, reading, &template));
     }
-    sheet(t, "templates", "New document", 664.0, grid)
+    let body = col()
+        .w_full()
+        .gap(16.0)
+        .child(text("Pick a starting point. Everything in it can be changed.").font(ui::BODY).color(t.text2))
+        .child(
+            col()
+                .key("template-scroll")
+                .w_full()
+                .max_h(600.0)
+                .scroll(rune::ScrollSpec { stick_bottom: false })
+                .child(grid),
+        );
+    sheet(t, "templates", "New document", 940.0, body)
 }
 
 #[derive(Clone, Copy)]
@@ -525,7 +572,8 @@ pub fn view(app: &App) -> Option<El> {
     let k = Kit::neutral(app.theme.dark);
     match &app.dialog {
         Dialog::None => None,
-        Dialog::Templates => Some(templates_view(&app.theme)),
+        Dialog::Templates => Some(templates_view(app)),
+        Dialog::Preview { id, copied, body } => crate::preview::view(app, id, *copied, body.as_deref()),
         Dialog::Formula { latex, .. } => {
             Some(sheet(&app.theme, "formula", "Formula", 420.0, formula_view(app, &k, latex)))
         }

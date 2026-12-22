@@ -382,12 +382,14 @@ pub fn toast(t: &Theme, toast: &Toast) -> El {
         .child(text(toast.text.clone()).font(BODY).color(if toast.error { t.danger } else { t.text1 }).wrap())
 }
 
-pub fn strip_html(html: &str) -> String {
+/// The text of an HTML body, one entry per block (paragraph, heading, list item),
+/// entities decoded and whitespace collapsed; empty blocks are dropped.
+pub fn html_paragraphs(html: &str) -> Vec<String> {
     const BLOCK: [&str; 12] = ["p", "/p", "br", "li", "/li", "h1", "h2", "h3", "/h1", "/h2", "/h3", "div"];
-    let mut out = String::with_capacity(html.len());
+    let mut blocks = vec![String::new()];
     let mut rest = html;
     while let Some(open) = rest.find('<') {
-        out.push_str(&rest[..open]);
+        blocks.last_mut().expect("one block").push_str(&rest[..open]);
         let Some(close) = rest[open..].find('>') else { break };
         let tag = rest[open + 1..open + close]
             .split_whitespace()
@@ -396,19 +398,29 @@ pub fn strip_html(html: &str) -> String {
             .trim_end_matches('/')
             .to_ascii_lowercase();
         if BLOCK.contains(&tag.as_str()) {
-            out.push(' ');
+            blocks.push(String::new());
         }
         rest = &rest[open + close + 1..];
     }
-    out.push_str(rest);
-    let decoded = out
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'");
-    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+    blocks.last_mut().expect("one block").push_str(rest);
+    blocks
+        .into_iter()
+        .map(|b| {
+            let decoded = b
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'");
+            decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .filter(|b| !b.is_empty())
+        .collect()
+}
+
+pub fn strip_html(html: &str) -> String {
+    html_paragraphs(html).join(" ")
 }
 
 pub fn excerpt(s: &str, max: usize) -> String {

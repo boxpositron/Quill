@@ -230,11 +230,8 @@ pub fn open(app: &mut App, id: String) {
 
 fn build(ed: &mut Editor, doc: documents::Document, state: ydoc::YdocState) -> Result<(), String> {
     ed.title = doc.title.clone();
-    let snapshot = state.snapshot.as_deref().map(|s| BASE64.decode(s)).transpose().map_err(|e| e.to_string())?;
-    let updates: Vec<Vec<u8>> =
-        state.updates.iter().map(|u| BASE64.decode(&u.update)).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     ed.known = state.updates.iter().map(|u| u.update_id.clone()).collect();
-    let qdoc = QuillDoc::load(snapshot.as_deref(), updates.iter().map(Vec::as_slice))?;
+    let qdoc = QuillDoc::from_state(&state)?;
     if qdoc.is_empty() && !doc.content.trim().is_empty() {
         match html::to_prosemirror(&doc.content) {
             Some(body) => {
