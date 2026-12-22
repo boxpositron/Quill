@@ -264,13 +264,17 @@ fn settings_choices_persist_and_apply_on_the_next_launch() {
     h.until("word count to turn off", |a| a.settings.settings.as_ref().is_some_and(|s| !s.word_count));
 
     h.click("settings-tab-assistant");
-    h.rt.state.settings.new_label = rune::TextEdit::new("Local test");
-    h.rt.state.settings.new_url = rune::TextEdit::new("http://127.0.0.1:9/v1");
-    h.rt.state.settings.new_model = rune::TextEdit::new("tiny");
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
     h.step(1.0 / 60.0);
-    h.click("add-provider-submit");
-    h.until("the provider to be added", |a| a.settings.providers.iter().any(|(p, _)| p.id == "local-test"));
-    h.click("activate-local-test");
+    h.click("preset-custom");
+    h.click("provider-flow-name");
+    h.type_text("Local test");
+    h.click("provider-flow-url");
+    h.type_text("http://127.0.0.1:9/v1");
+    h.click("provider-flow-next");
+    h.click("provider-flow-model");
+    h.type_text("tiny");
+    finish_setup(&mut h);
     h.until("the provider to become active", |a| {
         a.settings.providers.iter().any(|(p, _)| p.id == "local-test" && p.is_active)
     });
@@ -2233,6 +2237,16 @@ fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
     let before = rows(&h).len();
 
     h.click("preset-groq");
+    assert_eq!(
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("provider-flow-title"))
+            .and_then(|e| e.text)
+            .as_deref(),
+        Some("Groq"),
+        "the setup is titled with the provider"
+    );
+    finish_setup(&mut h);
     h.until("the Groq row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     let groq = rows(&h).into_iter().find(|p| p.id == "groq").expect("groq");
     assert_eq!((groq.label.as_str(), groq.vendor, groq.protocol), ("Groq", Vendor::Compatible, Protocol::OpenaiChat));
@@ -2241,25 +2255,31 @@ fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
         ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")
     );
     h.click("preset-groq");
+    finish_setup(&mut h);
     h.until("the second choice to settle", |a| a.settings.providers.len() == before + 1);
     assert_eq!(rows(&h).iter().filter(|p| p.base_url.contains("groq")).count(), 1, "chosen twice, created once");
 
-    {
-        let s = &mut h.rt.state.settings;
-        s.new_label = rune::TextEdit::new("My OpenAI");
-        s.new_url = rune::TextEdit::new("https://api.openai.com/v1/");
-        s.new_model = rune::TextEdit::new("gpt-4o");
-    }
-    // Below the active provider's rows: scrolled to, as a reader would.
-    h.rt.update(|_, tx| tx.scroll_into_view("add-provider-submit"));
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
     h.step(1.0 / 60.0);
-    h.click("add-provider-submit");
+    h.click("preset-custom");
+    h.click("provider-flow-name");
+    h.type_text("My OpenAI");
+    h.click("provider-flow-url");
+    h.type_text("https://api.openai.com/v1/");
+    h.click("provider-flow-next");
+    h.click("provider-flow-model");
+    h.type_text("gpt-4o");
+    finish_setup(&mut h);
     h.until("my OpenAI row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai"));
+    h.click("activate-groq");
+    h.until("Groq active again", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     h.click("preset-openai");
+    finish_setup(&mut h);
     h.until("my OpenAI to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai" && p.is_active));
     assert!(!rows(&h).iter().any(|p| p.id == "openai"), "the saved row with that endpoint is reused, not copied");
 
     h.click("preset-puter");
+    finish_setup(&mut h);
     h.until("the Puter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
     let puter = rows(&h).into_iter().find(|p| p.id == "puter").expect("puter");
     assert_eq!(puter.models.first().map(String::as_str), Some("gpt-5.4-nano"));
@@ -2274,6 +2294,7 @@ fn the_active_providers_model_roles_and_endpoint_are_edited_in_settings() {
     h.primary(',');
     h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
     h.click("preset-groq");
+    finish_setup(&mut h);
     h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     let groq = |h: &Harness| {
         h.rt.state.settings.providers.iter().find(|(p, _)| p.id == "groq").map(|(p, _)| p.clone()).expect("groq")
@@ -2329,6 +2350,8 @@ fn a_focused_button_takes_enter_as_well_as_space() {
         h.rt.update(|_, tx| tx.focus(target.clone(), true));
         h.step(1.0 / 60.0);
         h.key(key, Mods::default());
+        assert!(h.rt.state.settings.flow.is_some(), "the key opens the guided setup");
+        finish_setup(&mut h);
         h.until("the preset to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == preset));
     }
     drop(dir);
@@ -2383,7 +2406,7 @@ fn openrouter_sign_in_opens_the_browser_and_a_cancelled_sign_in_can_be_retried()
     h.primary(',');
     h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
     h.click("preset-openrouter");
-    h.until("OpenRouter without a key", |a| a.settings.providers.iter().any(|(p, has)| p.id == "openrouter" && !has));
+    assert!(h.rt.state.settings.flow.is_some(), "OpenRouter opens its guided setup");
     let label = |h: &Harness| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("openrouter-connect")).and_then(|e| e.label)
     };
@@ -2452,6 +2475,7 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
 
     h.click("settings-tab-assistant");
     h.click("preset-openrouter");
+    finish_setup(&mut h);
     h.until("an OpenRouter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "openrouter"));
     h.click("settings-tab-connectors");
     // A stored key, as the page last read it (tests cannot write the system keyring).
@@ -2782,6 +2806,7 @@ fn the_provider_page_lists_local_tools_and_shows_the_session_key_masked() {
     assert!(!shown(&h).iter().any(|t| t == t!("assistant.note.vault")), "no key card for a CLI");
 
     press(&mut h, "preset-groq");
+    finish_setup(&mut h);
     h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     h.step(1.0 / 60.0);
     assert!(shown(&h).iter().any(|t| t == t!("assistant.note.vault")));
@@ -4630,5 +4655,88 @@ fn the_sidebar_folds_to_icons_remembers_it_and_folds_itself_when_narrow() {
     narrow.step(1.0 / 60.0);
     narrow.step(1.0 / 60.0);
     assert!(width(&narrow) < 80.0, "a narrow window shows the rail by itself");
+    drop(dir);
+}
+
+/// Presses Continue until the guided provider setup finishes and closes.
+fn finish_setup(h: &mut Harness) {
+    for _ in 0..3 {
+        if h.rt.state.settings.flow.as_ref().is_some_and(|f| !f.busy) {
+            h.click("provider-flow-next");
+        }
+    }
+    h.until("the setup to finish", |a| a.settings.flow.is_none());
+}
+
+#[test]
+fn a_provider_is_removed_with_a_confirmation_and_the_next_one_takes_over() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    for preset in ["mistral", "groq"] {
+        h.rt.update(move |_, tx| tx.scroll_into_view(format!("preset-{preset}")));
+        h.step(1.0 / 60.0);
+        h.click(&format!("preset-{preset}"));
+        finish_setup(&mut h);
+    }
+    h.until("Groq active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    h.rt.update(|_, tx| tx.scroll_into_view("provider-groq"));
+    h.step(1.0 / 60.0);
+    h.click("remove-provider-groq");
+    assert!(h.rt.find("remove-provider-confirm").is_some(), "removing asks first");
+    h.click("remove-provider-cancel");
+    assert!(h.rt.find("remove-provider-confirm").is_none());
+    assert!(h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "groq"), "cancel keeps it");
+
+    h.click("remove-provider-groq");
+    h.click("remove-provider-confirm");
+    h.until("Groq gone and Mistral active", |a| {
+        !a.settings.providers.iter().any(|(p, _)| p.id == "groq")
+            && a.settings.providers.iter().any(|(p, _)| p.id == "mistral" && p.is_active)
+    });
+    assert_eq!(h.rt.state.assistant.provider.as_ref().map(|p| p.id.as_str()), Some("mistral"));
+    drop(dir);
+}
+
+#[test]
+fn the_guided_setup_asks_for_what_it_needs_and_steps_back() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
+    h.step(1.0 / 60.0);
+    h.click("preset-custom");
+    let step = |h: &Harness| h.rt.state.settings.flow.as_ref().map(|f| f.step);
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Connect), "a server needs a name and an address");
+    h.click("provider-flow-name");
+    h.type_text("Studio box");
+    h.click("provider-flow-url");
+    h.type_text("http://127.0.0.1:9/v1");
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model));
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model), "a model is needed");
+    h.click("provider-flow-model");
+    h.type_text("tiny");
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Review));
+    h.click("provider-flow-back");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model));
+    h.click("provider-flow-next");
+    h.click("provider-flow-use");
+    h.click("provider-flow-next");
+    h.until("the server saved", |a| a.settings.providers.iter().any(|(p, _)| p.id == "studio-box"));
+    assert!(
+        h.rt.state
+            .settings
+            .providers
+            .iter()
+            .any(|(p, _)| p.id == "studio-box" && !p.is_active && p.default_model == "tiny"),
+        "saved with its model, not made active"
+    );
+    assert!(h.rt.state.settings.flow.is_none(), "finishing closes the setup");
     drop(dir);
 }

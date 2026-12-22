@@ -91,11 +91,6 @@ pub struct SettingsView {
     pub providers: Vec<(Provider, bool)>,
     pub themes: Vec<CustomTheme>,
     pub error: Option<String>,
-    pub key: TextEdit,
-    pub new_label: TextEdit,
-    pub new_url: TextEdit,
-    pub new_model: TextEdit,
-    pub key_for: Option<String>,
     /// "Use another model".
     pub custom_model: TextEdit,
     /// The active provider's endpoint (or a CLI's command) being edited, and whose it is.
@@ -116,6 +111,10 @@ pub struct SettingsView {
     /// as the Tauri app's `localTools` does.
     pub scan_off: bool,
     pub theme_editor: crate::theme_editor::Editor,
+    /// The guided provider setup, while it is open.
+    pub flow: Option<crate::provider_setup::Flow>,
+    /// The provider whose removal is being confirmed.
+    pub removing: Option<String>,
 }
 
 /// `SystemPanel`: the sidecar's own report (`/diagnostics`) and the pipeline's state.
@@ -254,32 +253,7 @@ pub(crate) fn activate(app: &mut App, id: String) {
     });
 }
 
-fn save_key(app: &mut App, id: String) {
-    let key = app.settings.key.text.trim().to_string();
-    app.settings.key.clear();
-    if key.is_empty() {
-        return;
-    }
-    app.run(move |ctx| {
-        let done = ctx
-            .block(secrets::set(&ctx.pool, &id, &key))
-            .and_then(|_| ctx.block(providers::mark_key_user_owned(&ctx.pool, &id)))
-            .map_err(|e| e.to_string());
-        Box::new(move |app: &mut App| {
-            match done {
-                Ok(()) => {
-                    app.settings.session_key = Some(key);
-                    app.toast(t!("assistant.key.saved"), false)
-                }
-                Err(e) => app.toast(t!("error.key_save", error = e), true),
-            }
-            app.settings.key_for = None;
-            reload(app);
-        })
-    });
-}
-
-fn remove_key(app: &mut App, id: String) {
+pub(crate) fn remove_key(app: &mut App, id: String) {
     app.run(move |ctx| {
         let done = ctx
             .block(secrets::delete(&ctx.pool, &id))
@@ -717,6 +691,7 @@ pub(crate) fn connect_openrouter(app: &mut App) {
         |app: &mut App, got| match got {
             Ok(p) => {
                 app.settings.openrouter = SignIn::Idle;
+                crate::provider_setup::signed_in(app, &p);
                 app.assistant.provider = Some(p);
                 reload(app);
             }
@@ -728,223 +703,186 @@ pub(crate) fn connect_openrouter(app: &mut App) {
     );
 }
 
-fn add_provider(app: &mut App) {
-    let label = app.settings.new_label.text.trim().to_string();
-    let base_url = app.settings.new_url.text.trim().to_string();
-    let model = app.settings.new_model.text.trim().to_string();
-    if label.is_empty() || base_url.is_empty() {
-        app.toast(t!("assistant.add.missing"), true);
-        return;
-    }
-    let input = NewProvider {
-        id: documents::slugify(&label),
-        label: Some(label),
-        vendor: Some(Vendor::Compatible),
-        protocol: Some(Protocol::OpenaiChat),
-        base_url: Some(base_url),
-        default_model: Some(model),
-        ..Default::default()
-    };
-    app.run(move |ctx| {
-        let done = ctx.block(providers::create(&ctx.pool, input)).map_err(|e| e.to_string());
-        Box::new(move |app: &mut App| match done {
-            Ok(_) => {
-                app.settings.new_label.clear();
-                app.settings.new_url.clear();
-                app.settings.new_model.clear();
-                reload(app);
-            }
-            Err(e) => app.toast(t!("error.provider_add", error = e), true),
-        })
-    });
-}
-
 pub(crate) fn section(t: &Theme, title: &str, body: El) -> El {
     col().w_full().gap(10.0).child(text(title.to_string()).font(ui::GROUP).color(t.text1)).child(body)
+}
+
+fn add_tile(t: &Theme, key: &str, brand: Option<&'static str>, label: &str, open: impl Fn(&mut App) + 'static) -> El {
+    row()
+        .key(key.to_string())
+        .role("button")
+        .label(t!("assistant.preset.label", name = label))
+        .focusable(true)
+        .w(176.0)
+        .h(56.0)
+        .px(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(12.0)
+        .fill(t.main)
+        .border(1.0, t.border)
+        .hover_border(t.border_strong)
+        .hover_scale(1.02)
+        .press_scale(0.98)
+        .focus_ring(2.0, 1.0, t.focus)
+        .pressable_app(move |app: &mut App| open(app))
+        .child(crate::brands::mark(t, brand, label, 32.0))
+        .child(text(label.to_string()).font(ui::LABEL).color(t.text1).grow(1.0).truncate().a11y_hidden())
+        .child(rune::icon(&icons::PLUS, 14.0).color(t.text3).a11y_hidden())
+}
+
+fn provider_card(app: &App, p: &Provider, has_key: bool) -> El {
+    let t = &app.theme;
+    let s = &app.settings;
+    let id = p.id.clone();
+    let cli = p.protocol == Protocol::Cli;
+    let brand = crate::brands::which(&p.id).or_else(|| crate::brands::which(&p.base_url));
+    let host = p
+        .base_url
+        .split_once("://")
+        .map_or(p.base_url.as_str(), |(_, r)| r)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    let model =
+        if p.default_model.is_empty() { t!("assistant.provider.nomodel").to_string() } else { p.default_model.clone() };
+    let (status, ok) = if cli {
+        (t!("assistant.provider.cli").to_string(), Some(true))
+    } else if has_key {
+        (t!("assistant.provider.key").to_string(), Some(true))
+    } else {
+        (t!("assistant.provider.nokey").to_string(), None)
+    };
+    let confirming = s.removing.as_deref() == Some(p.id.as_str());
+    let (use_id, edit_id, rm_id, yes_id) = (id.clone(), id.clone(), id.clone(), id.clone());
+    let mut actions = row().gap(6.0).center_y();
+    actions = if p.is_active {
+        actions.child(ui::pill(t, &format!("active-{id}"), t!("assistant.provider.active"), Some(true)))
+    } else {
+        actions.child(ui::button(t, &format!("activate-{id}"), t!("assistant.provider.use"), move |app, _| {
+            activate(app, use_id.clone())
+        }))
+    };
+    if !cli {
+        actions = actions.child(ui::button(
+            t,
+            &format!("setup-{id}"),
+            if has_key { "Manage" } else { "Set up" },
+            move |app, _| crate::provider_setup::edit(app, &edit_id),
+        ));
+    }
+    actions = actions.child(ui::icon_button(
+        t,
+        &format!("remove-provider-{id}"),
+        &icons::TRASH,
+        &format!("Remove {}", p.label),
+        move |app, _| app.settings.removing = Some(rm_id.clone()),
+    ));
+    let mut card = col()
+        .key(format!("provider-{id}"))
+        .role("listitem")
+        .label(p.label.clone())
+        .w_full()
+        .padding(14.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(t.main)
+        .border(if p.is_active { 1.5 } else { 1.0 }, if p.is_active { t.accent } else { t.border })
+        .child(
+            row()
+                .w_full()
+                .gap(12.0)
+                .center_y()
+                .flex_wrap()
+                .child(crate::brands::mark(t, brand, &p.label, 36.0))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(160.0)
+                        .gap(3.0)
+                        .child(text(p.label.clone()).font(ui::LABEL).color(t.text1).truncate())
+                        .child(
+                            row()
+                                .gap(6.0)
+                                .center_y()
+                                .flex_wrap()
+                                .child(
+                                    text(format!("{host} · {model}"))
+                                        .font(ui::SMALL)
+                                        .color(t.text3)
+                                        .truncate()
+                                        .max_w(320.0),
+                                )
+                                .child(ui::pill(t, &format!("status-{id}"), &status, ok)),
+                        ),
+                )
+                .child(actions),
+        );
+    if confirming {
+        card = card.child(
+            row()
+                .key(format!("remove-confirm-{id}"))
+                .role("alert")
+                .w_full()
+                .gap(10.0)
+                .padding(12.0)
+                .center_y()
+                .flex_wrap()
+                .radius(8.0)
+                .fill(t.danger.alpha(0.08))
+                .child(
+                    text(if cli {
+                        format!("Remove {}? You can add it again from Local tools.", p.label)
+                    } else {
+                        format!("Remove {}? Its key is deleted from the keychain too.", p.label)
+                    })
+                    .font(ui::SMALL)
+                    .color(t.text1)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(200.0),
+                )
+                .child(ui::button(t, "remove-provider-cancel", t!("common.cancel"), |app, _| {
+                    app.settings.removing = None
+                }))
+                .child(ui::danger(t, "remove-provider-confirm", "Remove", move |app, _| {
+                    crate::provider_setup::remove(app, yes_id.clone())
+                })),
+        );
+    }
+    card
 }
 
 fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let t = &app.theme;
     let s = &app.settings;
-    let mut list = col().key("provider-list").role("list").w_full().gap(8.0);
+    let mut list = col().key("provider-list").role("list").w_full().gap(10.0);
     if s.providers.is_empty() {
-        list = list.child(text(t!("assistant.providers.empty")).font(ui::BODY).color(t.text3));
+        list = list.child(
+            col()
+                .key("provider-empty")
+                .w_full()
+                .padding(20.0)
+                .gap(6.0)
+                .radius(12.0)
+                .border(1.0, t.border)
+                .border_dash(5.0, 4.0)
+                .child(text(t!("assistant.providers.empty")).font(ui::LABEL).color(t.text1))
+                .child(text("Setting one up takes a minute.").font(ui::SMALL).color(t.text3)),
+        );
     }
     for (p, has_key) in &s.providers {
-        let id = p.id.clone();
-        let cli = p.protocol == Protocol::Cli;
-        let status = if cli {
-            t!("assistant.provider.cli").to_string()
-        } else if *has_key {
-            t!("assistant.provider.key").to_string()
-        } else {
-            t!("assistant.provider.nokey").to_string()
-        };
-        let model = if p.default_model.is_empty() {
-            t!("assistant.provider.nomodel").to_string()
-        } else {
-            p.default_model.clone()
-        };
-        let mut actions = row().gap(4.0).center_y();
-        if p.is_active {
-            actions = actions.child(text(t!("assistant.provider.active")).font(ui::SMALL).color(t.publish).px(8.0));
-        } else {
-            let a = id.clone();
-            actions =
-                actions.child(ui::button(t, &format!("activate-{id}"), t!("assistant.provider.use"), move |app, _| {
-                    activate(app, a.clone())
-                }));
-        }
-        if !cli {
-            let k_id = id.clone();
-            actions = actions.child(ui::button(
-                t,
-                &format!("key-{id}"),
-                if *has_key { t!("assistant.provider.replace") } else { t!("assistant.provider.addkey") },
-                move |app, tx| {
-                    app.settings.key_for = Some(k_id.clone());
-                    tx.focus("provider-key", false);
-                },
-            ));
-            if *has_key {
-                let r = id.clone();
-                actions = actions.child(ui::button(
-                    t,
-                    &format!("remove-key-{id}"),
-                    t!("assistant.provider.removekey"),
-                    move |app, _| remove_key(app, r.clone()),
-                ));
-            }
-        }
-        let mut card = col()
-            .key(format!("provider-{id}"))
-            .role("listitem")
-            .label(p.label.clone())
-            .w_full()
-            .padding(12.0)
-            .gap(6.0)
-            .radius(3.0)
-            .border(1.0, if p.is_active { t.border_strong } else { t.border })
-            .child(
-                row()
-                    .w_full()
-                    .justify_between()
-                    .center_y()
-                    .child(col().gap(2.0).child(text(p.label.clone()).font(ui::LABEL).color(t.text1)).child(
-                        text(format!("{} · {} · {}", p.vendor.as_str(), model, status)).font(ui::SMALL).color(t.text3),
-                    ))
-                    .child(actions),
-            );
-        let openrouter = p.id == "openrouter" || p.base_url.contains("openrouter.ai");
-        if openrouter && !cli && !*has_key {
-            let label = match s.openrouter {
-                SignIn::Idle => t!("assistant.openrouter.connect"),
-                SignIn::Waiting => t!("assistant.openrouter.waiting"),
-                SignIn::Failed => t!("assistant.openrouter.retry"),
-            };
-            card = card.child(
-                col()
-                    .gap(6.0)
-                    .child(text(t!("assistant.openrouter.note")).font(ui::SMALL).color(t.text3).wrap())
-                    .child(row().child(if s.openrouter == SignIn::Waiting {
-                        ui::button(t, "openrouter-connect", label, |_, _| {})
-                    } else {
-                        ui::primary(t, "openrouter-connect", label, |app, _| connect_openrouter(app))
-                    })),
-            );
-        }
-        if s.key_for.as_deref() == Some(p.id.as_str()) {
-            let save_id = id.clone();
-            card = card.child(
-                row()
-                    .gap(8.0)
-                    .center_y()
-                    .child(
-                        TextInput::new(&s.key)
-                            .secure()
-                            .placeholder(t!("assistant.key.paste"))
-                            .label(t!("assistant.key.label"))
-                            .width(Some(360.0))
-                            .on_edit(|app: &mut App| &mut app.settings.key)
-                            .build(k)
-                            .key("provider-key"),
-                    )
-                    .child(ui::primary(t, "save-key", t!("assistant.key.save"), move |app, _| {
-                        save_key(app, save_id.clone())
-                    }))
-                    .child(ui::button(t, "cancel-key", t!("common.cancel"), |app, _| {
-                        app.settings.key_for = None;
-                        app.settings.key.clear();
-                    })),
-            );
-        }
-        list = list.child(card);
+        list = list.child(provider_card(app, p, *has_key));
     }
-    let field = |edit: &TextEdit, placeholder: &str, label: &str, get: fn(&mut App) -> &mut TextEdit| {
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(TextInput::new(edit).placeholder(placeholder).label(label).width(None).on_edit(get).build(k))
-    };
-    let add = col()
-        .key("add-provider")
-        .w_full()
-        .gap(10.0)
-        .padding(16.0)
-        .radius(8.0)
-        .border(1.0, t.border)
-        .child(field(&s.new_url, "https://api.example.com/v1", t!("assistant.add.url.label"), |a| {
-            &mut a.settings.new_url
-        }))
-        .child(
-            row()
-                .w_full()
-                .gap(10.0)
-                .child(field(&s.new_label, t!("assistant.add.name"), t!("assistant.add.name.label"), |a| {
-                    &mut a.settings.new_label
-                }))
-                .child(field(&s.new_model, t!("assistant.model"), t!("assistant.add.model.label"), |a| {
-                    &mut a.settings.new_model
-                })),
-        )
-        .child(
-            row().child(ui::primary(t, "add-provider-submit", t!("assistant.add.submit"), |app, _| add_provider(app))),
-        );
-    let mut presets = row().key("provider-presets").role("group").label(t!("assistant.presets")).gap(8.0).flex_wrap();
+    let mut presets =
+        row().key("provider-presets").role("group").label(t!("assistant.add")).gap(10.0).flex_wrap().w_full();
     for &(key, label, ..) in &PRESETS {
-        let mark = if key == "openrouter" {
-            rune::icon(&icons::OPENROUTER_ICON, 16.0).a11y_hidden()
-        } else {
-            row()
-                .size(24.0, 24.0)
-                .center()
-                .radius(12.0)
-                .fill(t.active)
-                .a11y_hidden()
-                .child(text(label[..1].to_string()).font(ui::SMALL).color(t.text1))
-        };
-        presets = presets.child(
-            row()
-                .key(format!("preset-{key}"))
-                .role("button")
-                .label(t!("assistant.preset.label", name = label))
-                .focusable(true)
-                .w(150.0)
-                .h(48.0)
-                .px(12.0)
-                .gap(10.0)
-                .center_y()
-                .radius(8.0)
-                .border(1.0, t.border)
-                .hover(t.hover)
-                .press(t.active)
-                .focus_ring(2.0, 1.0, t.focus)
-                .pressable(move |app: &mut App, _| choose_preset(app, key))
-                .child(mark)
-                .child(text(label).font(ui::LABEL).color(t.text1).grow(1.0).a11y_hidden())
-                .child(rune::icon(&icons::PLUS, 14.0).color(t.text3).a11y_hidden()),
-        );
+        presets = presets.child(add_tile(t, &format!("preset-{key}"), Some(key), label, move |app| {
+            crate::provider_setup::start(app, key)
+        }));
     }
+    presets = presets.child(add_tile(t, "preset-custom", None, "Own server", crate::provider_setup::start_custom));
     let active = s.providers.iter().find(|(p, _)| p.is_active).map(|(p, _)| p);
     let cli = active.is_some_and(|p| p.protocol == Protocol::Cli);
     let mut page =
@@ -956,9 +894,19 @@ fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             active_provider(app, k, p, layer),
         ));
     }
-    page.child(section(t, t!("assistant.presets"), presets))
-        .child(section(t, t!("assistant.add"), add))
-        .child(local_tools(app))
+    page.child(section(
+        t,
+        t!("assistant.add"),
+        col()
+            .gap(8.0)
+            .child(
+                text("Each one opens a short guided setup: connect it, choose its model, done.")
+                    .font(ui::SMALL)
+                    .color(t.text3),
+            )
+            .child(presets),
+    ))
+    .child(local_tools(app))
 }
 
 fn appearance_tab(app: &App, k: &Kit) -> El {
@@ -1737,5 +1685,17 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .modal(true, |app: &mut App| app.settings.open = false)
         .child(nav)
         .child(panel);
-    col().key("settings-scrim").absolute(0.0, 0.0).w_full().h_full().padding(16.0).center().fill(t.scrim).child(sheet)
+    let scrim = col()
+        .key("settings-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .padding(16.0)
+        .center()
+        .fill(t.scrim)
+        .child(sheet);
+    match crate::provider_setup::view(app) {
+        Some(flow) => scrim.child(flow),
+        None => scrim,
+    }
 }

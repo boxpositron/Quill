@@ -1,0 +1,1 @@
+These provider logos come from Lobe Icons (https://github.com/lobehub/lobe-icons), package @lobehub/icons-static-svg 1.107.0, under the MIT licence in LICENSE. The marks themselves belong to their owners and are shown only to identify each provider.
