@@ -2416,6 +2416,7 @@ dependencies = [
  "regex",
  "rune",
  "rune-kit",
+ "rune-update",
  "serde",
  "serde_json",
  "sqlx",
@@ -2897,6 +2898,10 @@ name = "rune-alloc"
 version = "0.1.0"
 
 [[package]]
+name = "rune-base64"
+version = "0.1.0"
+
+[[package]]
 name = "rune-codecs"
 version = "0.1.0"
 dependencies = [
@@ -3086,6 +3091,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-http"
+version = "0.1.0"
+
+[[package]]
 name = "rune-hunspell"
 version = "0.1.0"
 
@@ -3198,6 +3207,10 @@ dependencies = [
  "rune-core",
  "rune-motion",
 ]
+
+[[package]]
+name = "rune-patch"
+version = "0.1.0"
 
 [[package]]
 name = "rune-present"
@@ -3314,6 +3327,10 @@ dependencies = [
  "rune-spell",
  "rune-text",
 ]
+
+[[package]]
+name = "rune-sha"
+version = "0.1.0"
 
 [[package]]
 name = "rune-shape"
@@ -3486,6 +3503,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-update"
+version = "0.0.1"
+dependencies = [
+ "libc",
+ "rune-base64",
+ "rune-core",
+ "rune-http",
+ "rune-json",
+ "rune-objc",
+ "rune-patch",
+ "rune-sha",
+ "rune-win32",
+ "rune-zstd",
+]
+
+[[package]]
 name = "rune-vector"
 version = "0.0.1"
 dependencies = [
@@ -3570,6 +3603,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "rune-zstd"
+version = "0.1.0"
 
 [[package]]
 name = "rust-fontconfig"

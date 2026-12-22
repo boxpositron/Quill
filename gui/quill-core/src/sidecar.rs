@@ -374,9 +374,17 @@ pub fn bundled_binary() -> Option<PathBuf> {
 ///
 /// SearXNG is shipped the same way, so both tools share the lookup: the bare
 /// name Tauri writes when it bundles, and the target-suffixed name a local
-/// `target/<profile>` can still hold next to a hand-copied build.
+/// `target/<profile>` can still hold next to a hand-copied build. The native
+/// app's bundles (`rune bundle --resource`) keep them in the `.app`'s
+/// `Contents/Resources` on macOS and in `usr/share/quill-native` on Linux.
 pub fn bundled_tool(tool: &str) -> Option<PathBuf> {
-    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [exe_dir.clone(), exe_dir.join("../Resources"), exe_dir.join("../share/quill-native")]
+        .iter()
+        .find_map(|dir| tool_in(dir, tool))
+}
+
+fn tool_in(dir: &Path, tool: &str) -> Option<PathBuf> {
     for name in [tool.to_string(), format!("{tool}.exe")] {
         let candidate = dir.join(name);
         if candidate.is_file() {
@@ -384,7 +392,7 @@ pub fn bundled_tool(tool: &str) -> Option<PathBuf> {
         }
     }
     let prefix = format!("{tool}-");
-    let entries = std::fs::read_dir(&dir).ok()?;
+    let entries = std::fs::read_dir(dir).ok()?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with(&prefix) && entry.path().is_file() {

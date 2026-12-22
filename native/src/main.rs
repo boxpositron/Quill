@@ -32,6 +32,7 @@ mod theme;
 mod theme_editor;
 mod transfer;
 mod ui;
+mod updates;
 mod usage;
 mod verify;
 mod versions;
@@ -42,6 +43,7 @@ use rune::AppSpec;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    updates::handle_cli(&args);
     let saved = backend::data_dir(&args).ok().and_then(|dir| window_state::load(&dir));
     let spec = AppSpec {
         min_size: Some((900.0, 600.0)),

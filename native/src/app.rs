@@ -108,6 +108,7 @@ pub struct App {
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
     pub voice: crate::voice::Voice,
+    pub updates: crate::updates::Updates,
     /// Links a background task asked to open (a sign-in page); `poll` opens them.
     pub open_urls: Vec<String>,
     /// Pictures in the open document, decoded off the UI thread.
@@ -169,6 +170,7 @@ impl App {
             connectors: Default::default(),
             comment_draft: TextEdit::new(""),
             voice: Default::default(),
+            updates: Default::default(),
             open_urls: Vec::new(),
             images: Default::default(),
             backgrounds: Default::default(),
@@ -317,6 +319,7 @@ impl App {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.images.start(waker.clone());
+    crate::updates::start(app, waker.clone());
     if let Some(backend) = &app.backend {
         backend.set_waker(waker);
     }
@@ -337,6 +340,7 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= editor::tick(app, now, tx);
     changed |= crate::assistant::tick(app, now, tx);
     changed |= library::tick(app, now, tx);
+    changed |= crate::updates::poll(app, tx);
     for toast in &mut app.toasts {
         if toast.until.is_none() {
             toast.until = Some(now + if toast.error { 6.0 } else { 3.5 });

@@ -1050,6 +1050,24 @@ fn detail(t: &Theme, line: String) -> El {
 }
 
 /// `SystemPanel`: what this installation can actually do right now.
+/// The updater's state and the one action it offers: check now, or restart to finish.
+fn updates_row(app: &App) -> El {
+    let t = &app.theme;
+    let (line, action) = match crate::updates::status(app) {
+        crate::updates::Status::Off => {
+            ("Updates are off in this build. Builds from the releases page update themselves.".to_string(), el())
+        }
+        crate::updates::Status::Line(line) => (line, el()),
+        crate::updates::Status::CanCheck(line) => {
+            (line, ui::button(t, "updates-check", "Check now", |app, _| crate::updates::check(app)))
+        }
+        crate::updates::Status::Ready(line) => {
+            (line, ui::primary(t, "updates-restart", "Restart to update", |app, _| crate::updates::restart(app)))
+        }
+    };
+    settings_row(t, "Quill", &line, action)
+}
+
 fn system_tab(app: &App) -> El {
     let t = &app.theme;
     let check = &app.settings.system;
@@ -1225,6 +1243,7 @@ fn system_tab(app: &App) -> El {
                 .child(text("What this installation can reach right now.").font(ui::SMALL).color(t.text3))
                 .child(services),
         ))
+        .child(section(t, "Updates", updates_row(app)))
         .child(section(
             t,
             "Records",

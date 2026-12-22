@@ -19,6 +19,8 @@ path = "src/main.rs"
 # check the tests before moving past it.
 rune = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7" }
+# Signed automatic updates from GitHub Releases (src/updates.rs).
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7" }
 quill-core = { path = "../gui/quill-core" }
 yrs = "0.28"
 regex = "1"
@@ -55,7 +57,7 @@ tempfile = "3"
 docx-rs = "0.4"
 
 [workspace]
-exclude = ["vendor"]
+exclude = ["vendor", "tools"]
 
 # No [patch.crates-io] table: since 78efd4a7 Rune builds from its own crates
 # with none in downstream workspaces (Rune's README, "Depending on Rune").
@@ -72,3 +74,4 @@ opt-level = 1
 [patch."https://github.com/anomalyco/rune"]
 rune = { path = "vendor/rune/crates/rune" }
 rune-kit = { path = "vendor/rune/crates/rune-kit" }
+rune-update = { path = "vendor/rune/crates/rune-update" }
