@@ -1,0 +1,9 @@
+{"events": [
+  {"t": 0.3, "type": "tap", "key": "open-settings"},
+  {"t": 1.0, "type": "mark", "name": "assistant"},
+  {"t": 1.2, "type": "tap", "key": "settings-tab-appearance"},
+  {"t": 2.0, "type": "mark", "name": "appearance"},
+  {"t": 2.2, "type": "tap", "key": "settings-tab-writing"},
+  {"t": 3.0, "type": "mark", "name": "writing"},
+  {"t": 3.5, "type": "mark", "name": "end"}
+]}

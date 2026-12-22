@@ -1,0 +1,14 @@
+{"events": [
+  {"t": 0.3, "type": "tap", "key": "new-doc"},
+  {"t": 1.2, "type": "tap", "key": "seg-0"},
+  {"t": 1.4, "type": "type", "text": "Written in the native editor. "},
+  {"t": 5.0, "type": "key", "name": "b", "cmd": true},
+  {"t": 5.2, "type": "type", "text": "Bold words"},
+  {"t": 7.0, "type": "key", "name": "b", "cmd": true},
+  {"t": 7.2, "type": "type", "text": " then plain."},
+  {"t": 9.0, "type": "key", "name": "Enter"},
+  {"t": 9.2, "type": "type", "text": "A second paragraph."},
+  {"t": 12.5, "type": "mark", "name": "typed"},
+  {"t": 13.0, "type": "tap", "key": "back-to-library"},
+  {"t": 14.5, "type": "mark", "name": "end"}
+]}

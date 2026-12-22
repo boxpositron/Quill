@@ -1,0 +1,205 @@
+diff --git a/crates/rune-el/src/el/input/clone.rs b/crates/rune-el/src/el/input/clone.rs
+index b3ceee549..bd78ee606 100644
+--- a/crates/rune-el/src/el/input/clone.rs
++++ b/crates/rune-el/src/el/input/clone.rs
+@@ -68,6 +68,7 @@ impl InputSpec {
+             line_fills,
+             line_widgets,
+             line_layouts,
++            list_starts,
+             no_wrap_ranges,
+             span_styles,
+             rich_style,
+@@ -154,6 +155,7 @@ impl InputSpec {
+             line_fills: line_fills.clone(),
+             line_widgets: line_widgets.clone(),
+             line_layouts: line_layouts.clone(),
++            list_starts: list_starts.clone(),
+             no_wrap_ranges: no_wrap_ranges.clone(),
+             span_styles: span_styles.clone(),
+             rich_style: rich_style.clone(),
+diff --git a/crates/rune-el/src/el/input/pool.rs b/crates/rune-el/src/el/input/pool.rs
+index a2d10cb13..83f675db0 100644
+--- a/crates/rune-el/src/el/input/pool.rs
++++ b/crates/rune-el/src/el/input/pool.rs
+@@ -314,6 +314,7 @@ impl InputSpec {
+         self.line_fills = Vec::new();
+         self.line_widgets = Vec::new();
+         self.line_layouts = Vec::new();
++        self.list_starts = Vec::new();
+         self.no_wrap_ranges = Vec::new();
+         self.span_styles = Vec::new();
+         self.rich_style = crate::edit::RichStyle::default();
+diff --git a/crates/rune-el/src/el/input/types.rs b/crates/rune-el/src/el/input/types.rs
+index 9969afdea..6a4a3cf09 100644
+--- a/crates/rune-el/src/el/input/types.rs
++++ b/crates/rune-el/src/el/input/types.rs
+@@ -375,6 +375,8 @@ pub struct InputSpec {
+     #[doc(hidden)] pub line_widgets: Vec<crate::text::LineWidgetRun>,
+     /// [`El::line_layouts`] committed per-source-line overrides, remapped across IME preedit.
+     #[doc(hidden)] pub line_layouts: Vec<crate::text::LineLayout>,
++    /// [`El::list_starts`] per-source-line numbered-list starts.
++    #[doc(hidden)] pub list_starts: Vec<(u32, u32)>,
+     /// [`El::no_wrap_range`] / [`El::no_wrap_ranges`] ranges over `edit.text`, mapped onto the drawn text.
+     #[doc(hidden)] pub no_wrap_ranges: Vec<(u32, u32)>,
+     /// [`El::span_family`] / [`El::span_style`] overrides over `edit.text`, mapped onto the drawn text.
+@@ -645,6 +647,7 @@ impl InputSpec {
+             line_fills: Vec::new(),
+             line_widgets: Vec::new(),
+             line_layouts: Vec::new(),
++            list_starts: Vec::new(),
+             no_wrap_ranges: Vec::new(),
+             span_styles: Vec::new(),
+             rich_style: crate::edit::RichStyle::default(),
+diff --git a/crates/rune-el/src/el/text.rs b/crates/rune-el/src/el/text.rs
+index 38c5804cd..e72b7b2d8 100644
+--- a/crates/rune-el/src/el/text.rs
++++ b/crates/rune-el/src/el/text.rs
+@@ -393,6 +393,22 @@ impl El {
+                 }
+             }
+         };
++        /// Sets the number each numbered list starts at: `(line, start)` pairs, by zero-based
++        /// `\n`-delimited source line, each naming a [`Block::Numbered`](crate::edit::Block)
++        /// paragraph whose list is counted from `start` there instead of continuing (or starting
++        /// at 1). Like an HTML `<ol start>`. Passing an empty `Vec` clears them.
++        [fn(e)] list_starts / set_list_starts(starts: Vec<(u32, u32)>) => {
++            if let Some(inp) = e.cold.get_mut_if_some().and_then(|c| c.input.as_deref_mut()) {
++                if inp.list_starts != starts {
++                    inp.list_starts = starts;
++                    e.sync_input_rich();
++                }
++            } else if let Some(t) = &mut e.text {
++                if t.cold.list_starts != starts {
++                    t.cold.list_starts = starts;
++                }
++            }
++        };
+         /// Sets the width of each monospace tab stop in space columns, matching CSS `tab-size`
+         /// (default `4`, [`crate::text::DEFAULT_MONO_TAB_COLUMNS`]).
+         ///
+diff --git a/crates/rune-el/src/el/text/pills.rs b/crates/rune-el/src/el/text/pills.rs
+index 607a04b06..ad580e75c 100644
+--- a/crates/rune-el/src/el/text/pills.rs
++++ b/crates/rune-el/src/el/text/pills.rs
+@@ -556,6 +556,7 @@ impl El {
+             t.clear_shape();
+         }
+         t.cold.blocks = blocks;
++        t.cold.list_starts.clone_from(&inp.list_starts);
+         t.cold.soft_breaks = inp.edit.display_soft_breaks();
+         // Replace links generated from `Mark::Link` while keeping any explicit `.link(...)` calls.
+         t.cold.links = rich_links;
+diff --git a/crates/rune-el/src/el/text_spec/storage.rs b/crates/rune-el/src/el/text_spec/storage.rs
+index 63d8b9c81..b5ac055dd 100644
+--- a/crates/rune-el/src/el/text_spec/storage.rs
++++ b/crates/rune-el/src/el/text_spec/storage.rs
+@@ -119,6 +119,8 @@ impl std::ops::DerefMut for TextCold {
+     pub highlights: Vec<crate::text::TextHighlight>,
+     #[doc(hidden)] pub line_fills: Vec<LineFill>,
+     pub blocks: Vec<crate::edit::Block>,
++    /// [`El::list_starts`]: the number a numbered paragraph's list starts at, by source line.
++    #[doc(hidden)] pub list_starts: Vec<(u32, u32)>,
+     #[doc(hidden)] pub soft_breaks: Vec<u32>,
+     pub pills: Vec<crate::text::PillChip>,
+     #[doc(hidden)] pub isolates: Vec<(u32, u32, crate::Direction)>,
+@@ -187,7 +189,7 @@ impl Empty for TextRare {
+         text_columns: crate::text::TextColumns::SINGLE,
+         inline_boxes: Vec::new(), inline_anchors: Vec::new(),
+         trailing_last_line: None, line_widgets: Vec::new(), highlights: Vec::new(),
+-        line_fills: Vec::new(), blocks: Vec::new(), soft_breaks: Vec::new(),
++        line_fills: Vec::new(), blocks: Vec::new(), list_starts: Vec::new(), soft_breaks: Vec::new(),
+         pills: Vec::new(), isolates: Vec::new(), pill_colors: None,
+         rich_style: None, text_stroke: None, text_shadows: Vec::new(),
+         code_block_style: crate::edit::CodeBlockStyle::DEFAULT, text_gradient: None,
+diff --git a/crates/rune-el/src/memo/verify/diff/handlers.rs b/crates/rune-el/src/memo/verify/diff/handlers.rs
+index d9b5060ea..298697487 100644
+--- a/crates/rune-el/src/memo/verify/diff/handlers.rs
++++ b/crates/rune-el/src/memo/verify/diff/handlers.rs
+@@ -179,6 +179,7 @@ use super::{MemoDiff, diff, field_dbg, field_opt_changed, field_opt_dbg, opt_f32
+         || ia.line_fills != ib.line_fills
+         || ia.line_widgets != ib.line_widgets
+         || ia.line_layouts != ib.line_layouts
++        || ia.list_starts != ib.list_starts
+         || ia.no_wrap_ranges != ib.no_wrap_ranges
+         || ia.span_styles != ib.span_styles
+         || ia.rich_style != ib.rich_style
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
+index cab774209..f11d09729 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/snapshot/text/deco.rs
+@@ -324,6 +324,9 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
+                                     *c = 0;
+                                 }
+                                 if !is_soft {
++                                    if let Some(&(_, start)) = spec.cold.list_starts.iter().find(|&&(p, _)| p as usize == para_idx) {
++                                        list_counts[l] = start.saturating_sub(1);
++                                    }
+                                     list_counts[l] += 1;
+                                     let indent = (blk.indent_pt(spec_style.size) * s).round();
+                                     markers.push((indent, baseline, line_idx, blk, list_counts[l]));
+@@ -359,7 +362,7 @@ impl PaintBuildSnapshotTextDecoCoreExt for RuntimeCore {
+                         }
+                         Block::Numbered(_) => {
+                             let indent = (blk.indent_pt(spec_style.size) * s).round();
+-                            markers.push((indent, baseline, 0, blk, 1));
++                            markers.push((indent, baseline, 0, blk, spec.cold.list_starts.iter().find(|&&(p, _)| p == 0).map_or(1, |&(_, s)| s)));
+                         }
+                         Block::Rule => emit_rule(rec, top, bot),
+                         Block::Paragraph | Block::Heading(_) => {}
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
+index f18b6dbea..30a72a6cb 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/helpers/decorations.rs
+@@ -161,6 +161,9 @@ use super::{
+                         *c = 0;
+                     }
+                     if !is_soft {
++                        if let Some(&(_, start)) = spec.cold.list_starts.iter().find(|&&(p, _)| p as usize == para_idx) {
++                            list_counts[l] = start.saturating_sub(1);
++                        }
+                         list_counts[l] += 1;
+                         let indent = (blk.indent_pt(spec.style.size) * s).round();
+                         markers.push((indent, baseline, blk, list_counts[l]));
+@@ -200,7 +203,7 @@ use super::{
+             }
+             Block::Numbered(_) => {
+                 let indent = (blk.indent_pt(spec.style.size) * s).round();
+-                markers.push((indent, baseline, blk, 1));
++                markers.push((indent, baseline, blk, spec.cold.list_starts.iter().find(|&&(p, _)| p == 0).map_or(1, |&(_, s)| s)));
+             }
+             Block::Rule => {
+                 let rule_h = if tk == 1.0 { (1.0 * s).round().max(1.0) } else { (1.0 * s * tk).max(1.0 * tk) };
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+index d0a1d51d6..320335243 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/keep_epoch/text_eq.rs
+@@ -86,7 +86,7 @@ fn same_text_rare(a: &crate::cold::Cold<crate::el::TextRare>, b: &crate::cold::C
+         double_underlines, overlines, text_decorations, span_boxes, no_wrap_ranges, case_ranges, concealed, replacements,
+         source_uncopied, a11y_replacements, source_a11y_replacements,
+         span_styles, font_features, line_height_mode, text_columns, inline_boxes, inline_anchors, trailing_last_line, line_widgets,
+-        highlights, line_fills, blocks, soft_breaks, pills, isolates, pill_colors, rich_style,
++        highlights, line_fills, blocks, list_starts, soft_breaks, pills, isolates, pill_colors, rich_style,
+         text_stroke, text_shadows, code_block_style, text_gradient, text_path, copy_edit, grid_cell_extras,
+     } = &**b;
+     // LiveText and run-measured cells never preserve epochs across rebuilds.
+@@ -142,6 +142,7 @@ fn same_text_rare(a: &crate::cold::Cold<crate::el::TextRare>, b: &crate::cold::C
+         && a.highlights == *highlights
+         && a.line_fills == *line_fills
+         && a.blocks == *blocks
++        && a.list_starts == *list_starts
+         && a.soft_breaks == *soft_breaks
+         && a.pills.len() == pills.len()
+         && a.pills.iter().zip(pills).all(|(x, y)| same_pill(x, y))
+diff --git a/crates/rune-runtime/src/runtime/commit/text_layout.rs b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+index a150b95d8..ac2d4bce4 100644
+--- a/crates/rune-runtime/src/runtime/commit/text_layout.rs
++++ b/crates/rune-runtime/src/runtime/commit/text_layout.rs
+@@ -417,6 +417,7 @@ fn same_single_line_cold_attrs(was: &TextSpec, now: &TextSpec) -> bool {
+         && was.cold.text_indent.to_bits() == now.cold.text_indent.to_bits()
+         && was.cold.hanging_indent == now.cold.hanging_indent
+         && was.cold.blocks == now.cold.blocks
++        && was.cold.list_starts == now.cold.list_starts
+         && was.cold.code_block_style == now.cold.code_block_style
+         && was.cold.line_layouts.len() == now.cold.line_layouts.len()
+         && was

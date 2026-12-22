@@ -1,0 +1,48 @@
+[package]
+name = "quill-core"
+version = "0.35.8"
+description = "Quill's persistence, credentials, export, import and provider core, shared by the Tauri and native apps"
+authors = ["Quill"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.88"
+
+[lib]
+name = "quill_core"
+
+[features]
+# `AppError: From<tauri::Error>`, for the Tauri app's commands. The native app
+# leaves it off, so this crate builds without WebKitGTK.
+tauri = ["dep:tauri"]
+
+[dependencies]
+tauri = { version = "2", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "net"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate", "chrono"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+tracing = "0.1"
+dirs = "5"
+base64 = "0.22"
+sha2 = "0.10"
+# PKCE verifiers and OAuth state tokens for the Dropbox and ORCID sign-ins.
+rand = "0.8"
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+# Export pipeline. All pure Rust, no C dependencies, so all three desktop
+# targets build from the same lockfile.
+html-escape = "0.2"
+printpdf = { version = "0.12", default-features = false, features = ["html"] }
+# Import: text extraction from PDFs. DOCX is a zipped XML package and is read
+# with the `zip` dependency the export path already carries, then parsed as a
+# read-only DOM so tables and OMML equations can become real editor nodes.
+pdf-extract = "0.12"
+roxmltree = "0.20"
+docx-rs = "0.4"
+zip = { version = "8", default-features = false, features = ["deflate"] }
+tempfile = "3"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2", "stream"] }

@@ -1,0 +1,24 @@
+{
+ "events": [
+  {
+   "t": 0.3,
+   "type": "tap",
+   "key": "open-settings"
+  },
+  {
+   "t": 0.9,
+   "type": "tap",
+   "key": "settings-tab-usage"
+  },
+  {
+   "t": 2,
+   "type": "mark",
+   "name": "usage"
+  },
+  {
+   "t": 2.2,
+   "type": "mark",
+   "name": "end"
+  }
+ ]
+}

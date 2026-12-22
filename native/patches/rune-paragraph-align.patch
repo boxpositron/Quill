@@ -1,0 +1,124 @@
+diff --git a/crates/rune-text-types/src/spec.rs b/crates/rune-text-types/src/spec.rs
+index a8af64994..2415bd7fa 100644
+--- a/crates/rune-text-types/src/spec.rs
++++ b/crates/rune-text-types/src/spec.rs
+@@ -442,6 +442,8 @@ pub struct LineLayout {
+     pub wrap_x: f32,
+     /// When `true`, this source line does not soft-wrap and may overflow horizontally.
+     pub nowrap: bool,
++    /// This source line's own alignment, in place of the text's (`None`: the text's).
++    pub align: Option<crate::engine_types::Alignment>,
+ }
+ 
+ impl LineLayout {
+@@ -449,14 +451,14 @@ impl LineLayout {
+     #[inline]
+     pub fn normalized(self) -> Self {
+         let norm = |v: f32| if !v.is_finite() || v == 0.0 { 0.0 } else { v };
+-        Self { first_line_x: norm(self.first_line_x), wrap_x: norm(self.wrap_x), nowrap: self.nowrap }
++        Self { first_line_x: norm(self.first_line_x), wrap_x: norm(self.wrap_x), nowrap: self.nowrap, align: self.align }
+     }
+ 
+     /// Whether this entry matches [`LineLayout::default()`] (treating non-finite and `-0.0` as `0.0`).
+     #[inline]
+     pub fn is_default(self) -> bool {
+         let n = self.normalized();
+-        n.first_line_x == 0.0 && n.wrap_x == 0.0 && !n.nowrap
++        n.first_line_x == 0.0 && n.wrap_x == 0.0 && !n.nowrap && n.align.is_none()
+     }
+ 
+     /// Whether either horizontal offset is finite and strictly negative (gutter outdent).
+@@ -468,9 +470,9 @@ impl LineLayout {
+ 
+     /// Canonical bit representation for layout cache hashing and equality.
+     #[inline]
+-    pub fn hash_bits(self) -> (u32, u32, bool) {
++    pub fn hash_bits(self) -> (u32, u32, bool, u8) {
+         let n = self.normalized();
+-        (n.first_line_x.to_bits(), n.wrap_x.to_bits(), n.nowrap)
++        (n.first_line_x.to_bits(), n.wrap_x.to_bits(), n.nowrap, n.align.map_or(u8::MAX, |a| a as u8))
+     }
+ }
+ 
+diff --git a/crates/rune-text/src/engine/breaker/align.rs b/crates/rune-text/src/engine/breaker/align.rs
+index 55f6b1be6..d864fde3f 100644
+--- a/crates/rune-text/src/engine/breaker/align.rs
++++ b/crates/rune-text/src/engine/breaker/align.rs
+@@ -507,10 +507,28 @@ pub fn align_lines(
+         0,
+         default_line_width,
+         alignment,
++        &[],
+         options,
+     );
+ }
+ 
++/// Aligns again only the lines `per_line` gives their own alignment (indexed by line), leaving
++/// every other line's offset as it is.
++#[allow(clippy::too_many_arguments)]
++pub fn align_lines_per_line(
++    shaped: &ShapedParagraph,
++    lines: &mut [LineRecord],
++    line_byte_ranges: &[(u32, u32)],
++    line_extras: &mut Vec<LineExtra>,
++    default_line_width: f32,
++    alignment: Alignment,
++    per_line: &[Option<Alignment>],
++    options: AlignmentOptions,
++) {
++    let len = lines.len();
++    align_line_range(shaped, lines, line_byte_ranges, line_extras, 0..len, 0, default_line_width, alignment, per_line, options);
++}
++
+ #[allow(clippy::too_many_arguments)]
+ pub(super) fn align_line_range(
+     shaped: &ShapedParagraph,
+@@ -521,10 +539,16 @@ pub(super) fn align_line_range(
+     extra_sort_start: usize,
+     default_line_width: f32,
+     alignment: Alignment,
++    per_line: &[Option<Alignment>],
+     options: AlignmentOptions,
+ ) {
+     let mut appended_unsorted = false;
+     for line_idx in range {
++        let alignment = match per_line.get(line_idx).copied() {
++            Some(Some(own)) => own,
++            _ if !per_line.is_empty() => continue,
++            _ => alignment,
++        };
+         let line = &mut lines[line_idx];
+         let line_byte_start = line_byte_ranges.get(line_idx).map_or(0, |&(s, _)| s);
+         let is_rtl = shaped.paragraph_level_at_byte(line_byte_start).is_rtl();
+diff --git a/crates/rune-text/src/engine/breaker/splice.rs b/crates/rune-text/src/engine/breaker/splice.rs
+index db62e988c..358898e3b 100644
+--- a/crates/rune-text/src/engine/breaker/splice.rs
++++ b/crates/rune-text/src/engine/breaker/splice.rs
+@@ -279,6 +279,7 @@ pub(crate) fn rebreak_incremental_from(
+         prefix_extras,
+         max_w,
+         params.alignment,
++        &[],
+         params.alignment_options,
+     );
+ 
+diff --git a/crates/rune-text/src/layout/line_break.rs b/crates/rune-text/src/layout/line_break.rs
+index dcc1051ca..63825566f 100644
+--- a/crates/rune-text/src/layout/line_break.rs
++++ b/crates/rune-text/src/layout/line_break.rs
+@@ -249,6 +249,15 @@ impl<'a> BreakSpec<'a> {
+                 }
+             }
+         });
++        if self.line_layouts.iter().any(|ll| ll.align.is_some()) && out.len() == target.lines.len() {
++            let per_line: Vec<Option<Alignment>> =
++                out.iter().map(|&((para_idx, _), _)| super::indent::line_layout_at(self.line_layouts, para_idx).align).collect();
++            let width = self.max_width.unwrap_or(target.width);
++            let BrokenParagraph { shaped, lines, line_byte_ranges, line_extras, .. } = target;
++            crate::engine::breaker::align::align_lines_per_line(
++                shaped, lines, line_byte_ranges, line_extras, width, self.alignment, &per_line, self.alignment_options,
++            );
++        }
+     }
+ }
+ 

@@ -1,0 +1,6 @@
+{"events": [
+  {"t": 0.8, "type": "tap", "key": "menu-file-trigger"},
+  {"t": 1.1, "type": "tap", "key": "doc-export"},
+  {"t": 1.9, "type": "mark", "name": "export"},
+  {"t": 2.3, "type": "mark", "name": "end"}
+]}

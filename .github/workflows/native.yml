@@ -1,0 +1,279 @@
+name: kahku Native Build
+
+# The native (Rune) desktop app in native/, built beside the Tauri app for
+# Linux, macOS and Windows, with signed automatic updates.
+#
+# Releases: a push to main publishes `native-build-<run>` with the installers
+# and update payloads, and refreshes `native-latest`, whose
+# `quill-native.json` is the signed manifest every installed copy polls.
+# Updates are signed with an Ed25519 key: `QUILL_UPDATE_PUBLIC_KEY` (a
+# repository variable) is compiled into the app, and the release job signs with
+# the `QUILL_UPDATE_SIGNING_KEY` secret. Make the pair once with
+# `cargo run --release --manifest-path native/tools/quill-release/Cargo.toml -- keygen`.
+# Without them the builds still run and their artifacts are uploaded, but the
+# app's updater stays off and nothing is published.
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'gui/quill-core/**'
+      - 'gui/src-tauri/migrations/**'
+      - '.github/workflows/native.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'gui/quill-core/**'
+      - 'gui/src-tauri/migrations/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The toolchain native/ and the pinned Rune are verified with.
+  RUSTUP_TOOLCHAIN: 1.99.1
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Format, lint and test (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: rustfmt, clippy
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libdbus-1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev \
+            libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers xvfb
+      - name: Fetch Rune with the native app's patches
+        run: bash native/scripts/vendor-rune.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native -> target
+      - name: Format
+        working-directory: native
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: native
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        working-directory: native
+        # The UI tests draw offscreen through software Vulkan (lavapipe).
+        run: xvfb-run -a cargo test -- --test-threads=3
+      - name: Shared backend tests
+        working-directory: native
+        run: cargo test -p quill-core -- --test-threads=3
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-22.04
+            formats: appimage,deb
+          - name: macos-arm64
+            os: macos-latest
+            formats: app,dmg
+          - name: windows-x64
+            os: windows-latest
+            formats: win-dir,win-zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    # Updates are on only in builds that will be published with a signed
+    # manifest; pull requests and forks without the key build with them off.
+    env:
+      QUILL_UPDATE_FEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.QUILL_UPDATE_PUBLIC_KEY != '' && format('https://github.com/{0}/releases/download/native-latest/quill-native.json', github.repository) || '' }}
+      QUILL_UPDATE_PUBLIC_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.QUILL_UPDATE_PUBLIC_KEY || '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libdbus-1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev \
+            libfontconfig1-dev libfreetype-dev file
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          # The runner has no FUSE; appimagetool extracts itself instead.
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+      - name: Fetch Rune with the native app's patches
+        run: bash native/scripts/vendor-rune.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+          workspaces: |
+            native -> target
+            native/vendor/rune -> target
+            native/tools/quill-release -> target
+
+      - name: Set the version from the run number
+        run: |
+          version="0.${GITHUB_RUN_NUMBER}.0"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # The package's own version line, the first in the file.
+          perl -0pi -e "s/^version = \"[^\"]+\"/version = \"$version\"/m" native/Cargo.toml
+
+      # The writing pipeline the assistant talks to, as the Tauri build ships it.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Build the pipeline sidecar
+        run: |
+          uv python install 3.14
+          uv sync --frozen --extra ocr
+          cd gui && uv run --frozen python scripts/build-sidecar.py
+          ls -l src-tauri/binaries
+
+      - name: Build the app
+        working-directory: native
+        run: cargo build --release
+
+      - name: Build the bundler and release tool
+        run: |
+          (cd native/vendor/rune && cargo build --release -p rune-cli)
+          (cd native/tools/quill-release && cargo build --release --locked)
+
+      - name: Bundle
+        run: |
+          exe=native/target/release/quill-native
+          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
+          sidecar=$(ls gui/src-tauri/binaries/quill-sidecar-*)
+          sign=()
+          icon=native/assets/icon/kahku.png
+          if [ "$RUNNER_OS" = macOS ]; then
+            icon=native/assets/icon/kahku.icns
+            # Ad-hoc unless a Developer ID is configured; see README.
+            sign=(--sign-identity "${APPLE_SIGN_IDENTITY:--}")
+          fi
+          native/vendor/rune/target/release/rune bundle \
+            --manifest-path native/Cargo.toml \
+            --bin-path "$exe" \
+            --name kahku \
+            --id app.quill.native \
+            --version "$VERSION" \
+            --icon "$icon" \
+            --category Office \
+            --resource "$sidecar:$(basename "$sidecar")" \
+            "${sign[@]}" \
+            --format "${{ matrix.formats }}" \
+            -o dist
+          ls -lR dist | head -50
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+
+      # What the in-app updater downloads: the AppImage itself on Linux, the
+      # `.app` and the Windows install folder as `.tar.zst` archives.
+      - name: Make the update payload
+        run: |
+          tool=native/tools/quill-release/target/release/quill-release
+          mkdir -p update
+          case "$RUNNER_OS" in
+            Linux)
+              cp dist/*.AppImage "update/quill-native-$VERSION-linux-x64.AppImage" ;;
+            macOS)
+              app=$(find dist -maxdepth 2 -name 'kahku.app' -type d | head -1)
+              mkdir -p stage && cp -R "$app" stage/
+              "$tool" pack stage "update/quill-native-$VERSION-macos-arm64.app.tar.zst" ;;
+            Windows)
+              dir=$(find dist -maxdepth 1 -type d -name '*-windows-*' | head -1)
+              "$tool" pack "$dir" "update/quill-native-$VERSION-windows-x64.tar.zst" ;;
+          esac
+          ls -l update
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quill-native-${{ matrix.name }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.dmg
+            dist/*.zip
+            update/*
+          if-no-files-found: error
+
+  release:
+    name: Publish and sign the update manifest
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.QUILL_UPDATE_PUBLIC_KEY != ''
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - name: Fetch Rune with the native app's patches
+        run: bash native/scripts/vendor-rune.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/tools/quill-release -> target
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Sign the manifest
+        env:
+          QUILL_UPDATE_SIGNING_KEY: ${{ secrets.QUILL_UPDATE_SIGNING_KEY }}
+        run: |
+          version="0.${GITHUB_RUN_NUMBER}.0"
+          tag="native-build-${GITHUB_RUN_NUMBER}"
+          up=artifacts/update
+          linux=$(ls $up/*-linux-x64.AppImage)
+          mac=$(ls $up/*-macos-arm64.app.tar.zst)
+          win=$(ls $up/*-windows-x64.tar.zst)
+          # Each updater asks for its own names: Rune's generic keys and the
+          # per-system ones (rune-update's linux, macos and windows modules).
+          cargo run -q --release --locked --manifest-path native/tools/quill-release/Cargo.toml -- manifest \
+            --version "$version" \
+            --sequence "$GITHUB_RUN_NUMBER" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag" \
+            --notes "kahku native build #${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" \
+            --out quill-native.json \
+            --target "linux-x86_64=$linux" --target "linux-x64-appimage=$linux" \
+            --target "darwin-aarch64=$mac" --target "macos-arm64=$mac" --target "macos-arm64-zst=$mac" \
+            --target "windows-x86_64=$win" --target "windows-x64=$win" --target "windows-x64-zst=$win"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Publish this build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: "kahku Native Build #${{ github.run_number }}"
+          # The Tauri updater reads `releases/latest`; these never take it.
+          make_latest: false
+          files: |
+            artifacts/dist/*
+            artifacts/update/*
+            quill-native.json
+      # Installed copies poll this fixed address for the newest manifest.
+      - name: Point native-latest at this build
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-latest
+          name: "kahku Native (latest)"
+          prerelease: true
+          make_latest: false
+          body: "The update manifest installed copies of the native app check. Installers are on the newest native-build release."
+          files: quill-native.json

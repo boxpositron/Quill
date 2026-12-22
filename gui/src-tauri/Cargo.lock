@@ -4058,6 +4058,34 @@ version = "0.35.8"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "futures-util",
+ "quill-core",
+ "rand 0.8.8",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "webkit2gtk",
+]
+
+[[package]]
+name = "quill-core"
+version = "0.35.8"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
  "dirs 5.0.1",
  "docx-rs",
  "futures-util",
@@ -4074,19 +4102,11 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "uuid",
- "webkit2gtk",
  "zip 8.6.0",
 ]
 

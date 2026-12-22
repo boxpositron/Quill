@@ -1,0 +1,24 @@
+{
+ "events": [
+  {
+   "t": 0.6,
+   "type": "tap",
+   "key": "seg-0"
+  },
+  {
+   "t": 0.9,
+   "type": "tap",
+   "key": "fmt-font-family-trigger"
+  },
+  {
+   "t": 1.6,
+   "type": "mark",
+   "name": "fonts"
+  },
+  {
+   "t": 1.8,
+   "type": "mark",
+   "name": "end"
+  }
+ ]
+}

@@ -131,11 +131,8 @@ pub async fn set_provider_secret(
 
 /// Runs the OpenRouter OAuth PKCE flow and stores the resulting key.
 #[tauri::command]
-pub async fn openrouter_connect(
-    app: tauri::AppHandle,
-    state: SharedState<'_>,
-) -> AppResult<Provider> {
-    crate::openrouter::connect(&app, &state.pool).await
+pub async fn openrouter_connect(state: SharedState<'_>) -> AppResult<Provider> {
+    crate::openrouter::connect(&state.pool, crate::connectors::open_in_browser).await
 }
 
 /// Removes the OpenRouter credential; the provider row stays for a reconnect.

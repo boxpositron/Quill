@@ -1,0 +1,104 @@
+diff --git a/crates/rune-text-types/src/spec.rs b/crates/rune-text-types/src/spec.rs
+index 2415bd7fa..0906f2dc0 100644
+--- a/crates/rune-text-types/src/spec.rs
++++ b/crates/rune-text-types/src/spec.rs
+@@ -444,6 +444,9 @@ pub struct LineLayout {
+     pub nowrap: bool,
+     /// This source line's own alignment, in place of the text's (`None`: the text's).
+     pub align: Option<crate::engine_types::Alignment>,
++    /// Space in logical points above this source line, when it starts a paragraph laid out
++    /// on its own (as a CSS block's `margin-top`).
++    pub space_before: f32,
+ }
+ 
+ impl LineLayout {
+@@ -451,14 +454,14 @@ impl LineLayout {
+     #[inline]
+     pub fn normalized(self) -> Self {
+         let norm = |v: f32| if !v.is_finite() || v == 0.0 { 0.0 } else { v };
+-        Self { first_line_x: norm(self.first_line_x), wrap_x: norm(self.wrap_x), nowrap: self.nowrap, align: self.align }
++        Self { first_line_x: norm(self.first_line_x), wrap_x: norm(self.wrap_x), nowrap: self.nowrap, align: self.align, space_before: norm(self.space_before).max(0.0) }
+     }
+ 
+     /// Whether this entry matches [`LineLayout::default()`] (treating non-finite and `-0.0` as `0.0`).
+     #[inline]
+     pub fn is_default(self) -> bool {
+         let n = self.normalized();
+-        n.first_line_x == 0.0 && n.wrap_x == 0.0 && !n.nowrap && n.align.is_none()
++        n.first_line_x == 0.0 && n.wrap_x == 0.0 && !n.nowrap && n.align.is_none() && n.space_before == 0.0
+     }
+ 
+     /// Whether either horizontal offset is finite and strictly negative (gutter outdent).
+@@ -470,9 +473,9 @@ impl LineLayout {
+ 
+     /// Canonical bit representation for layout cache hashing and equality.
+     #[inline]
+-    pub fn hash_bits(self) -> (u32, u32, bool, u8) {
++    pub fn hash_bits(self) -> (u32, u32, bool, u8, u32) {
+         let n = self.normalized();
+-        (n.first_line_x.to_bits(), n.wrap_x.to_bits(), n.nowrap, n.align.map_or(u8::MAX, |a| a as u8))
++        (n.first_line_x.to_bits(), n.wrap_x.to_bits(), n.nowrap, n.align.map_or(u8::MAX, |a| a as u8), n.space_before.to_bits())
+     }
+ }
+ 
+diff --git a/crates/rune-text/src/engine/breaker/mod.rs b/crates/rune-text/src/engine/breaker/mod.rs
+index 10b040aa4..8e7b4835f 100644
+--- a/crates/rune-text/src/engine/breaker/mod.rs
++++ b/crates/rune-text/src/engine/breaker/mod.rs
+@@ -189,6 +189,8 @@ pub struct BreakParams<'a> {
+     pub alignment: Alignment,
+     pub alignment_options: AlignmentOptions,
+     pub y_frac: f64,
++    /// Device px above the first line, counted in the layout's height.
++    pub space_before: f64,
+     pub line_gaps: &'a [(usize, f64)],
+     pub line_boxes: &'a [(usize, usize, f32, f32)],
+     pub first_indent: f32,
+@@ -201,7 +203,7 @@ impl Default for BreakParams<'_> {
+     fn default() -> Self {
+         Self {
+             max_width: None, alignment: Alignment::Start, alignment_options: AlignmentOptions::default(),
+-            y_frac: 0.0, line_gaps: &[], line_boxes: &[], first_indent: 0.0, hanging_indent: 0.0,
++            y_frac: 0.0, space_before: 0.0, line_gaps: &[], line_boxes: &[], first_indent: 0.0, hanging_indent: 0.0,
+             wrap_anywhere: false, total_fit: None,
+         }
+     }
+diff --git a/crates/rune-text/src/engine/breaker/splice.rs b/crates/rune-text/src/engine/breaker/splice.rs
+index 358898e3b..ae0d7cd73 100644
+--- a/crates/rune-text/src/engine/breaker/splice.rs
++++ b/crates/rune-text/src/engine/breaker/splice.rs
+@@ -110,6 +110,7 @@ pub(crate) fn rebreak_incremental_from(
+         || !params.line_boxes.is_empty()
+         || !params.line_gaps.is_empty()
+         || params.y_frac != 0.0
++        || params.space_before != 0.0
+     {
+         return None;
+     }
+diff --git a/crates/rune-text/src/engine/breaker/step.rs b/crates/rune-text/src/engine/breaker/step.rs
+index ac331aacc..a3ca65255 100644
+--- a/crates/rune-text/src/engine/breaker/step.rs
++++ b/crates/rune-text/src/engine/breaker/step.rs
+@@ -247,8 +247,8 @@ pub(super) fn break_into_vecs<F: FnMut(usize, usize) -> LineConstraint>(
+         glyph_slices,
+         line_extras,
+         large_line_item_lens,
+-        line_y: params.y_frac,
+-        height_f64: 0.0,
++        line_y: params.y_frac + params.space_before,
++        height_f64: params.space_before,
+         gap_cursor: 0,
+         line_gaps: params.line_gaps,
+         isolate_cursor: align::IsolateCursor::default(),
+diff --git a/crates/rune-text/src/layout/line_break.rs b/crates/rune-text/src/layout/line_break.rs
+index 63825566f..a59a0682a 100644
+--- a/crates/rune-text/src/layout/line_break.rs
++++ b/crates/rune-text/src/layout/line_break.rs
+@@ -210,6 +210,7 @@ impl<'a> BreakSpec<'a> {
+             y_frac,
+             line_gaps,
+             wrap_anywhere: self.wrap_anywhere,
++            space_before: f64::from(indent_px(super::indent::line_layout_at(self.line_layouts, 0).space_before, self.scale)),
+             ..EngineBreakParams::default()
+         };
+         scratch.rebreak_into_with(target, shaped, &params, |para_idx, line_in_para| {

@@ -17,6 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+quill-core = { path = "../quill-core", features = ["tauri"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
@@ -25,31 +26,15 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "net"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate", "chrono"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-dirs = "5"
 base64 = "0.22"
 sha2 = "0.10"
 rand = "0.8"
-pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
-# Export pipeline. All pure Rust, no C dependencies, so all three desktop
-# targets build from the same lockfile.
-html-escape = "0.2"
-printpdf = { version = "0.12", default-features = false, features = ["html"] }
-# Import: text extraction from PDFs. DOCX is a zipped XML package and is read
-# with the `zip` dependency the export path already carries, then parsed as a
-# read-only DOM so tables and OMML equations can become real editor nodes.
-pdf-extract = "0.12"
-roxmltree = "0.20"
-docx-rs = "0.4"
-zip = { version = "8", default-features = false, features = ["deflate"] }
-tempfile = "3"
 # PocketBase client. rustls rather than native-tls: native-tls would pull in a
 # system OpenSSL and break the promise that all three desktop targets build from
 # one lockfile with no C dependencies.

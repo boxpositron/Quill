@@ -1,26 +1,16 @@
-mod account;
-pub mod cli_tools;
 pub mod commands;
-pub mod connectors_dropbox;
-pub mod connectors_orcid;
-pub mod connectors_zotero;
-pub mod db;
-pub mod documents;
-pub mod error;
-pub mod export;
-pub mod images;
-pub mod import;
-pub mod legacy;
-pub mod model_catalog;
-pub mod openrouter;
+pub mod connectors;
 pub mod pipeline;
-mod pocketbase;
-pub mod providers;
 mod search;
-mod secrets;
-pub mod settings;
-mod sidecar;
-pub mod ydoc;
+
+// Persistence, credentials, export and providers live in `quill-core`, shared
+// with the native app; re-exported so `crate::<module>` paths and the examples'
+// `quill_lib::<module>` paths are unchanged.
+use quill_core::{account, secrets, sidecar};
+pub use quill_core::{
+    cli_tools, db, documents, error, export, images, import, legacy, model_catalog, openrouter,
+    providers, settings, ydoc,
+};
 
 use tauri::Manager;
 
@@ -183,20 +173,20 @@ pub fn run() {
             commands::set_active_provider,
             commands::list_provider_models,
             commands::detect_cli_tools,
-            connectors_orcid::connector_orcid_status,
-            connectors_orcid::connector_orcid_connect,
-            connectors_orcid::connector_orcid_disconnect,
-            connectors_orcid::connector_orcid_test,
-            connectors_dropbox::connector_dropbox_status,
-            connectors_dropbox::connector_dropbox_connect,
-            connectors_dropbox::connector_dropbox_disconnect,
-            connectors_dropbox::connector_dropbox_test,
-            connectors_zotero::connector_zotero_status,
-            connectors_zotero::connector_zotero_connect,
-            connectors_zotero::connector_zotero_disconnect,
-            connectors_zotero::connector_zotero_test,
-            connectors_zotero::connector_zotero_items,
-            connectors_zotero::connector_zotero_libraries,
+            connectors::connector_orcid_status,
+            connectors::connector_orcid_connect,
+            connectors::connector_orcid_disconnect,
+            connectors::connector_orcid_test,
+            connectors::connector_dropbox_status,
+            connectors::connector_dropbox_connect,
+            connectors::connector_dropbox_disconnect,
+            connectors::connector_dropbox_test,
+            connectors::connector_zotero_status,
+            connectors::connector_zotero_connect,
+            connectors::connector_zotero_disconnect,
+            connectors::connector_zotero_test,
+            connectors::connector_zotero_items,
+            connectors::connector_zotero_libraries,
         ])
         .build(tauri::generate_context!())
         .expect("error while running kahku");

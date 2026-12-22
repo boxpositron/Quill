@@ -1,0 +1,18 @@
+[package]
+name = "quill-release"
+version = "0.1.0"
+description = "Packs and signs the native app's update payloads for its release workflow"
+license = "MIT"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7", features = ["packaging"] }
+base64 = "0.22"
+
+# Built on its own, against the same patched Rune as the app (native/scripts/vendor-rune.sh).
+[workspace]
+
+[patch."https://github.com/anomalyco/rune"]
+rune-update = { path = "../../vendor/rune/crates/rune-update" }

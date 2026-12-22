@@ -1,0 +1,34 @@
+{
+ "events": [
+  {
+   "t": 0.6,
+   "type": "secondary-click",
+   "key": "doc-32b4149e-ba0c-4a66-a9ae-cc525cfce8b2"
+  },
+  {
+   "t": 1.2,
+   "type": "mark",
+   "name": "menu"
+  },
+  {
+   "t": 1.4,
+   "type": "tap",
+   "key": "menu-select"
+  },
+  {
+   "t": 1.9,
+   "type": "tap",
+   "key": "doc-00c23f84-fa0e-485d-b6cc-f168ce16932a"
+  },
+  {
+   "t": 2.6,
+   "type": "mark",
+   "name": "selecting"
+  },
+  {
+   "t": 2.8,
+   "type": "mark",
+   "name": "end"
+  }
+ ]
+}

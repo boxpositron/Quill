@@ -1,0 +1,87 @@
+[
+ {
+  "kind": "markdown",
+  "input": "# Title\n\nA paragraph with **bold**, *italic*, `code` and [a link](https://example.com).",
+  "output": "<h1>Title</h1><p>A paragraph with <strong>bold</strong>, <em>italic</em>, <code>code</code> and <a href=\"https://example.com\">a link</a>.</p>"
+ },
+ {
+  "kind": "markdown",
+  "input": "## Notes\n- one\n- two\n\n1. first\n2. second\n\n> quoted\n> line",
+  "output": "<h2>Notes</h2><ul><li>one</li><li>two</li></ul><ol><li>first</li><li>second</li></ol><blockquote><p>quoted line</p></blockquote>"
+ },
+ {
+  "kind": "markdown",
+  "input": "```\nfn main() { 1 < 2 }\n```\n\n---\n\nAfter the rule.",
+  "output": "<pre><code>fn main() { 1 &lt; 2 }</code></pre><hr /><p>After the rule.</p>"
+ },
+ {
+  "kind": "markdown",
+  "input": "| Site | Lux |\n| --- | --- |\n| North | 41,200 |\n| South | 3 \\| 4 |",
+  "output": "<table><tbody><tr><th>Site</th><th>Lux</th></tr><tr><td>North</td><td>41,200</td></tr><tr><td>South</td><td>3 | 4</td></tr></tbody></table>"
+ },
+ {
+  "kind": "markdown",
+  "input": "Energy $E = mc^2$ costs $100 and $20.\n\n$$\\int_0^1 x\\,dx$$",
+  "output": "<p>Energy <span data-type=\"inline-math\" data-latex=\"E = mc^2\"></span> costs $100 and $20.</p><div data-type=\"block-math\" data-latex=\"\\int_0^1 x\\,dx\"></div>"
+ },
+ {
+  "kind": "markdown",
+  "input": "Snake_case_word and __strong__ and _em_ and ![alt](/img.png) and [bad](javascript:alert(1)).",
+  "output": "<p>Snake<em>case</em>word and <strong>strong</strong> and <em>em</em> and <img src=\"/img.png\" alt=\"alt\" /> and [bad](javascript:alert(1)).</p>"
+ },
+ {
+  "kind": "markdown",
+  "input": "Line one\nline two\n\n\n\nAfter gaps & <tags> \"quotes\" 'single'",
+  "output": "<p>Line one line two</p><p>After gaps &amp; &lt;tags&gt; &quot;quotes&quot; &#39;single&#39;</p>"
+ },
+ {
+  "kind": "markdown",
+  "input": "### Deep heading\ntext right under\n* star item\n+ plus item",
+  "output": "<h3>Deep heading</h3><p>text right under</p><ul><li>star item</li><li>plus item</li></ul>"
+ },
+ {
+  "kind": "text",
+  "input": "A PDF line that wraps\nacross two lines and hyphen-\nated words.\n\nNext paragraph.",
+  "output": "<p>A PDF line that wraps across two lines and hyphenated words.</p><p>Next paragraph.</p>"
+ },
+ {
+  "kind": "text",
+  "input": "Name  Year  Place\nAda  1843  London\nAlan  1936  Cambridge",
+  "output": "<table><tbody><tr><th>Name</th><th>Year</th><th>Place</th></tr><tr><td>Ada</td><td>1843</td><td>London</td></tr><tr><td>Alan</td><td>1936</td><td>Cambridge</td></tr></tbody></table>"
+ },
+ {
+  "kind": "text",
+  "input": "- bullet one\n- bullet two\n\nPrice $100 and formula $x^2$.",
+  "output": "<p>- bullet one<br />- bullet two</p><p>Price $100 and formula $x^2$.</p>"
+ },
+ {
+  "kind": "text",
+  "input": "",
+  "output": ""
+ },
+ {
+  "kind": "title",
+  "input": "/home/u/Docs/my_draft-v2.md",
+  "output": "my draft v2"
+ },
+ {
+  "kind": "title",
+  "input": "notes.txt",
+  "output": "notes"
+ },
+ {
+  "kind": "title",
+  "input": ".hidden",
+  "output": "Imported document"
+ },
+ {
+  "kind": "title",
+  "input": "C:\\Users\\a\\Report.final.pdf",
+  "output": "Report.final"
+ },
+ {
+  "kind": "title",
+  "input": "",
+  "output": "Imported document"
+ }
+]

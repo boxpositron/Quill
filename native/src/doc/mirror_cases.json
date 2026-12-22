@@ -1,0 +1,989 @@
+{
+ "fixture": {
+  "body": {
+   "content": [
+    {
+     "attrs": {
+      "level": 1,
+      "textAlign": "center"
+     },
+     "content": [
+      {
+       "text": "The Quiet Interface",
+       "type": "text"
+      }
+     ],
+     "type": "heading"
+    },
+    {
+     "content": [
+      {
+       "text": "Plain, ",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold",
+       "type": "text"
+      },
+      {
+       "text": ", ",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "attrs": {
+          "color": "#fde68a"
+         },
+         "type": "highlight"
+        }
+       ],
+       "text": "tagged idea",
+       "type": "text"
+      },
+      {
+       "text": ", ",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "attrs": {
+          "color": "#b3261e",
+          "fontFamily": "Georgia"
+         },
+         "type": "textStyle"
+        }
+       ],
+       "text": "Georgia red",
+       "type": "text"
+      },
+      {
+       "text": ", ",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "attrs": {
+          "id": "c1700000000-ab12"
+         },
+         "type": "comment"
+        }
+       ],
+       "text": "a comment",
+       "type": "text"
+      },
+      {
+       "text": " and ",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "attrs": {
+          "class": null,
+          "href": "https://example.com/cite",
+          "rel": "noopener noreferrer nofollow",
+          "target": "_blank"
+         },
+         "type": "link"
+        }
+       ],
+       "text": "a link",
+       "type": "text"
+      },
+      {
+       "text": ".",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    },
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "First point",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        },
+        {
+         "attrs": {
+          "start": 1
+         },
+         "content": [
+          {
+           "content": [
+            {
+             "content": [
+              {
+               "text": "Nested step",
+               "type": "text"
+              }
+             ],
+             "type": "paragraph"
+            }
+           ],
+           "type": "listItem"
+          }
+         ],
+         "type": "orderedList"
+        }
+       ],
+       "type": "listItem"
+      },
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "Second point",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        }
+       ],
+       "type": "listItem"
+      }
+     ],
+     "type": "bulletList"
+    },
+    {
+     "attrs": {
+      "start": 3
+     },
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "Third",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        }
+       ],
+       "type": "listItem"
+      }
+     ],
+     "type": "orderedList"
+    },
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "marks": [
+          {
+           "type": "italic"
+          }
+         ],
+         "text": "Quoted",
+         "type": "text"
+        }
+       ],
+       "type": "paragraph"
+      }
+     ],
+     "type": "blockquote"
+    },
+    {
+     "attrs": {
+      "language": "rust"
+     },
+     "content": [
+      {
+       "text": "fn main() {\n    quill();\n}",
+       "type": "text"
+      }
+     ],
+     "type": "codeBlock"
+    },
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1
+         },
+         "content": [
+          {
+           "content": [
+            {
+             "text": "Source",
+             "type": "text"
+            }
+           ],
+           "type": "paragraph"
+          }
+         ],
+         "type": "tableHeader"
+        },
+        {
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1
+         },
+         "content": [
+          {
+           "content": [
+            {
+             "text": "Year",
+             "type": "text"
+            }
+           ],
+           "type": "paragraph"
+          }
+         ],
+         "type": "tableCell"
+        }
+       ],
+       "type": "tableRow"
+      }
+     ],
+     "type": "table"
+    },
+    {
+     "attrs": {
+      "alt": "Figure 1",
+      "src": "data:image/png;base64,iVBORw0KGgo="
+     },
+     "type": "image"
+    },
+    {
+     "content": [
+      {
+       "text": "Energy is ",
+       "type": "text"
+      },
+      {
+       "attrs": {
+        "latex": "E = mc^2"
+       },
+       "type": "inlineMath"
+      },
+      {
+       "text": " per ",
+       "type": "text"
+      },
+      {
+       "attrs": {
+        "id": "s-intro",
+        "label": "Intro"
+       },
+       "type": "mention"
+      }
+     ],
+     "type": "paragraph"
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "content": [
+      {
+       "text": "Closing line.",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "html": "<h1 style=\"text-align: center;\">The Quiet Interface</h1><p>Plain, <strong>bold</strong>, <mark>tagged idea</mark>, <span style=\"font-family: Georgia;\">Georgia red</span>, <span data-comment-id=\"c1700000000-ab12\" class=\"comment-mark\">a comment</span> and <a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://example.com/cite\">a link</a>.</p><ul><li><p>First point</p><ol><li><p>Nested step</p></li></ol></li><li><p>Second point</p></li></ul><ol start=\"3\"><li><p>Third</p></li></ol><blockquote><p><em>Quoted</em></p></blockquote><pre><code class=\"language-rust\">fn main() {\n    quill();\n}</code></pre><table style=\"min-width: 50px;\"><colgroup><col style=\"min-width: 25px;\"><col style=\"min-width: 25px;\"></colgroup><tbody><tr><th colspan=\"1\" rowspan=\"1\"><p>Source</p></th><td colspan=\"1\" rowspan=\"1\"><p>Year</p></td></tr></tbody></table><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"Figure 1\"><p>Energy is <span data-latex=\"E = mc^2\" data-type=\"inline-math\"></span> per <span class=\"writer-mention is-section\" data-mention=\"section\" data-id=\"s-intro\" data-label=\"Intro\">@Intro</span></p><hr><p>Closing line.</p>"
+ },
+ "empty": {
+  "body": {
+   "type": "doc",
+   "content": []
+  },
+  "html": ""
+ },
+ "empty_paragraph": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph"
+    }
+   ]
+  },
+  "html": "<p></p>"
+ },
+ "escaping": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "a < b & c > d \"quoted\" 'single'  nbsp"
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p>a &lt; b &amp; c &gt; d \"quoted\" 'single' &nbsp;nbsp</p>"
+ },
+ "alignment": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": "left"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "left"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": "justify",
+      "lineHeight": "1.5"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "justified"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "level": 3,
+      "textAlign": "right"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "right"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "plain heading"
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p style=\"text-align: left;\">left</p><p style=\"text-align: justify; line-height: 1.5;\">justified</p><h3 style=\"text-align: right;\">right</h3><h2>plain heading</h2>"
+ },
+ "marks": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "all",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "italic"
+        },
+        {
+         "type": "underline"
+        },
+        {
+         "type": "strike"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " code",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " hl",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " styled",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": "Gelasio",
+          "fontSize": "14pt",
+          "letterSpacing": "0.02em"
+         }
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " sized",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontSize": "18pt"
+         }
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " sug",
+       "marks": [
+        {
+         "type": "suggestion"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " linked",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org/a?b=1&c=2",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": "T"
+         }
+        },
+        {
+         "type": "bold"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p><strong><em><s><u>all</u></s></em></strong><code> code</code><mark> hl</mark><span style=\"font-family: Gelasio; font-size: 14pt; letter-spacing: 0.02em;\"> styled</span><span style=\"font-size: 18pt;\"> sized</span><span data-suggestion=\"\" class=\"suggestion-mark\"> sug</span><a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://example.org/a?b=1&amp;c=2\" title=\"T\"><strong> linked</strong></a></p>"
+ },
+ "adjacent_marks": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "one",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "two",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "italic"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "three",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p><strong>one<em>two</em></strong><em>three</em></p>"
+ },
+ "breaks": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "line"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "next",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ]
+      },
+      {
+       "type": "hardBreak"
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p>line<br><strong>next</strong><br></p>"
+ },
+ "lists": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 1,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "one"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 4,
+      "type": "a"
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "four"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "a"
+          }
+         ]
+        },
+        {
+         "type": "bulletList",
+         "content": [
+          {
+           "type": "listItem",
+           "content": [
+            {
+             "type": "paragraph",
+             "content": [
+              {
+               "type": "text",
+               "text": "b"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<ol><li><p>one</p></li></ol><ol start=\"4\" type=\"a\"><li><p>four</p></li></ol><ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul>"
+ },
+ "code": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "plain <code> & more"
+      }
+     ]
+    },
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": "python"
+     }
+    }
+   ]
+  },
+  "html": "<pre><code>plain &lt;code&gt; &amp; more</code></pre><pre><code class=\"language-python\"></code></pre>"
+ },
+ "quote": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "q1"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "q2"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<blockquote><p>q1</p><p>q2</p></blockquote>"
+ },
+ "table": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": [
+           120
+          ]
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 2,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 2,
+          "colwidth": null,
+          "align": "center"
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": [
+           80
+          ]
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<table style=\"min-width: 170px;\"><colgroup><col style=\"width: 120px;\"><col style=\"min-width: 25px;\"><col style=\"min-width: 25px;\"></colgroup><tbody><tr><th colspan=\"1\" rowspan=\"1\" colwidth=\"120\"><p>x</p></th><th colspan=\"2\" rowspan=\"1\"><p>x</p></th></tr><tr><td colspan=\"1\" rowspan=\"2\" style=\"text-align: center;\"><p>x</p></td><td colspan=\"1\" rowspan=\"1\" colwidth=\"80\"><p>x</p></td><td colspan=\"1\" rowspan=\"1\"><p>x</p></td></tr></tbody></table>"
+ },
+ "images": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "image",
+     "attrs": {
+      "src": "data:image/png;base64,AAAA",
+      "alt": "A \"figure\"",
+      "title": "Fig",
+      "width": 320,
+      "height": null
+     }
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "https://example.org/x.png"
+     }
+    }
+   ]
+  },
+  "html": "<img src=\"data:image/png;base64,AAAA\" alt=\"A &quot;figure&quot;\" title=\"Fig\" width=\"320\"><img src=\"https://example.org/x.png\">"
+ },
+ "math": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockMath",
+     "attrs": {
+      "latex": "\\int_0^1 x\\,dx"
+     }
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "see "
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "a<b"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<div data-latex=\"\\int_0^1 x\\,dx\" data-type=\"block-math\"></div><p>see <span data-latex=\"a<b\" data-type=\"inline-math\"></span></p>"
+ },
+ "mentions": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "mention",
+       "attrs": {
+        "id": "doc-2",
+        "label": "Field Notes",
+        "kind": "file"
+       }
+      },
+      {
+       "type": "text",
+       "text": " and "
+      },
+      {
+       "type": "mention",
+       "attrs": {
+        "id": "s1",
+        "label": "Intro",
+        "kind": "section"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p><span class=\"writer-mention is-file\" data-mention=\"file\" data-id=\"doc-2\" data-label=\"Field Notes\">@Field Notes</span> and <span class=\"writer-mention is-section\" data-mention=\"section\" data-id=\"s1\" data-label=\"Intro\">@Intro</span></p>"
+ },
+ "comment": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "noted",
+       "marks": [
+        {
+         "type": "comment",
+         "attrs": {
+          "id": "c1"
+         }
+        },
+        {
+         "type": "bold"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<p><strong><span data-comment-id=\"c1\" class=\"comment-mark\">noted</span></strong></p>"
+ },
+ "rule": {
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "content": [
+      {
+       "type": "text",
+       "text": "after"
+      }
+     ]
+    }
+   ]
+  },
+  "html": "<hr><p>after</p>"
+ }
+}

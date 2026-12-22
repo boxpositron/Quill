@@ -1,0 +1,24 @@
+{
+ "events": [
+  {
+   "t": 0.8,
+   "type": "tap",
+   "key": "suggest-Summarize draft"
+  },
+  {
+   "t": 3,
+   "type": "tap",
+   "key": "thoughts-toggle-1"
+  },
+  {
+   "t": 3.8,
+   "type": "mark",
+   "name": "trace"
+  },
+  {
+   "t": 4.2,
+   "type": "mark",
+   "name": "end"
+  }
+ ]
+}

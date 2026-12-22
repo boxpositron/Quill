@@ -1,0 +1,1997 @@
+[
+ {
+  "name": "headings",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 1
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Title"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Section"
+      }
+     ]
+    },
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 3
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Sub"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Body text."
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "# Title\n\n## Section\n\n### Sub\n\nBody text."
+ },
+ {
+  "name": "marks",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "plain "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "italic"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "both"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "code"
+        }
+       ],
+       "text": "code"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "strike"
+        }
+       ],
+       "text": "gone"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "underline"
+        }
+       ],
+       "text": "under"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "plain **bold** *italic* ***both*** `code` ~~gone~~ ++under++"
+ },
+ {
+  "name": "adjacent_marks",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "italic"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "end"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**bold***italic***end**"
+ },
+ {
+  "name": "marks_with_spaces",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": " spaced "
+      },
+      {
+       "type": "text",
+       "text": "b"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "a **spaced** b"
+ },
+ {
+  "name": "links",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "see "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org/s",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": null
+         }
+        }
+       ],
+       "text": "the survey"
+      },
+      {
+       "type": "text",
+       "text": " and "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org/b",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": null
+         }
+        },
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold link"
+      },
+      {
+       "type": "text",
+       "text": "."
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "see [the survey](https://example.org/s) and [**bold link**](https://example.org/b)."
+ },
+ {
+  "name": "escapes",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a*b_c `d` [e] #f <g> \\h 1. i | j ~ k"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "a\\*b\\_c \\`d\\` \\[e\\] #f &lt;g&gt; \\\\h 1. i | j \\~ k"
+ },
+ {
+  "name": "line_start_escapes",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "# not a heading"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "- not a list"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "1. not ordered"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "> not a quote"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "# not a heading\n\n- not a list\n\n1. not ordered\n\n&gt; not a quote"
+ },
+ {
+  "name": "hard_break",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "first"
+      },
+      {
+       "type": "hardBreak"
+      },
+      {
+       "type": "text",
+       "text": "second"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "first  \nsecond"
+ },
+ {
+  "name": "bullets",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "one"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "two"
+          }
+         ]
+        },
+        {
+         "type": "bulletList",
+         "content": [
+          {
+           "type": "listItem",
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "nested"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "three"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "- one\n- two\n  - nested\n- three"
+ },
+ {
+  "name": "ordered",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 1,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "first"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "second"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "1. first\n2. second"
+ },
+ {
+  "name": "ordered_start",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 3,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "third"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "fourth"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "3. third\n4. fourth"
+ },
+ {
+  "name": "list_two_paragraphs",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "para one"
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "para two"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "- para one\n\n  para two"
+ },
+ {
+  "name": "quote",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "quoted one"
+        }
+       ]
+      },
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "quoted two"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "> quoted one\n>\n> quoted two"
+ },
+ {
+  "name": "quote_with_list",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "blockquote",
+     "content": [
+      {
+       "type": "paragraph",
+       "attrs": {
+        "textAlign": null,
+        "lineHeight": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "intro"
+        }
+       ]
+      },
+      {
+       "type": "bulletList",
+       "content": [
+        {
+         "type": "listItem",
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "item"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "> intro\n>\n> - item"
+ },
+ {
+  "name": "code",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": "rust"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "fn main() {\n    println!(\"hi\");\n}"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "```rust\nfn main() {\n    println!(\"hi\");\n}\n```"
+ },
+ {
+  "name": "code_plain",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "codeBlock",
+     "attrs": {
+      "language": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "plain code"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "```\nplain code\n```"
+ },
+ {
+  "name": "rule",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "above"
+      }
+     ]
+    },
+    {
+     "type": "horizontalRule"
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "below"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "above\n\n---\n\nbelow"
+ },
+ {
+  "name": "image",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "before"
+      }
+     ]
+    },
+    {
+     "type": "image",
+     "attrs": {
+      "src": "https://example.org/a.png",
+      "alt": "An image",
+      "title": "Its title",
+      "width": null,
+      "height": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "after"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "before\n\n![An image](https://example.org/a.png \"Its title\")\n\nafter"
+ },
+ {
+  "name": "table",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Site"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Lux"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "North "
+            },
+            {
+             "type": "text",
+             "marks": [
+              {
+               "type": "bold"
+              }
+             ],
+             "text": "spit"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "41|200"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "\n| Site           | Lux    |\n| -------------- | ------ |\n| North **spit** | 41|200 |\n"
+ },
+ {
+  "name": "math",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Inline "
+      },
+      {
+       "type": "inlineMath",
+       "attrs": {
+        "latex": "L \\propto \\cos\\theta"
+       }
+      },
+      {
+       "type": "text",
+       "text": " math."
+      }
+     ]
+    },
+    {
+     "type": "blockMath",
+     "attrs": {
+      "latex": "\\frac{a}{b}"
+     }
+    }
+   ]
+  },
+  "markdown": "Inline $L \\propto \\cos\\theta$ math.\n\n$$\n\\frac{a}{b}\n$$"
+ },
+ {
+  "name": "mention",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Compare "
+      },
+      {
+       "type": "mention",
+       "attrs": {
+        "id": "readings",
+        "label": "Readings",
+        "kind": "section"
+       }
+      },
+      {
+       "type": "text",
+       "text": "."
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "Compare @Readings."
+ },
+ {
+  "name": "highlight_and_style",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "highlight"
+        }
+       ],
+       "text": "marked"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "textStyle",
+         "attrs": {
+          "fontFamily": null,
+          "fontSize": null,
+          "letterSpacing": null
+         }
+        }
+       ],
+       "text": "red"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "==marked== red"
+ },
+ {
+  "name": "empty_paragraphs",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "one"
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "two"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "one\n\n\n\ntwo"
+ },
+ {
+  "name": "entities",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "fish & chips! <b>bold</b> 2 > 1 a&b"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "fish &amp; chips! &lt;b&gt;bold&lt;/b&gt; 2 &gt; 1 a&amp;b"
+ },
+ {
+  "name": "table_between",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "before"
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "content": [
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "A"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "tableHeader",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "Longer head"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "tableRow",
+       "content": [
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           }
+          }
+         ]
+        },
+        {
+         "type": "tableCell",
+         "attrs": {
+          "colspan": 1,
+          "rowspan": 1,
+          "colwidth": null,
+          "align": null
+         },
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "x"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "after"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "before\n\n\n| A   | Longer head |\n| --- | ----------- |\n|     | x           |\n\n\nafter"
+ },
+ {
+  "name": "ordered_nested",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "orderedList",
+     "attrs": {
+      "start": 9,
+      "type": null
+     },
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "nine"
+          }
+         ]
+        },
+        {
+         "type": "bulletList",
+         "content": [
+          {
+           "type": "listItem",
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "inner"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "ten"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "9. nine\n   - inner\n10. ten"
+ },
+ {
+  "name": "item_p_list_p",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "top"
+          }
+         ]
+        },
+        {
+         "type": "bulletList",
+         "content": [
+          {
+           "type": "listItem",
+           "content": [
+            {
+             "type": "paragraph",
+             "attrs": {
+              "textAlign": null,
+              "lineHeight": null
+             },
+             "content": [
+              {
+               "type": "text",
+               "text": "inner"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "after inner"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "- top\n  - inner\n\n  after inner"
+ },
+ {
+  "name": "code_and_bold",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "code"
+        }
+       ],
+       "text": "both"
+      },
+      {
+       "type": "text",
+       "text": " "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "code"
+        },
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "ital code"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**`both`** `*ital code*`"
+ },
+ {
+  "name": "link_title",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "link",
+         "attrs": {
+          "href": "https://example.org/t",
+          "target": "_blank",
+          "rel": "noopener noreferrer nofollow",
+          "class": null,
+          "title": "A title"
+         }
+        }
+       ],
+       "text": "titled"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "[titled](https://example.org/t \"A title\")"
+ },
+ {
+  "name": "quote_in_list",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "item"
+          }
+         ]
+        },
+        {
+         "type": "blockquote",
+         "content": [
+          {
+           "type": "paragraph",
+           "attrs": {
+            "textAlign": null,
+            "lineHeight": null
+           },
+           "content": [
+            {
+             "type": "text",
+             "text": "quoted"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "- item\n  > quoted"
+ },
+ {
+  "name": "heading_marks",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "heading",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null,
+      "level": 2
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "A "
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "bold"
+      },
+      {
+       "type": "text",
+       "text": " heading"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "## A **bold** heading"
+ },
+ {
+  "name": "code_in_list",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "bulletList",
+     "content": [
+      {
+       "type": "listItem",
+       "content": [
+        {
+         "type": "paragraph",
+         "attrs": {
+          "textAlign": null,
+          "lineHeight": null
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "item"
+          }
+         ]
+        },
+        {
+         "type": "codeBlock",
+         "attrs": {
+          "language": "js"
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "x = 1"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "- item\n  ```js\n  x = 1\n  ```"
+ },
+ {
+  "name": "only_spaces_marked",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": " "
+      },
+      {
+       "type": "text",
+       "text": "b"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "a b"
+ },
+ {
+  "name": "bold_across_break",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "one"
+      },
+      {
+       "type": "hardBreak",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "two"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**one**  \n**two**"
+ },
+ {
+  "name": "marked_atoms",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "see "
+      },
+      {
+       "type": "mention",
+       "attrs": {
+        "id": "r",
+        "label": "R",
+        "kind": "section"
+       }
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": " now"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**see** @R **now**"
+ },
+ {
+  "name": "delimiter_text",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "a++b ==c== $5 and 3+4=7"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "a++b ==c== $5 and 3+4=7"
+ },
+ {
+  "name": "overlap_marks",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "ab"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "cd"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "ef"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**ab*cd***<em>ef</em>"
+ },
+ {
+  "name": "overlap_reverse",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "ab"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "cd"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "ef"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "*ab**cd***<strong>ef</strong>"
+ },
+ {
+  "name": "overlap_strike",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": null,
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "ab"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "type": "strike"
+        }
+       ],
+       "text": "cd"
+      },
+      {
+       "type": "text",
+       "marks": [
+        {
+         "type": "strike"
+        }
+       ],
+       "text": "ef"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "**ab~~cd~~**~~ef~~"
+ },
+ {
+  "name": "aligned",
+  "body": {
+   "type": "doc",
+   "content": [
+    {
+     "type": "paragraph",
+     "attrs": {
+      "textAlign": "center",
+      "lineHeight": null
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "centred"
+      }
+     ]
+    }
+   ]
+  },
+  "markdown": "centred"
+ }
+]
