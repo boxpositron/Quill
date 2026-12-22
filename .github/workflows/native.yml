@@ -163,7 +163,9 @@ jobs:
           [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
           sidecar=$(ls gui/src-tauri/binaries/quill-sidecar-*)
           sign=()
+          icon=native/assets/icon/kahku.png
           if [ "$RUNNER_OS" = macOS ]; then
+            icon=native/assets/icon/kahku.icns
             # Ad-hoc unless a Developer ID is configured; see README.
             sign=(--sign-identity "${APPLE_SIGN_IDENTITY:--}")
           fi
@@ -173,7 +175,7 @@ jobs:
             --name kahku \
             --id app.quill.native \
             --version "$VERSION" \
-            --icon gui/src-tauri/icons/icon.png \
+            --icon "$icon" \
             --category Office \
             --resource "$sidecar:$(basename "$sidecar")" \
             "${sign[@]}" \
