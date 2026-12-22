@@ -57,7 +57,7 @@ test('a fresh install opens on the welcome screen', () => {
   assert.ok(layer, 'a first run should open the onboarding screen')
   assert.equal(layer.getAttribute('aria-modal'), 'true', 'it is a modal surface, not a toast')
   assert.ok(
-    layer.querySelector('img[alt="Quill"]') || /Quill/.test(layer.getAttribute('aria-label') || ''),
+    layer.querySelector('img[alt="kahku"]') || /kahku/.test(layer.getAttribute('aria-label') || ''),
     'it should name the app',
   )
   assert.equal(root.querySelector('.onboarding-v2-skip'), null, 'the explicit skip button is gone')

@@ -1,9 +1,9 @@
 {
-  "name": "quill-marketing-web",
+  "name": "kahku-marketing-web",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Quill marketing site — Vue 3 + Vite home and download pages, dark technical editorial layout with a centered hero, floating Dokki-style nav, verified integration strip, real product film, and latest GitHub release downloads",
+  "description": "kahku marketing site — Vue 3 + Vite home and download pages, dark technical editorial layout with a centered hero, floating Dokki-style nav, verified integration strip, real product film, and latest GitHub release downloads",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

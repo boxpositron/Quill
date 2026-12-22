@@ -1,7 +1,7 @@
 /**
  * Local document versions.
  *
- * Quill has no server account here, so history is a small local ring: the last
+ * kahku has no server account here, so history is a small local ring: the last
  * few distinct snapshots of the document's HTML, kept in the webview's storage.
  * It is deliberately a history of *content*, not a Yjs operation log -- the
  * reader wants to get yesterday's paragraph back, not replay CRDT operations.

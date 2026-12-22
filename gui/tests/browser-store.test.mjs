@@ -234,7 +234,7 @@ test('deleting a theme removes it, and deleting a missing one is not an error', 
 
 test('a corrupt theme store reads as empty instead of stopping the app', async () => {
   // The reason `readLocalDocs` has a guard, applied to themes: half of a write,
-  // or a value edited by hand in devtools, must not stop Quill from starting.
+  // or a value edited by hand in devtools, must not stop kahku from starting.
   storage.set('quill:custom-themes', '{not json')
   assert.deepEqual(await store.listCustomThemes(), [])
 
@@ -302,7 +302,7 @@ test('browser transcription posts through the dev proxy without a provider block
     const result = await store.transcribeAudio({
       audio: 'UklGRg==',
       mime: 'audio/wav',
-      filename: 'quill-voice.wav',
+      filename: 'kahku-voice.wav',
     })
     assert.equal(result.text, 'spoken words')
     assert.equal(calls.length, 1)
@@ -310,7 +310,7 @@ test('browser transcription posts through the dev proxy without a provider block
     assert.equal(calls[0].options.method, 'POST')
     const body = JSON.parse(calls[0].options.body)
     assert.equal(body.mime, 'audio/wav')
-    assert.equal(body.filename, 'quill-voice.wav')
+    assert.equal(body.filename, 'kahku-voice.wav')
     assert.equal('provider' in body, false, 'browser dev lets the sidecar use its own .env provider')
   } finally {
     globalThis.fetch = previousFetch

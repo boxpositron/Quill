@@ -21,7 +21,7 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     this.setState({ info })
-    console.error('Quill crashed while rendering', error, info?.componentStack)
+    console.error('kahku crashed while rendering', error, info?.componentStack)
   }
 
   render() {
@@ -39,9 +39,9 @@ export class ErrorBoundary extends React.Component {
     return (
       <div className="boot-screen boot-error" role="alert">
         <div className="boot-mark">
-          <img src="/quill-mark.png" alt="" />
+          <img src="/kahku-mark.png" alt="" />
         </div>
-        <h1>Quill hit an unexpected error</h1>
+        <h1>kahku hit an unexpected error</h1>
         <p>{error?.message ?? String(error)}</p>
         {info?.componentStack ? (
           <details className="boot-stack">
@@ -50,7 +50,7 @@ export class ErrorBoundary extends React.Component {
           </details>
         ) : null}
         <Button type="button" className="soft-button" onClick={() => window.location.reload()}>
-          Reload Quill
+          Reload kahku
         </Button>
       </div>
     )

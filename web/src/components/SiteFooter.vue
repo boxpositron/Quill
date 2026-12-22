@@ -3,15 +3,15 @@
     <div class="content footer-inner">
       <div class="footer-top">
         <div class="footer-brand">
-          <img class="footer-logo" src="/assets/brand/quill-logo-inverse.png" alt="Quill" width="432" height="199">
-          <p>A desktop editor for long-form writing, with AI inside the draft.</p>
+          <img class="footer-logo" src="/assets/brand/kahku-horizontal-inverse.svg" alt="kahku" width="657" height="239">
+          <p>A desktop editor for long-form writing with built-in AI.</p>
         </div>
 
         <nav class="footer-links" aria-label="Footer">
           <div>
             <h3>Product</h3>
             <a :href="page === 'home' ? '/download' : '#downloads'">Download</a>
-            <a :href="sectionHref('inside')">Inside Quill</a>
+            <a :href="sectionHref('inside')">Inside kahku</a>
             <a :href="sectionHref('setup')">Setup</a>
             <a :href="sectionHref('local-first')">Local-first</a>
             <a :href="sectionHref('faq')">FAQ</a>
@@ -32,7 +32,7 @@
       </div>
 
       <div class="footer-legal">
-        <span>© 2026 Quill contributors. MIT licensed.</span>
+        <span>© 2026 kahku contributors. MIT licensed.</span>
         <span>Packaged builds bundle SearXNG under AGPL-3.0-or-later.</span>
         <a href="#top">Back to top</a>
       </div>

@@ -1,7 +1,7 @@
 //! OpenRouter OAuth PKCE.
 //!
 //! A reader connects their own OpenRouter account without registering a client
-//! or sharing a secret with Quill. The verifier never leaves this process: the
+//! or sharing a secret with kahku. The verifier never leaves this process: the
 //! system browser authorises, the loopback listener captures the one-time code,
 //! and the exchange happens here. The resulting `sk-or-v1-…` key is written to
 //! the OS credential store under the ordinary `openrouter` provider slot.
@@ -51,7 +51,7 @@ fn auth_url(base: &str, callback: &str, challenge: &str, state: &str) -> AppResu
             ("code_challenge", challenge),
             ("code_challenge_method", "S256"),
             ("state", state),
-            ("key_label", "Quill"),
+            ("key_label", "kahku"),
         ],
     )
     .map_err(|error| {
@@ -77,7 +77,7 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
             continue;
         };
         if url.path() != CALLBACK_PATH {
-            let _ = write_page(&mut stream, false, "That address is not a Quill sign-in.").await;
+            let _ = write_page(&mut stream, false, "That address is not a kahku sign-in.").await;
             continue;
         }
 
@@ -106,7 +106,7 @@ async fn wait_for_code(listener: TcpListener, expected_state: &str) -> AppResult
             let _ = write_page(
                 &mut stream,
                 true,
-                "Waiting for OpenRouter to finish authorizing Quill…",
+                "Waiting for OpenRouter to finish authorizing kahku…",
             )
             .await;
             continue;
@@ -168,7 +168,7 @@ async fn write_page(
 ) -> std::io::Result<()> {
     let title = if ok { "Connected" } else { "Sign-in failed" };
     let body = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>{title} · Quill</title>\
+        "<!doctype html><meta charset=\"utf-8\"><title>{title} · kahku</title>\
          <body style=\"font:16px system-ui;padding:48px;background:#f9f9f9;color:#111\">\
          <h1 style=\"font-size:22px;margin:0 0 8px\">{title}</h1><p>{message}</p>\
          <script>setTimeout(()=>window.close(),1200)</script></body>"

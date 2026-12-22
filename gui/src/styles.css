@@ -1,6 +1,6 @@
 /* Hallmark · shape: app screen · genre: editorial · theme: brand (quill) · redesign: full
  * paper: oklch(97.5% 0 0) · accent: oklch(20% 0 0) · display: Funnel Display · body: Inter
- * nav: kept (shelf / editor / assistant) · signature: the bound-book shelf and the quill mark
+ * nav: kept (shelf / editor / assistant) · signature: the bound-book shelf and the folded-page kahku mark
  * states: library loading/empty/full, editor saved/paused, assistant thinking/failed
  * axes: light/grotesk-sans/neutral · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P the write surface leads · H one ink, one paper, one rule ·
@@ -465,6 +465,12 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
    clicks meant for the one under it. */
 .library-layer, .editor-layer { position: fixed; inset: 0; opacity: 0; pointer-events: none; transform: scale(0.992); transition: opacity 0.18s var(--ease), transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .app-shell[data-view="library"] .library-layer, .app-shell[data-view="editor"] .editor-layer { opacity: 1; pointer-events: auto; transform: none; }
+/* The inactive layer's own descendants put pointer-events back on (the open
+   panels, the tiles, the chat chips). A faded layer still hit-tests its
+   children, so the hidden editor's Sections panel sat above the library and
+   swallowed clicks in the first column. */
+.app-shell[data-view="library"] .editor-layer *,
+.app-shell[data-view="editor"] .library-layer * { pointer-events: none !important; }
 .library-layer { z-index: 1; }
 .editor-layer { z-index: 2; }
 
@@ -489,7 +495,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .library-layout { position: relative; z-index: 1; display: grid; grid-template-columns: 218px minmax(0, 1fr); width: 100%; height: 100%; background: var(--surface); }
 .library-sidebar { display: flex; flex-direction: column; min-width: 0; padding: 19px 13px 16px; background: var(--surface-sidebar); border-right: 1px solid var(--border); }
 .library-brand-row { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 0 7px; }
-.library-wordmark { display: block; width: 64px; height: auto; }
+.library-wordmark { display: block; width: 76px; height: auto; }
 /* Keyed on data-mode, not data-theme, so a custom dark theme inherits the
    treatment. See the note on data-mode below. */
 .library-wordmark { filter: var(--brand-filter); opacity: var(--brand-filter-opacity, 1); }
@@ -3412,15 +3418,15 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
   gap: clamp(24px, 4vh, 40px);
   text-align: center;
 }
-.onboarding-v2-quill { width: 64px; height: 64px; color: var(--text-1); }
+.onboarding-v2-mark { display: block; width: 64px; height: 64px; border-radius: 16px; box-shadow: var(--shadow-1); }
 .onboarding-v2-wordmark {
   display: block;
-  width: clamp(220px, 24vw, 330px);
+  width: clamp(240px, 28vw, 380px);
   height: auto;
   filter: var(--brand-filter);
   opacity: var(--brand-filter-opacity, 1);
 }
-.onboarding-v2-wordmark.is-top { width: 132px; }
+.onboarding-v2-wordmark.is-top { width: 148px; }
 .onboarding-v2-primary {
   display: inline-flex;
   align-items: center;
@@ -3736,7 +3742,7 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
   .onboarding-v2-model,
   .onboarding-v2-connectors,
   .onboarding-v2-roles { padding-top: 110px; }
-  .onboarding-v2-wordmark { width: clamp(190px, 42vw, 260px); }
+  .onboarding-v2-wordmark { width: clamp(210px, 46vw, 300px); }
 }
 @media (max-width: 560px) {
   .onboarding-v2-stage { padding: 76px 20px 52px; }
@@ -3746,7 +3752,7 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
   .onboarding-v2-skip { top: 18px; right: 16px; }
   .onboarding-v2-back { top: 18px; left: 16px; }
   .onboarding-v2-top-brand { top: 24px; }
-  .onboarding-v2-top-brand .onboarding-v2-wordmark { width: 104px; }
+  .onboarding-v2-top-brand .onboarding-v2-wordmark { width: 118px; }
   .onboarding-v2-preview { min-height: 260px; }
   .onboarding-v2-preview-sheet { margin: 16px 16px 0 0; padding: 22px; }
 }
@@ -3890,7 +3896,7 @@ body.reduce-motion .soft-button.primary:active { transform: none; }
 }
 
 /* --- Interior.dev-derived interaction primitives -------------------------
-   The library's contract, applied in Quill's own palette: the selected
+   The library's contract, applied in kahku's own palette: the selected
    segment is one travelling element, and the copy button reserves both icons in
    the same grid cell so the tick cannot resize the row. */
 .interior-segmented {
@@ -4410,3 +4416,75 @@ body.reduce-motion .chat-spinner { animation-duration: 1.8s; }
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   border-color: color-mix(in srgb, var(--danger) 24%, var(--border));
 }
+
+/* Syntax highlighting for fenced code in the editor and assistant replies.
+   lowlight/highlight.js emits hljs-* spans; diff/patch fences get per-line
+   addition, deletion, hunk and file-header rows in chat. */
+.document-prose pre code .hljs-comment,
+.document-prose pre code .hljs-quote,
+.message-markdown pre code .hljs-comment,
+.message-markdown pre code .hljs-quote { color: var(--text-3); font-style: italic; }
+.document-prose pre code .hljs-keyword,
+.document-prose pre code .hljs-selector-tag,
+.document-prose pre code .hljs-literal,
+.document-prose pre code .hljs-section,
+.document-prose pre code .hljs-doctag,
+.document-prose pre code .hljs-type,
+.document-prose pre code .hljs-name,
+.message-markdown pre code .hljs-keyword,
+.message-markdown pre code .hljs-selector-tag,
+.message-markdown pre code .hljs-literal,
+.message-markdown pre code .hljs-section,
+.message-markdown pre code .hljs-doctag,
+.message-markdown pre code .hljs-type,
+.message-markdown pre code .hljs-name { color: #c9b6ff; }
+.document-prose pre code .hljs-string,
+.document-prose pre code .hljs-regexp,
+.document-prose pre code .hljs-attribute,
+.document-prose pre code .hljs-symbol,
+.document-prose pre code .hljs-bullet,
+.document-prose pre code .hljs-link,
+.message-markdown pre code .hljs-string,
+.message-markdown pre code .hljs-regexp,
+.message-markdown pre code .hljs-attribute,
+.message-markdown pre code .hljs-symbol,
+.message-markdown pre code .hljs-bullet,
+.message-markdown pre code .hljs-link { color: #86e3b2; }
+.document-prose pre code .hljs-title,
+.document-prose pre code .hljs-title.class_,
+.document-prose pre code .hljs-title.function_,
+.document-prose pre code .hljs-built_in,
+.message-markdown pre code .hljs-title,
+.message-markdown pre code .hljs-title.class_,
+.message-markdown pre code .hljs-title.function_,
+.message-markdown pre code .hljs-built_in { color: #8fc7ff; }
+.document-prose pre code .hljs-number,
+.document-prose pre code .hljs-variable,
+.document-prose pre code .hljs-template-variable,
+.document-prose pre code .hljs-attr,
+.document-prose pre code .hljs-selector-class,
+.document-prose pre code .hljs-selector-id,
+.document-prose pre code .hljs-params,
+.message-markdown pre code .hljs-number,
+.message-markdown pre code .hljs-variable,
+.message-markdown pre code .hljs-template-variable,
+.message-markdown pre code .hljs-attr,
+.message-markdown pre code .hljs-selector-class,
+.message-markdown pre code .hljs-selector-id,
+.message-markdown pre code .hljs-params { color: #ffc98b; }
+.document-prose pre code .hljs-meta,
+.message-markdown pre code .hljs-meta { color: #9ca3af; }
+.document-prose pre code .hljs-addition,
+.message-markdown pre code .hljs-addition { color: #86e3b2; background: color-mix(in srgb, var(--publish, #52B788) 14%, transparent); }
+.document-prose pre code .hljs-deletion,
+.message-markdown pre code .hljs-deletion { color: #ff9e94; background: color-mix(in srgb, var(--danger, #ff8a80) 14%, transparent); }
+.document-prose pre code .hljs-emphasis,
+.message-markdown pre code .hljs-emphasis { font-style: italic; }
+.document-prose pre code .hljs-strong,
+.message-markdown pre code .hljs-strong { font-weight: 600; }
+.message-markdown pre code { display: block; }
+.message-markdown pre code .diff-line { display: block; padding: 0 4px; margin: 0 -4px; color: var(--text-2); }
+.message-markdown pre code .diff-line-add { color: #86e3b2; background: color-mix(in srgb, var(--publish, #52B788) 15%, transparent); }
+.message-markdown pre code .diff-line-del { color: #ff9e94; background: color-mix(in srgb, var(--danger, #ff8a80) 15%, transparent); }
+.message-markdown pre code .diff-line-hunk { color: #8fc7ff; }
+.message-markdown pre code .diff-line-meta { color: var(--text-3); }

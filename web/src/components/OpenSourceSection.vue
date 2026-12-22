@@ -6,7 +6,7 @@
 
     <div class="block-body">
       <p class="block-lead">
-        Built in public. Kept on your machine. Quill is open source under MIT. No account is required to write, and documents, settings, and credentials stay local.
+        Built in public. Kept on your machine. kahku is open source under MIT. No account is required to write, and documents, settings, and credentials stay local.
       </p>
 
       <dl class="stat-row">
@@ -27,7 +27,7 @@
         <p class="card-kicker">Local-first</p>
         <h3>Your machine keeps the draft.</h3>
         <p class="local-card-copy">
-          Quill is a Tauri 2 desktop app with a React 18 editor and a local Python sidecar. Documents live in SQLite and Yjs in your app-data directory; keys stay in the operating system credential store.
+          kahku is a Tauri 2 desktop app with a React 18 editor and a local Python sidecar. Documents live in SQLite and Yjs in your app-data directory; keys stay in the operating system credential store.
         </p>
         <ul class="local-facts">
           <li><span>Storage</span><strong>SQLite and Yjs</strong></li>

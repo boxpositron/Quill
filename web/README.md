@@ -1,18 +1,44 @@
-# Quill marketing site
+# kahku marketing site
 
-Vue 3 + Vite marketing site for Quill, built around real captures from the
-Quill desktop app in `gui/` — a large, interactive product film standing alone
-in the hero and three app stills inside the page — plus truthful product copy.
-The hero takes after [Dokki](https://dokki.one/): a rounded floating dark nav
-bar with centered links and compact right actions, a centered display headline
-in Funnel Display, and a product shot that breaks wider than the text column.
-Beneath it, a scrolling strip names the tools Quill actually detects in
-Settings (from `gui/src-tauri/src/cli_tools.rs`). The editorial body keeps its
+Vue 3 + Vite marketing site for **kahku** — A desktop editor for long-form
+writing with built-in AI — built around real captures from the desktop app in
+`gui/` (a large, interactive product film standing alone in the hero and three
+app stills inside the page) plus truthful product copy.
+
+The site keeps its existing dark technical editorial look: a rounded floating
+dark nav bar with centered links and compact right actions, a centered display
+headline in Funnel Display, and a product shot that breaks wider than the text
+column, after [Dokki](https://dokki.one/). Beneath it, a scrolling strip names
+the tools the desktop app actually detects in Settings (from
+`gui/src-tauri/src/cli_tools.rs`). The editorial body keeps its
 [OpenCode.ai](https://opencode.ai/) structure and quieter notes from
 [Claude Code](https://claude.com/product/claude-code) and
 [OpenDesign.ai](https://open-design.ai/), over the supplied blue-lavender
 backdrop image. No CSS gradients, no fake UI previews, and no unverified
 compatibility claims.
+
+## kahku branding
+
+The supplied kahku brand kit (`kahku-brand.zip`, 2026-12-19) replaces the old
+Quill brand on the site: the lowercase **kahku** name and copy, the folded-page
+document symbol and wordmark lockups, and the black rounded-square app icon used
+as the favicon and touch icon.
+
+- `public/assets/brand/kahku-horizontal-inverse.svg` — white header and footer
+  lockup on the dark bar and footer.
+- `public/assets/brand/kahku-horizontal.svg` — dark lockup on light surfaces.
+- `public/assets/brand/kahku-app-icon.svg` — black rounded-square app icon
+  (favicon), with `kahku-app-icon-192.png` fallback.
+- `public/assets/brand/kahku-icon.svg`, `kahku-icon-inverse.svg`,
+  `kahku-stacked.svg`, `kahku-stacked-inverse.svg` and matching PNG exports.
+- Brand kit palette: ink `#111111`, accent `#666666`, paper `#FFFFFF`; the site
+  keeps its previous dark UI tokens over that identity and its blue-lavender
+  hero backdrop (`public/assets/brand/hero-backdrop.webp`).
+
+The real GitHub repository, release tags, and release asset filenames still use
+`mars-shal/Quill` and `Quill_…` because that is what GitHub publishes; release
+titles on the download page drop the legacy `Quill ` prefix for display, and
+the visible site copy uses kahku throughout.
 
 ## Product media
 
@@ -24,11 +50,11 @@ library. No AI response or export completion is staged.
 
 | File | Use |
 | --- | --- |
-| `public/assets/images/quill-editor.webp` | Hero film poster (2400×1350) |
-| `public/assets/images/quill-library.webp` | Library still (1600×900) |
-| `public/assets/images/quill-menu.webp` | File menu still (1600×900) |
-| `public/assets/images/quill-export.webp` | Export dialog still (1600×900) |
-| `public/assets/video/quill-product-film.webm` / `.mp4` | Silent 17-second hero loop (1600×900) |
+| `public/assets/images/app-editor.webp` | Hero film poster (2400×1350) |
+| `public/assets/images/app-library.webp` | Library still (1600×900) |
+| `public/assets/images/app-menu.webp` | File menu still (1600×900) |
+| `public/assets/images/app-export.webp` | Export dialog still (1600×900) |
+| `public/assets/video/product-film.webm` / `.mp4` | Silent 17-second hero loop (1600×900) |
 
 `HeroProduct.vue` breaks the film out to `min(1320px, 100vw - 48px)` with no
 side panel. Clicking the frame or the floating **Play/Pause film** button toggles it; the
@@ -39,7 +65,7 @@ visible. With `prefers-reduced-motion: reduce` or Save-Data
 it stays paused on its editor poster until the visitor explicitly plays it.
 The control uses a transform-only press transition, `scale(0.97)` on press,
 fine-pointer-only hover, and a focus-visible outline. `ProductMedia.vue` keeps
-the three lazy-loaded stills in “Inside Quill”; the film is not embedded twice.
+the three lazy-loaded stills in “Inside kahku”; the film is not embedded twice.
 
 ## Agent strip
 
@@ -61,14 +87,14 @@ The page opens with the latest public builds from GitHub Releases. On mount it
 fetches `api.github.com/repos/mars-shal/Quill/releases`, normalizes release
 assets by platform (Linux: AppImage, `.deb`, `.rpm`; Windows: `.exe`, `.msi`),
 and links every download directly to its GitHub asset URL. If the API is
-unreachable it keeps the truthful snapshot in `src/lib/releases.js` (Quill
-Linux Build #107, v0.107.0; Quill Windows Build #106, v0.106.0; saved
-December 18, 2026) and says so in the status line. The page also carries
-copyable install commands per package and the clone / `uv sync` / Tauri build
-steps from the repository README. Both the install cards and the GitHub steps
-section are icon-led: format marks (AppImage, Debian, Fedora, Windows), direct
-download icons on each asset, icon-bulleted requirements, and a small clone →
-`uv sync` → `npm install` → `tauri:dev` flow strip above the command box.
+unreachable it keeps the truthful snapshot in `src/lib/releases.js` (Linux
+Build #107, v0.107.0; Windows Build #106, v0.106.0; saved December 18, 2026)
+and says so in the status line. The page also carries copyable install commands
+per package and the clone / `uv sync` / Tauri build steps from the repository
+README. Both the install cards and the GitHub steps section are icon-led:
+format marks (AppImage, Debian, Fedora, Windows), direct download icons on each
+asset, icon-bulleted requirements, and a small clone → `uv sync` →
+`npm install` → `tauri:dev` flow strip above the command box.
 
 ## Icons
 
@@ -113,8 +139,8 @@ npm run build
 npm run verify
 ```
 
-`verify.mjs` checks the Vue component tree, assets, page content, reactive
-interactions, and the compiled production bundle.
+`verify.mjs` checks the Vue component tree, kahku brand assets, page content,
+reactive interactions, and the compiled production bundle.
 
 ## Deploy to Vercel
 

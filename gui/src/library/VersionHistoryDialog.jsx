@@ -46,7 +46,7 @@ export function VersionHistoryDialog({ docId, onClose, onRestore, getCurrent }) 
               Save a version now
             </button>
             {versions.length === 0 ? (
-              <p className="version-empty">No versions yet. Quill saves one as you write.</p>
+              <p className="version-empty">No versions yet. kahku saves one as you write.</p>
             ) : versions.map((version) => (
               <button
                 key={version.id}

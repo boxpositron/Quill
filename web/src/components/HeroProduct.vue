@@ -1,5 +1,5 @@
 <template>
-  <figure class="hero-product" aria-label="Interactive Quill product film">
+  <figure class="hero-product" aria-label="Interactive kahku product film">
     <div class="film-frame" @click="toggleFilm">
       <div class="film-viewport">
         <video
@@ -9,18 +9,18 @@
           loop
           playsinline
           preload="metadata"
-          poster="/assets/images/quill-editor.webp"
+          poster="/assets/images/app-editor.webp"
           width="1600"
           height="900"
           tabindex="-1"
-          aria-label="Product film: opening a draft from the Quill library, jumping to a section in the editor, and opening the export dialog."
+          aria-label="Product film: opening a draft from the kahku library, jumping to a section in the editor, and opening the export dialog."
           @play="onPlay"
           @pause="onPause"
           @timeupdate="syncTime"
           @loadedmetadata="syncTime"
         >
-          <source src="/assets/video/quill-product-film.webm" type="video/webm">
-          <source src="/assets/video/quill-product-film.mp4" type="video/mp4">
+          <source src="/assets/video/product-film.webm" type="video/webm">
+          <source src="/assets/video/product-film.mp4" type="video/mp4">
         </video>
       </div>
 

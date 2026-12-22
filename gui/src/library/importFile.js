@@ -170,8 +170,10 @@ export function markdownToHtml(source = '') {
     const line = raw.trimEnd()
 
     if (code) {
-      if (/^```/.test(line.trim())) {
-        output.push(`<pre><code>${escapeHtml(code.lines.join('\n'))}</code></pre>`)
+      const trimmed = line.trim()
+      if (/^```/.test(trimmed)) {
+        const language = code.language ? ` class="language-${escapeAttribute(code.language)}"` : ''
+        output.push(`<pre><code${language}>${escapeHtml(code.lines.join('\n'))}</code></pre>`)
         code = null
       } else {
         code.lines.push(raw)
@@ -179,9 +181,10 @@ export function markdownToHtml(source = '') {
       continue
     }
 
-    if (/^```/.test(line.trim())) {
+    const fence = line.trim().match(/^```\s*([a-zA-Z0-9_+#.-]*)\s*$/)
+    if (fence) {
       flushAll()
-      code = { lines: [] }
+      code = { lines: [], language: (fence[1] || '').toLowerCase() }
       continue
     }
 

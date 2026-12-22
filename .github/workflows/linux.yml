@@ -1,4 +1,4 @@
-name: Quill Linux Build
+name: kahku Linux Build
 
 permissions:
   # The release step needs more than the repo default (read-only) grants.
@@ -166,7 +166,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: linux-build-${{ github.run_number }}
-          name: "Quill Linux Build #${{ github.run_number }}"
+          name: "kahku Linux Build #${{ github.run_number }}"
           files: |
             gui/src-tauri/target/release/bundle/deb/*.deb
             gui/src-tauri/target/release/bundle/rpm/*.rpm
@@ -176,7 +176,7 @@ jobs:
       - name: Upload Linux build artefact
         uses: actions/upload-artifact@v4
         with:
-          name: quill-linux-build
+          name: kahku-linux-build
           path: |
             gui/src-tauri/target/release/bundle/deb/*.deb
             gui/src-tauri/target/release/bundle/rpm/*.rpm

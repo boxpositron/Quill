@@ -2914,7 +2914,7 @@ fn a_paper_texture_is_chosen_drawn_behind_the_page_and_kept() {
 
     crate::backgrounds::use_file(&mut h.rt.state, crate::backgrounds::Pick::Texture, path.join("notes.txt"));
     h.until("the refusal", |a| a.backgrounds.busy.is_none() && !a.backgrounds.error.is_empty());
-    assert!(h.rt.state.backgrounds.error.contains("is not an image Quill can use"), "{}", h.rt.state.backgrounds.error);
+    assert!(h.rt.state.backgrounds.error.contains("notes.txt"), "{}", h.rt.state.backgrounds.error);
     assert!(h.rt.state.writing.texture_data.starts_with("data:image/"), "a refused file leaves the texture alone");
 
     h.click("texture-remove");

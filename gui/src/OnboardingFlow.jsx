@@ -16,7 +16,7 @@ import { openExternal } from './platform/store.js'
  *
  *   1. the mark, and one way in
  *   2. what the room looks like
- *   3. the tools and accounts Quill can use
+ *   3. the tools and accounts kahku can use
  *   4. which of those models handles thinking and which handles prose
  *
  * Everything is skippable. A local-first editor is a perfectly good offline
@@ -39,59 +39,20 @@ function themeNote(option) {
   return THEME_NOTE[option.id] || 'Low light'
 }
 
-/** The feather strokes itself when the welcome step mounts. */
-function DrawnQuill({ reduced }) {
-  const draw = (delay) => ({
-    hidden: { pathLength: 0, opacity: 0 },
-    visible: {
-      pathLength: 1,
-      opacity: 1,
-      transition: reduced
-        ? { duration: 0 }
-        : { pathLength: { duration: 0.18, delay, ease: 'easeInOut' }, opacity: { duration: 0.12, delay } },
-    },
-  })
-
+/** The kahku app mark settles in on the welcome step. */
+function BrandMark({ reduced }) {
   return (
-    <svg className="onboarding-v2-quill" viewBox="0 0 72 72" fill="none" aria-hidden="true">
-      <motion.path
-        d="M11 61C21 43 35 24 62 10C58 34 45 52 24 58"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        variants={draw(0.12)}
-        initial="hidden"
-        animate="visible"
-      />
-      <motion.path
-        d="M11 61L4 68"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        variants={draw(0.42)}
-        initial="hidden"
-        animate="visible"
-      />
-      <motion.path
-        d="M24 58L39 39"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        variants={draw(0.55)}
-        initial="hidden"
-        animate="visible"
-      />
-      <motion.path
-        d="M39 39L51 23"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        variants={draw(0.68)}
-        initial="hidden"
-        animate="visible"
-      />
-    </svg>
+    <motion.img
+      className="onboarding-v2-mark"
+      src="/kahku-mark.png"
+      width="512"
+      height="512"
+      alt=""
+      aria-hidden="true"
+      initial={reduced ? false : { opacity: 0, scale: 0.94 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={reduced ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+    />
   )
 }
 
@@ -99,10 +60,10 @@ function Wordmark({ top = false }) {
   return (
     <img
       className={`onboarding-v2-wordmark${top ? ' is-top' : ''}`}
-      src="/quill-brand.png"
-      width="1680"
-      height="759"
-      alt="Quill"
+      src="/kahku-wordmark.png"
+      width="900"
+      height="235"
+      alt="kahku"
     />
   )
 }
@@ -324,14 +285,14 @@ export function OnboardingFlow({
       className={`onboarding-layer onboarding-v2${obscured ? ' is-obscured' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label="Welcome to Quill"
+      aria-label="Welcome to kahku"
       aria-hidden={obscured || undefined}
     >
       {step > 0 && <BackButton onClick={back} />}
       <AnimatePresence mode="wait" initial={false}>
         {step === 0 && (
           <motion.div key="welcome" className="onboarding-v2-stage onboarding-v2-welcome" {...stage}>
-            <DrawnQuill reduced={reduced} />
+            <BrandMark reduced={reduced} />
             <motion.div
               initial={{ opacity: 0, y: reduced ? 0 : 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -407,7 +368,7 @@ export function OnboardingFlow({
             <div className="onboarding-v2-model-inner">
               <h1>Connect your tools</h1>
               <p className="onboarding-v2-lede">
-                Pick a CLI agent or local server Quill can use, or connect a hosted
+                Pick a CLI agent or local server kahku can use, or connect a hosted
                 account. You can change the exact model later in Settings.
               </p>
 

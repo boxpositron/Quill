@@ -103,7 +103,7 @@ fn media_type_for(path: &Path) -> AppResult<&'static str> {
             // extension cannot be accepted here and missing from the message.
             let allowed: Vec<&str> = ACCEPTED.iter().map(|(name, _)| *name).collect();
             AppError::Validation(format!(
-                "{} is not an image Quill can use. Choose one of: {}.",
+                "{} is not an image kahku can use. Choose one of: {}.",
                 path.file_name()
                     .and_then(|name| name.to_str())
                     .unwrap_or("that file"),
@@ -129,7 +129,7 @@ pub fn read_image_as_data_url(path: &Path) -> AppResult<ImageData> {
                 .unwrap_or("That file")
         )),
         std::io::ErrorKind::PermissionDenied => AppError::Validation(
-            "Quill is not allowed to read that file. Move it somewhere readable, or use one of the bundled textures.".into(),
+            "kahku is not allowed to read that file. Move it somewhere readable, or use one of the bundled textures.".into(),
         ),
         _ => AppError::Other(format!("could not read that image: {error}")),
     })?;

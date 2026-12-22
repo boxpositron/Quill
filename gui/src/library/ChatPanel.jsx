@@ -731,7 +731,7 @@ const formatBytes = (bytes) => {
 /** Reads one picked file into the shape the composer and the turn use. */
 async function readAttachment(file) {
   if (!file.type.startsWith('text/') && !TEXT_FILE.test(file.name)) {
-    throw new Error('Quill can read text files such as .txt, .md, .csv, .json or code.')
+    throw new Error('kahku can read text files such as .txt, .md, .csv, .json or code.')
   }
   const raw = await file.slice(0, MAX_ATTACHMENT_BYTES).text()
   if (raw.includes('\u0000')) throw new Error('That file is not plain text.')
@@ -1475,7 +1475,7 @@ function ChatPanel({ documentId, assistantReducedMotion, settings, theme, onSett
       : modelOptions
   }, [modelOptions, modelQuery])
   // Both canvas effects read `data-theme="dark|light"` when left on "auto", and
-  // Quill names its dark theme "night", so auto-detection would light them. The
+  // kahku names its dark theme "night", so auto-detection would light them. The
   // mode comes from the *resolved* theme rather than from `settings.theme`: a
   // custom dark theme is called whatever its author called it, and asking
   // whether it is named "night" answers the wrong question.

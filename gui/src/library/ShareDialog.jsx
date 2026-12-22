@@ -7,7 +7,7 @@ import { Icon } from '../Icon.jsx'
  *
  * There is no public URL to hand out, so the honest options are to copy the
  * content in a useful format or export a file. Saying that plainly is better
- * than a disabled "Invite people" control that implies a service Quill does not
+ * than a disabled "Invite people" control that implies a service kahku does not
  * run.
  */
 export function ShareDialog({ title, onClose, onExport, getMarkdown, getText }) {
@@ -52,7 +52,7 @@ export function ShareDialog({ title, onClose, onExport, getMarkdown, getText }) 
         </header>
         <div className="share-body">
           <p className="share-note">
-            Quill is local-first, so this document has no public link. Copy it or export a file to send it.
+            kahku is local-first, so this document has no public link. Copy it or export a file to send it.
           </p>
           {actions.map((action) => (
             <button className="share-action" type="button" key={action.id} onClick={action.run}>

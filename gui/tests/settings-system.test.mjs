@@ -1,7 +1,7 @@
 /**
  * Does the System panel tell the truth about this installation?
  *
- * Quill ships three pieces that a reader can end up with in different states: the
+ * kahku ships three pieces that a reader can end up with in different states: the
  * app, the Python pipeline and a search backend. The failure this panel exists to
  * prevent is the one that already happened in the wild -- a sidecar that was not
  * running, reported as a generic failure, with nothing on screen saying which of

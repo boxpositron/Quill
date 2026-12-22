@@ -39,14 +39,14 @@ const SETTINGS_FILE: &str = "searxng-settings.yml";
 /// `contact_url` is required by the Wikipedia engine, and `instance_name` keeps
 /// its API responses honest about what this instance is. The three engines are
 /// the ones that answer reliably without a token: the default list is broad and
-/// half of it needs credentials or upstream keys Quill does not have.
-const SETTINGS_TEMPLATE: &str = r#"# Written by Quill for its local SearXNG server.
+/// half of it needs credentials or upstream keys kahku does not have.
+const SETTINGS_TEMPLATE: &str = r#"# Written by kahku for its local SearXNG server.
 # Mounted read-only at /etc/searxng/settings.yml when Docker runs it, and
 # pointed at directly by SEARXNG_SETTINGS_PATH when the bundled binary does.
 use_default_settings: true
 
 general:
-  instance_name: "Quill"
+  instance_name: "kahku"
   contact_url: "https://github.com/searxng/searxng"
 
 server:
@@ -65,7 +65,7 @@ engines:
   - name: brave
   - name: wikipedia
   # Both fail to register in a frozen build (one needs a token, the other a
-  # dependency Quill does not ship) and would log an error on every start.
+  # dependency kahku does not ship) and would log an error on every start.
   - name: ahmia
     disabled: true
   - name: torch
@@ -107,14 +107,14 @@ async fn ensure(app: &tauri::AppHandle) -> Result<(), String> {
         None => DEFAULT_URL.to_string(),
     };
     if !is_loopback(&base) {
-        tracing::debug!(base = %base, "search points at another host; local search is not Quill's business");
+        tracing::debug!(base = %base, "search points at another host; local search is not kahku's business");
         return Ok(());
     }
     if healthy(&base).await {
         tracing::debug!(base = %base, "local search is already answering");
         return Ok(());
     }
-    // Only the conventional port is Quill's to fill. A different loopback port
+    // Only the conventional port is kahku's to fill. A different loopback port
     // means someone configured an instance; a server started on 8080 would not
     // be the one the sidecar asks.
     if base != DEFAULT_URL {
@@ -254,7 +254,7 @@ async fn start_docker(app: &tauri::AppHandle, base: &str, port: u16) -> Result<(
     ))
 }
 
-/// Create the container from the stock image, with Quill's settings mounted.
+/// Create the container from the stock image, with kahku's settings mounted.
 async fn starts_container(docker: &str, app: &tauri::AppHandle, port: u16) -> Result<bool, String> {
     let settings = settings_path(app)?;
     write_settings(&settings, port)?;

@@ -12,8 +12,10 @@
 
 import katex from 'katex'
 import { markdownToHtml } from './importFile.js'
+import { decodeHtml, escapeHtml, highlightCodeHtml } from '../lib/syntax.js'
 
 const MATH_NODE = /<(span|div) data-type="(inline|block)-math" data-latex="([^"]*)"><\/\1>/g
+const CODE_BLOCK = /<pre><code(?: class="language-([a-z0-9_+#.-]+)")?>([\s\S]*?)<\/code><\/pre>/gi
 
 const ENTITIES = {
   '&amp;': '&',
@@ -27,6 +29,16 @@ function decodeAttribute(value) {
   return String(value).replace(/&(amp|lt|gt|quot|#39);/g, (match) => ENTITIES[match] ?? match)
 }
 
+/** Adds syntax spans to fenced code from `markdownToHtml`, escaping all source. */
+function highlightCodeBlocks(html) {
+  return html.replace(CODE_BLOCK, (_, language = '', escaped = '') => {
+    const lang = language.toLowerCase()
+    const highlighted = highlightCodeHtml(decodeHtml(escaped), lang)
+    const cls = `hljs${lang ? ` language-${escapeHtml(lang)}` : ''}`
+    return `<pre><code class="${cls}">${highlighted}</code></pre>`
+  })
+}
+
 /**
  * Renders one assistant message as HTML.
  *
@@ -38,7 +50,7 @@ export function renderChatMarkdown(text = '') {
   // Markdown pass escapes it, so turn the escaped form back into a real break;
   // it is a tag we control, not source HTML.
   const escapedHtml = markdownToHtml(String(text)).replace(/&lt;br\s*\/?&gt;/gi, '<br>')
-  const html = escapedHtml
+  const html = highlightCodeBlocks(escapedHtml)
     .replace(/<table>/g, '<div class="message-table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>')
   return html.replace(MATH_NODE, (_, tag, kind, latex) => {

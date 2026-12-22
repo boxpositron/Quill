@@ -768,7 +768,7 @@ function Editor({ doc, stats, settings, theme, onSettingsChange, activeProvider,
 
   return <main
     className="editor-shell"
-    aria-label="Quill editor"
+    aria-label="kahku editor"
     // The two columns the panels sit in. See `.editor-shell` in styles.css: the
     // panels reserve their space rather than covering the editor, so the topbar's
     // own controls stay reachable with the Sections panel open.

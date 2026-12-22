@@ -23,22 +23,22 @@
 <script setup>
 const stills = [
   {
-    src: '/assets/images/quill-library.webp',
+    src: '/assets/images/app-library.webp',
     title: 'The shelf',
     copy: 'Sample drafts in the library: collections, status filters, labels, search, and grid density in one view.',
-    alt: 'Quill library in the dark Moon theme, showing eight development sample documents with status filters, collections, and labels in a sidebar.',
+    alt: 'kahku library in the dark Moon theme, showing eight development sample documents with status filters, collections, and labels in a sidebar.',
   },
   {
-    src: '/assets/images/quill-menu.webp',
+    src: '/assets/images/app-menu.webp',
     title: 'Commands above the page',
     copy: 'File, Edit, Insert, Format, Tools, and Help sit over the draft, with export, sharing, and document details in the File menu.',
-    alt: 'Quill editor with the File menu open above a draft, listing New document, Open file, Export, Document details, Share, Move to Trash, and Back to library.',
+    alt: 'kahku editor with the File menu open above a draft, listing New document, Open file, Export, Document details, Share, Move to Trash, and Back to library.',
   },
   {
-    src: '/assets/images/quill-export.webp',
+    src: '/assets/images/app-export.webp',
     title: 'Exports that leave with you',
     copy: 'Web page, PDF, Word, EPUB, or Markdown, chosen from the open draft. PDF is selected here.',
-    alt: 'Quill export dialog over the editor listing Web page, PDF, Word document, EPUB, and Markdown formats with PDF selected and a Choose location and export button.',
+    alt: 'kahku export dialog over the editor listing Web page, PDF, Word document, EPUB, and Markdown formats with PDF selected and a Choose location and export button.',
   },
 ]
 </script>

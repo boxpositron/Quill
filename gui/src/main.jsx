@@ -46,7 +46,7 @@ function readingFontStack(font) {
  * Whether this is a development build.
  *
  * The seed documents below are here so a dev server has something to look at,
- * and they must not ship: a reader who installs Quill should open it to an empty
+ * and they must not ship: a reader who installs kahku should open it to an empty
  * library and the first-run card, not to five essays they did not write. `vite
  * build` sets this to false, so the packaged app starts with a clean slate and
  * the only library is the reader's own.
@@ -174,13 +174,13 @@ function BootLayer({ bootstrapped, bootError }) {
   // is a designed state in the library itself. This layer is only the one thing
   // that cannot be drawn in place: a store that failed to open.
   if (!bootstrapped || !bootError) return null
-  const mark = <div className="boot-mark"><img src="/quill-mark.png" alt="" /></div>
+  const mark = <div className="boot-mark"><img src="/kahku-mark.png" alt="" /></div>
 
   return (
     <div className="boot-layer" role="alert">
       <div className="boot-screen boot-error">
         {mark}
-        <h1>Quill could not open your library</h1>
+        <h1>kahku could not open your library</h1>
         <p>{bootError}</p>
         <Button type="button" className="soft-button" onClick={() => window.location.reload()}>
           Try again
@@ -624,7 +624,7 @@ function App() {
         }
       }
       if (failures.length) {
-        notify(`Quill could not open ${failures.length === 1 ? 'this file' : 'these files'}: ${failures.join('; ')}`)
+        notify(`kahku could not open ${failures.length === 1 ? 'this file' : 'these files'}: ${failures.join('; ')}`)
       }
       if (!created.length) return
       setDocs((current) => [...created, ...current])
@@ -753,7 +753,7 @@ function App() {
    * Looks for local tools whenever Settings opens.
    *
    * Opening is the only moment the answer is shown, and a server that was
-   * started after the app did should appear without restarting Quill -- which
+   * started after the app did should appear without restarting kahku -- which
    * a one-shot probe at boot could not offer.
    */
   useEffect(() => {

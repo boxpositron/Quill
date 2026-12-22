@@ -1,4 +1,4 @@
-name: Quill Windows Build
+name: kahku Windows Build
 
 permissions:
   # The release step needs more than the repo default (read-only) grants.
@@ -130,7 +130,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows-build-${{ github.run_number }}
-          name: "Quill Windows Build #${{ github.run_number }}"
+          name: "kahku Windows Build #${{ github.run_number }}"
           files: |
             gui/src-tauri/target/release/bundle/msi/*.msi
             gui/src-tauri/target/release/bundle/nsis/*.exe
@@ -139,7 +139,7 @@ jobs:
       - name: Upload Windows build artefact
         uses: actions/upload-artifact@v4
         with:
-          name: quill-windows-build
+          name: kahku-windows-build
           path: |
             gui/src-tauri/target/release/bundle/msi/*.msi
             gui/src-tauri/target/release/bundle/nsis/*.exe

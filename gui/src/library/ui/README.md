@@ -1,6 +1,6 @@
 # UI components
 
-shadcn/ui components for Quill. Radix primitives and `lucide-react` are
+shadcn/ui components for kahku. Radix primitives and `lucide-react` are
 installed; the components themselves land in Phase 6 (TODO.md).
 
 ## Read this before adding a component
@@ -49,11 +49,11 @@ is the clearest evidence that the failure is easy to produce and hard to see.
 
 ## Why the prefix exists at all
 
-Quill's own class names collide with Tailwind utility names — `outline`,
+kahku's own class names collide with Tailwind utility names — `outline`,
 `border`, `shadow`, `container`, `ring`, `table`, `hidden`. Tailwind's scanner
 reads any text in a scanned file, so each one used to emit a utility. That
 shipped a visible bug: `<nav className="outline">` rendered with a 1px white
-box around it, because Quill's `.outline` set layout while Tailwind's set
+box around it, because kahku's `.outline` set layout while Tailwind's set
 `outline-width`, and unlayered CSS only outranks layered CSS for properties
 *both* rules set.
 
@@ -72,20 +72,20 @@ shadcn CLI's `applyPrefix` appends the separator per Tailwind major version:
 | v3 | `tw-flex` | `"tw-"` |
 | v4 | `tw:flex` | `"tw"` |
 
-Quill is on v4. Setting `"tw:"` produces `tw::flex`, which generates nothing.
+kahku is on v4. Setting `"tw:"` produces `tw::flex`, which generates nothing.
 
 Two further notes for this project specifically:
 
 - The scanner is `@source './'` scoped to `src` only, deliberately, so test
   fixtures do not emit phantom utilities. Components must therefore live under
   `src/` — which is what the `aliases.ui: "@/library/ui"` entry arranges.
-- `dark:` is wired to Quill's `data-mode`, not to a `.dark` class, via
+- `dark:` is wired to kahku's `data-mode`, not to a `.dark` class, via
   `@custom-variant dark` in `src/tailwind.css`. Custom dark themes work because
   `data-mode` comes from the resolved theme's mode rather than its name.
 
 ## Tokens
 
-`src/tailwind.css` already maps shadcn's expected variable names onto Quill's
+`src/tailwind.css` already maps shadcn's expected variable names onto kahku's
 own (`--primary`, `--background`, `--card`, `--popover`, `--muted`,
 `--destructive`, `--border`, `--input`, `--ring`, `--radius`, and the fonts),
 so components should need no new palette work. Do not add a second copy of the

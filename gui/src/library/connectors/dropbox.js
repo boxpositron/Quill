@@ -27,7 +27,7 @@ export const DEFAULT_REDIRECT_URI = 'http://127.0.0.1:53682/dropbox/callback'
 
 async function tauriInvoke() {
   if (typeof window === 'undefined' || window.__TAURI_INTERNALS__ === undefined) {
-    throw new Error('Dropbox connection needs the Quill desktop app.')
+    throw new Error('Dropbox connection needs the kahku desktop app.')
   }
   const { invoke } = await import('@tauri-apps/api/core')
   return invoke

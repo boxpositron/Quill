@@ -11,14 +11,14 @@
       <div class="dialog-head">
         <div>
           <p class="dialog-kicker">Build &amp; run</p>
-          <h2 id="get-dialog-title">Get Quill running.</h2>
+          <h2 id="get-dialog-title">Get kahku running.</h2>
         </div>
         <button class="icon-btn" type="button" aria-label="Close dialog" @click="closeGetDialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
 
-      <p class="dialog-lead">Quill is an open-source desktop app. Prebuilt Linux and Windows packages are on the download page — these are the real build steps from the project README.</p>
+      <p class="dialog-lead">kahku is an open-source desktop app. Prebuilt Linux and Windows packages are on the download page — these are the real build steps from the project README.</p>
 
       <div class="dialog-grid">
         <div>
@@ -29,7 +29,7 @@
             <li>uv for the Python pipeline sidecar</li>
             <li>Linux only: <code>libwebkit2gtk-4.1-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code></li>
           </ul>
-          <p class="dialog-note">This starts Vite, compiles the Rust core, and opens the Quill desktop window.</p>
+          <p class="dialog-note">This starts Vite, compiles the Rust core, and opens the kahku desktop window.</p>
         </div>
 
         <div>
@@ -52,7 +52,7 @@
       <div class="dialog-foot">
         <button class="btn btn-light" type="button" @click="closeGetDialog">Back to the site</button>
         <div class="dialog-links">
-          <a class="text-link" href="/download" @click="closeGetDialog">Download Quill <span aria-hidden="true">→</span></a>
+          <a class="text-link" href="/download" @click="closeGetDialog">Download kahku <span aria-hidden="true">→</span></a>
           <a class="text-link" href="https://github.com/mars-shal/Quill" target="_blank" rel="noreferrer">Open GitHub <span aria-hidden="true">→</span></a>
           <a class="text-link" href="https://github.com/mars-shal/Quill#readme" target="_blank" rel="noreferrer">Read the README <span aria-hidden="true">→</span></a>
         </div>

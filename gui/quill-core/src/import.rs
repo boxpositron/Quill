@@ -61,7 +61,7 @@ pub fn read_text_file(path: &str) -> AppResult<ImportedTextFile> {
         .to_ascii_lowercase();
     if !ALLOWED.contains(&extension.as_str()) {
         return Err(AppError::Validation(format!(
-            "Quill cannot open .{extension} files"
+            "kahku cannot open .{extension} files"
         )));
     }
 

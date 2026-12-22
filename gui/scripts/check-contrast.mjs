@@ -1,5 +1,5 @@
 /**
- * Contrast checker for the Quill palette.
+ * Contrast checker for the kahku palette.
  *
  * Reads `src/styles.css` and derives every theme from the token blocks that are
  * actually in the stylesheet, so the check cannot drift away from what renders.

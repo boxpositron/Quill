@@ -1,7 +1,7 @@
 /**
  * The application's own source, for the tests that read it.
  *
- * A good number of Quill's guards are source-level rather than mounted: "the
+ * A good number of kahku's guards are source-level rather than mounted: "the
  * canvas effects are passed the theme explicitly", "the panel tween has its own
  * helper", "this class is not used twice". They read the file the code is in,
  * which is fine until the code moves -- and then every one of them fails at once,

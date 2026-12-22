@@ -1,5 +1,5 @@
 /**
- * Quill marketing web verification.
+ * kahku marketing web verification.
  * Run after `npm run build` to also verify the production bundle.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -44,7 +44,7 @@ const required = [
   'src/components/OpenSourceSection.vue',
   'src/components/FaqSection.vue',
   'src/components/SiteFooter.vue',
-  'src/components/GetQuillDialog.vue',
+  'src/components/GetKahkuDialog.vue',
   'src/components/DownloadPage.vue',
   'src/components/CommandBox.vue',
 ]
@@ -69,10 +69,11 @@ ok('vite rewrites /download for dev and preview', viteConfig.includes("path === 
 const index = read('index.html')
 ok('index mounts /app', index.includes('id="app"'))
 ok('index loads /src/main.js', index.includes('/src/main.js'))
-ok('index uses dark theme color', index.includes('name="theme-color" content="#0c0c0e"'))
+ok('index uses the dark theme color', index.includes('name="theme-color" content="#0c0c0e"'))
+ok('index carries kahku metadata and favicon', index.includes('<title>kahku —') && index.includes('content="kahku is a local-first') && index.includes('/assets/brand/kahku-app-icon.svg') && index.includes('/assets/brand/kahku-app-icon-192.png'))
 const app = read('src/App.vue')
 ok('home page mounts Vercel Analytics', app.includes("import { Analytics } from '@vercel/analytics/vue'") && app.includes('<Analytics />'))
-const agentStripRequirements = ['SiteHeader', 'HeroSection', 'AgentStrip', 'InsideSection', 'SetupSection', 'OpenSourceSection', 'FaqSection', 'SiteFooter', 'GetQuillDialog']
+const agentStripRequirements = ['SiteHeader', 'HeroSection', 'AgentStrip', 'InsideSection', 'SetupSection', 'OpenSourceSection', 'FaqSection', 'SiteFooter', 'GetKahkuDialog']
 for (const name of agentStripRequirements) {
   ok(`App.vue mounts ${name}`, app.includes(`<${name}`) && app.includes(`${name} from './components/${name}.vue'`))
 }
@@ -96,8 +97,9 @@ for (const phrase of [
   'Everything stays with the draft.',
   'Your setup, your choice.',
   'Built in public. Kept on your machine.',
-  'Get Quill running.',
-  'Does Quill work offline?',
+  'Get kahku running.',
+  'Does kahku work offline?',
+  'Get kahku.',
   'The latest Linux and Windows builds come straight from GitHub Releases.',
   'Latest releases',
   'GitHub steps',
@@ -106,12 +108,12 @@ for (const phrase of [
 const header = read('src/components/SiteHeader.vue')
 ok('header is a floating top bar, not a left rail', header.includes('class="site-header"') && header.includes('class="header-inner"') && !header.includes('site-rail'))
 ok('mobile navigation state is reactive', header.includes('menuOpen') && header.includes('aria-expanded'))
-ok('header wordmark uses the inverse Quill logo on the dark bar', header.includes('quill-logo-inverse.png') && !header.includes('class="logo-dark"') && !header.includes('quill-hero-bg'))
+ok('header wordmark uses the inverse kahku lockup on the dark bar', header.includes('/assets/brand/kahku-horizontal-inverse.svg') && !header.includes('quill-logo') && !header.includes('quill-hero-bg'))
 ok('header renders primary anchor nav', header.includes('header-nav') && header.includes('links'))
 ok('header tracks the active section', header.includes('IntersectionObserver') && header.includes('aria-current'))
 ok('header links the real GitHub repository', header.includes('https://github.com/mars-shal/Quill'))
-ok('header keeps a compact right action group', header.includes('header-side') && header.includes('header-actions') && header.includes('pill pill-ghost') && header.includes('pill pill-solid') && header.includes('Build from source') && header.includes('Get Quill'))
-ok('header Get Quill and source links route to the download page', header.includes("isHome ? '/download' : '#downloads'" ) && header.includes("isHome ? '/download#source' : '#source'"))
+ok('header keeps a compact right action group', header.includes('header-side') && header.includes('header-actions') && header.includes('pill pill-ghost') && header.includes('pill pill-solid') && header.includes('Build from source') && header.includes('Get kahku'))
+ok('header Get kahku and source links route to the download page', header.includes("isHome ? '/download' : '#downloads'" ) && header.includes("isHome ? '/download#source' : '#source'"))
 ok('header links stay page-aware on the download page', header.includes("page: { type: String, default: 'home' }") && header.includes("isHome.value ? '#inside' : '/#inside'"))
 ok('header has a scroll state', header.includes('is-scrolled') && header.includes('window.scrollY'))
 ok('header links the download page from the main nav', header.includes("id: 'download', label: 'Download', href: isHome.value ? '/download' : '#downloads', page: true") && header.includes("if (link.page) return !isHome.value"))
@@ -143,11 +145,11 @@ ok('agent strip has an explicit pause control and reduced-motion path', agent.in
 const hero = read('src/components/HeroSection.vue')
 ok('hero mounts the interactive product and nothing beside it', hero.includes("import HeroProduct from './HeroProduct.vue'") && hero.includes('<HeroProduct') && !hero.includes('hero-spec') && !hero.includes('At a glance'))
 ok('hero keeps the announcement strip', hero.includes('announce-tag'))
-ok('hero Get Quill opens the download page', hero.includes('href="/download"') && !hero.includes('openGetDialog'))
+ok('hero Get kahku opens the download page', hero.includes('href="/download"') && hero.includes('Get kahku') && !hero.includes('openGetDialog'))
 
 const film = read('src/components/HeroProduct.vue')
-ok('hero product is a real video element, not a fake UI', film.includes('<video') && film.includes('quill-product-film.webm') && film.includes('quill-product-film.mp4'))
-ok('hero product uses the real editor still as its poster', film.includes('poster="/assets/images/quill-editor.webp"'))
+ok('hero product is a real video element, not a fake UI', film.includes('<video') && film.includes('product-film.webm') && film.includes('product-film.mp4'))
+ok('hero product uses the real editor still as its poster', film.includes('poster="/assets/images/app-editor.webp"'))
 ok('hero video declares its real 16:9 size', film.includes('width="1600"') && film.includes('height="900"'))
 ok('product film is muted, looping, inline, and metadata-preloaded', /<video\b[^>]*\bmuted\b/s.test(film) && /<video\b[^>]*\bloop\b/s.test(film) && /<video\b[^>]*\bplaysinline\b/s.test(film) && film.includes('preload="metadata"'))
 ok('product film has no attribute autoplay; playback is gated in script', !/<video\b[^>]*\bautoplay\b/s.test(film) && film.includes('IntersectionObserver') && film.includes('visibilitychange'))
@@ -161,26 +163,26 @@ ok('inside section uses a feature grid', inside.includes('feature-grid') && insi
 ok('inside section mounts the product stills', inside.includes("import ProductMedia from './ProductMedia.vue'") && inside.includes('<ProductMedia'))
 
 const media = read('src/components/ProductMedia.vue')
-ok('media gallery uses three real stills', ['quill-library.webp', 'quill-menu.webp', 'quill-export.webp'].every((name) => media.includes(`/assets/images/${name}`)) && media.includes('media-gallery') && media.includes('loading="lazy"'))
+ok('media gallery uses three real stills', ['app-library.webp', 'app-menu.webp', 'app-export.webp'].every((name) => media.includes(`/assets/images/${name}`)) && media.includes('media-gallery') && media.includes('loading="lazy"'))
 ok('media copy names the real export formats', ['Web page', 'PDF', 'Word', 'EPUB', 'Markdown'].every((word) => media.includes(word)))
-ok('the film is not duplicated inside the page', !media.includes('<video') && !media.includes('quill-product-film'))
-ok('stale library png is gone from source and disk', !sourceFiles.map(read).join('\n').includes('quill-library.png') && !exists('public/assets/images/quill-library.png'))
-for (const asset of ['public/assets/images/quill-editor.webp', 'public/assets/images/quill-library.webp', 'public/assets/images/quill-menu.webp', 'public/assets/images/quill-export.webp', 'public/assets/video/quill-product-film.mp4', 'public/assets/video/quill-product-film.webm']) {
+ok('the film is not duplicated inside the page', !media.includes('<video') && !media.includes('product-film'))
+ok('old quill media is gone from source and disk', !sourceFiles.map(read).join('\n').includes('quill-editor') && !exists('public/assets/images/quill-editor.webp') && !exists('public/assets/images/quill-library.webp') && !exists('public/assets/images/quill-menu.webp') && !exists('public/assets/images/quill-export.webp') && !exists('public/assets/video/quill-product-film.mp4'))
+for (const asset of ['public/assets/images/app-editor.webp', 'public/assets/images/app-library.webp', 'public/assets/images/app-menu.webp', 'public/assets/images/app-export.webp', 'public/assets/video/product-film.mp4', 'public/assets/video/product-film.webm']) {
   ok(`media file exists: ${asset.split('/').pop()}`, exists(asset))
 }
 
 const setup = read('src/components/SetupSection.vue')
 ok('setup section uses numbered steps', setup.includes('step-list') && setup.includes('step-row') && setup.includes('step-num'))
 ok('setup actions are real links or dialog triggers', setup.includes('openGetDialog') && setup.includes('https://github.com/mars-shal/Quill#getting-started'))
-ok('setup offline Get Quill opens the download page without a new tab', setup.includes("href: '/download'") && setup.includes('external: false'))
+ok('setup offline Get kahku opens the download page without a new tab', setup.includes("href: '/download'") && setup.includes('external: false'))
 
 const oss = read('src/components/OpenSourceSection.vue')
 ok('open source section has stat row and local card', oss.includes('stat-row') && oss.includes('local-card'))
 ok('open source facts stay truthful', oss.includes("value: '5'") && oss.includes("value: '11'") && oss.includes("value: '0'") && oss.includes("value: 'MIT'"))
 ok('open source build link goes to the download page source steps', oss.includes('href="/download#source"'))
 
-const dialog = read('src/components/GetQuillDialog.vue')
-ok('build dialog mentions prebuilt downloads and links the download page', dialog.includes('Prebuilt Linux and Windows packages are on the download page') && dialog.includes('href="/download"'))
+const dialog = read('src/components/GetKahkuDialog.vue')
+ok('build dialog mentions prebuilt downloads and links the download page', dialog.includes('Prebuilt Linux and Windows packages are on the download page') && dialog.includes('href="/download"') && dialog.includes('Get kahku running.') && dialog.includes('opens the kahku desktop window.'))
 
 const faq = read('src/components/FaqSection.vue')
 ok('faq uses native details accordion', faq.includes('<details') && faq.includes('<summary'))
@@ -189,21 +191,22 @@ const footer = read('src/components/SiteFooter.vue')
 ok('footer uses the real GitHub repository', footer.includes('https://github.com/mars-shal/Quill'))
 ok('footer links the download page and GitHub releases', footer.includes('/download') && footer.includes('https://github.com/mars-shal/Quill/releases'))
 ok('footer anchors stay page-aware on the download page', footer.includes("page: { type: String, default: 'home' }") && footer.includes('sectionHref'))
+ok('footer uses the inverse kahku lockup and lowercase brand', footer.includes('/assets/brand/kahku-horizontal-inverse.svg') && footer.includes('alt="kahku"') && footer.includes('© 2026 kahku contributors'))
 
 const downloadPage = read('src/components/DownloadPage.vue')
 const releaseLib = read('src/lib/releases.js')
 const commandBox = read('src/components/CommandBox.vue')
 const downloadHtml = read('download.html')
-ok('download page metadata is page-specific', downloadHtml.includes('<title>Download Quill — Linux and Windows builds</title>') && downloadHtml.includes('content="Download the latest Quill Linux and Windows builds from GitHub Releases') && downloadHtml.includes('src="/src/download.js"'))
+ok('download page metadata is page-specific', downloadHtml.includes('<title>Download kahku — Linux and Windows builds</title>') && downloadHtml.includes('content="Download the latest kahku Linux and Windows builds from GitHub Releases') && downloadHtml.includes('src="/src/download.js"') && downloadHtml.includes('/assets/brand/kahku-app-icon.svg'))
 ok('download page reuses the site header and footer in download mode', downloadPage.includes('<SiteHeader page="download"') && downloadPage.includes('<SiteFooter page="download"'))
 ok('download page mounts Vercel Analytics', downloadPage.includes("import { Analytics } from '@vercel/analytics/vue'") && downloadPage.includes('<Analytics />'))
-ok('download page renders release cards with direct GitHub asset links', downloadPage.includes('release-grid') && downloadPage.includes('v-for="release in releaseList"') && downloadPage.includes('v-for="asset in release.assets"') && downloadPage.includes(':href="asset.url"') && downloadPage.includes(':download="asset.name"'))
+ok('download page renders release cards with direct GitHub asset links', downloadPage.includes('release-grid') && downloadPage.includes('v-for="release in releaseList"') && downloadPage.includes('v-for="asset in release.assets"') && downloadPage.includes(':href="asset.url"') && downloadPage.includes(':download="asset.name"') && downloadPage.includes('{{ releaseTitle(release) }}'))
 ok('download page refreshes from GitHub Releases and keeps a fallback', downloadPage.includes('fetchLatestReleases') && downloadPage.includes("releaseStatus.value = 'live'") && downloadPage.includes("releaseStatus.value = 'fallback'") && releaseLib.includes('api.github.com/repos/mars-shal/Quill/releases'))
-ok('release snapshot records the latest Linux build and its real assets', releaseLib.includes("tag: 'linux-build-107'") && releaseLib.includes("version: '0.107.0'") && ['Quill_0.107.0_amd64.AppImage', 'Quill_0.107.0_amd64.deb', 'Quill-0.107.0-1.x86_64.rpm'].every((name) => releaseLib.includes(name)))
-ok('release snapshot records the latest Windows build and its real assets', releaseLib.includes("tag: 'windows-build-106'") && releaseLib.includes("version: '0.106.0'") && ['Quill_0.106.0_x64-setup.exe', 'Quill_0.106.0_x64_en-US.msi'].every((name) => releaseLib.includes(name)))
+ok('release snapshot uses the kahku display name and real Linux asset names', releaseLib.includes("releaseName: 'Linux Build #107'") && !releaseLib.includes("releaseName: 'Quill") && releaseLib.includes("replace(/^(?:Quill|kahku)\\s+/i, '')") && releaseLib.includes("tag: 'linux-build-107'") && releaseLib.includes("version: '0.107.0'") && ['Quill_0.107.0_amd64.AppImage', 'Quill_0.107.0_amd64.deb', 'Quill-0.107.0-1.x86_64.rpm'].every((name) => releaseLib.includes(name)))
+ok('release snapshot uses the kahku display name and real Windows asset names', releaseLib.includes("releaseName: 'Windows Build #106'") && releaseLib.includes("tag: 'windows-build-106'") && releaseLib.includes("version: '0.106.0'") && ['Quill_0.106.0_x64-setup.exe', 'Quill_0.106.0_x64_en-US.msi'].every((name) => releaseLib.includes(name)))
 ok('release snapshot points at the actual GitHub tag and asset URLs', releaseLib.includes('/tag/linux-build-107') && releaseLib.includes('/download/windows-build-106/Quill_0.106.0_x64-setup.exe') && releaseLib.includes('/download/linux-build-107/Quill_0.107.0_amd64.AppImage'))
 ok('download page shows Linux install steps for every release format', downloadPage.includes('chmod +x') && downloadPage.includes('sudo apt install') && downloadPage.includes('sudo dnf install') && downloadPage.includes("findAsset(releases.value.linux, 'AppImage')"))
-ok('download page shows Windows install steps from the release assets', downloadPage.includes('install-files') && downloadPage.includes('file-action') && downloadPage.includes('Run the installer') && downloadPage.includes('Open Quill and write') && downloadPage.includes('windowsExe') && downloadPage.includes('windowsMsi'))
+ok('download page shows Windows install steps from the release assets', downloadPage.includes('install-files') && downloadPage.includes('file-action') && downloadPage.includes('Run the installer') && downloadPage.includes('Open kahku and write') && downloadPage.includes('windowsExe') && downloadPage.includes('windowsMsi'))
 ok('release cards use icons instead of text-heavy chrome', downloadPage.includes('release-mark') && downloadPage.includes('class="release-badge" role="img" aria-label="Latest release"') && downloadPage.includes('mingcute-sparkles-line') && downloadPage.includes('mingcute-tag-line') && downloadPage.includes('mingcute-calendar-line') && downloadPage.includes('mingcute-github-line') && downloadPage.includes('class="release-github"'))
 ok('release asset rows use format icons and compact sizes', downloadPage.includes('formatIcon(asset)') && downloadPage.includes('asset-icon') && downloadPage.includes('asset-size') && !downloadPage.includes('asset-format') && !downloadPage.includes('asset-hint') && !/>Latest release<\/span>/.test(downloadPage))
 ok('download page carries the GitHub build steps from the README', downloadPage.includes("'git clone https://github.com/mars-shal/Quill.git'") && downloadPage.includes("'uv sync'") && downloadPage.includes("'npm install'") && downloadPage.includes("'npm run tauri:dev'") && downloadPage.includes('Node.js 20+') && downloadPage.includes('Rust 1.88+') && downloadPage.includes('libwebkit2gtk-4.1-dev') && downloadPage.includes('https://github.com/mars-shal/Quill#getting-started'))
@@ -222,11 +225,11 @@ ok('mono display font token', styles.includes('--font-mono: "DM Mono"'))
 ok('hero title uses the display face after Dokki', /\.hero-copy h1\s*\{[^}]*font-family:\s*var\(--font-display\)/s.test(styles) && /\.hero-copy\s*\{[^}]*text-align:\s*center/s.test(styles))
 ok('hero product breaks wider than the text column', /\.hero-product\s*\{[^}]*width:\s*min\(1320px,\s*calc\(100vw - 48px\)\)/s.test(styles) && styles.includes('transform: translateX(-50%)'))
 ok('fixed header bar on desktop', /\.site-header\s*\{[^}]*position:\s*fixed/s.test(styles))
-ok('hero backdrop carries the blue-lavender image full-bleed behind the header', app.includes('class="hero-backdrop"') && /\.hero-backdrop\s*\{[^}]*url\("\/assets\/brand\/quill-hero-bg\.webp"\)[^}]*cover/s.test(styles))
+ok('hero backdrop carries the blue-lavender image full-bleed behind the header', app.includes('class="hero-backdrop"') && /\.hero-backdrop\s*\{[^}]*url\("\/assets\/brand\/hero-backdrop\.webp"\)[^}]*cover/s.test(styles))
 ok('header is a rounded floating dark bar', /\.site-header\s*\{[^}]*inset:\s*14px 0 auto/s.test(styles) && /\.header-inner\s*\{[^}]*border-radius:\s*16px/s.test(styles) && /\.header-inner\s*\{[^}]*background:\s*rgba\(12, 12, 14, 0\.78\)/s.test(styles))
 ok('header nav sits centered between wordmark and actions', /\.header-inner\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\) auto/s.test(styles) && /\.header-nav\s*\{[^}]*justify-self:\s*center/s.test(styles))
-ok('index preloads the hero backdrop', index.includes('rel="preload" as="image" href="/assets/brand/quill-hero-bg.webp"'))
-ok('index preloads the hero editor capture', index.includes('rel="preload" as="image" href="/assets/images/quill-editor.webp"'))
+ok('index preloads the hero backdrop', index.includes('rel="preload" as="image" href="/assets/brand/hero-backdrop.webp"'))
+ok('index preloads the hero editor capture', index.includes('rel="preload" as="image" href="/assets/images/app-editor.webp"'))
 ok('content clears the fixed header', styles.includes('padding-top: calc(var(--header-h) + 22px)') && styles.includes('scroll-padding-top: calc(var(--header-h) + 20px)'))
 ok('Dokki-style pill radius and press feedback', /\.pill\s*\{[^}]*border-radius:\s*10px/s.test(styles) && /\.pill:active\s*\{[^}]*scale\(0\.97\)/s.test(styles))
 ok('scroll state deepens the floating bar', styles.includes('.site-header.is-scrolled .header-inner'))
@@ -248,6 +251,18 @@ ok('media gallery has a stacked fallback', styles.includes('.media-gallery') && 
 ok('film frame holds a 16:9 viewport', /\.film-viewport\s*\{[^}]*aspect-ratio:\s*16 \/ 9/s.test(styles))
 ok('step rows exist', styles.includes('.step-row'))
 ok('stat row exists', styles.includes('.stat-row'))
+// kahku brand kit presence and visible-copy hygiene
+const brandFiles = ['public/assets/brand/kahku-horizontal.svg', 'public/assets/brand/kahku-horizontal-inverse.svg', 'public/assets/brand/kahku-stacked.svg', 'public/assets/brand/kahku-icon.svg', 'public/assets/brand/kahku-icon-inverse.svg', 'public/assets/brand/kahku-app-icon.svg', 'public/assets/brand/kahku-app-icon.png', 'public/assets/brand/kahku-app-icon-192.png', 'public/assets/brand/kahku-stacked.png', 'public/assets/brand/kahku-horizontal.png', 'public/assets/brand/kahku-horizontal-inverse.png', 'public/assets/brand/hero-backdrop.webp']
+for (const file of brandFiles) ok(`kahku brand kit file: ${file.split('/').pop()}`, exists(file))
+for (const svgFile of ['kahku-horizontal.svg', 'kahku-horizontal-inverse.svg', 'kahku-stacked.svg', 'kahku-icon.svg', 'kahku-icon-inverse.svg', 'kahku-app-icon.svg']) {
+  const svg = read(`public/assets/brand/${svgFile}`)
+  ok(`kahku SVG is valid: ${svgFile}`, svg.includes('<svg') && svg.includes('kahku') && !/<script/i.test(svg))
+}
+ok('old quill brand files are gone from public/', ['quill-color.svg', 'quill-inverse.svg', 'quill-icon.png', 'quill-logo.png', 'quill-logo-inverse.png', 'quill-hero-bg.webp'].every((f) => !exists(`public/assets/brand/${f}`)))
+ok('header and footer reference the inverse kahku lockup', header.includes('/assets/brand/kahku-horizontal-inverse.svg') && footer.includes('/assets/brand/kahku-horizontal-inverse.svg'))
+ok('kahku brand name replaces old visible Quill copy', !source.includes('Get Quill') && !source.includes('>Quill<') && !source.includes('Is Quill') && !source.includes('Inside Quill') && !source.includes('Quill is a desktop editor') && !source.includes('Quill on GitHub'))
+ok('real GitHub repository URLs and release assets stay intact', source.includes('https://github.com/mars-shal/Quill') && source.includes("'git clone https://github.com/mars-shal/Quill.git'") && source.includes("'cd Quill'") && releaseLib.includes('Quill_0.107.0_amd64.AppImage'))
+ok('brand header comment and palette stay on the previous dark look', styles.includes('--bg: #0c0c0e') && styles.includes('--header-solid-bg: #fafafa') && styles.includes('hero-backdrop.webp') && !/gradient\(/i.test(styles))
 ok('no gradients in stylesheet', !/gradient\(/i.test(styles))
 ok('no remote font imports', !/fonts\.googleapis|fonts\.gstatic/i.test(styles))
 ok('focus-visible states present', styles.includes(':focus-visible'))
@@ -279,7 +294,7 @@ if (exists('dist/index.html')) {
   }
   if (downloadJs) {
     const bundle = read(`dist/assets/${downloadJs}`)
-    for (const phrase of ['Latest releases', 'GitHub steps', 'Quill Linux Build #107', 'Quill Windows Build #106', 'linux-build-107', 'uv sync']) {
+    for (const phrase of ['Latest releases', 'GitHub steps', 'Linux Build #107', 'Windows Build #106', 'linux-build-107', 'uv sync', 'Get kahku.']) {
       ok(`download bundle contains: ${phrase}`, bundle.includes(phrase))
     }
   }
@@ -287,14 +302,16 @@ if (exists('dist/index.html')) {
     const builtCss = read(`dist/assets/${css}`)
     ok('built CSS keeps DM Mono face', builtCss.includes('/assets/fonts/DMMono-400.woff2'))
     ok('built CSS keeps Funnel Display face', builtCss.includes('/assets/fonts/FunnelDisplay.woff2'))
+    ok('built CSS keeps Inter face', builtCss.includes('/assets/fonts/Inter-400.woff2'))
   }
-  ok('public brand assets copied', exists('dist/assets/brand/quill-logo-inverse.png'))
-  ok('hero backdrop copied', exists('dist/assets/brand/quill-hero-bg.webp'))
-  for (const asset of ['quill-editor.webp', 'quill-library.webp', 'quill-menu.webp', 'quill-export.webp']) {
+  ok('kahku brand assets copied', exists('dist/assets/brand/kahku-horizontal.svg') && exists('dist/assets/brand/kahku-horizontal-inverse.svg') && exists('dist/assets/brand/kahku-app-icon.svg') && exists('dist/assets/brand/kahku-app-icon-192.png'))
+  ok('old quill brand assets are gone', !exists('dist/assets/brand/quill-logo-inverse.png') && !exists('dist/assets/brand/quill-hero-bg.webp') && !exists('dist/assets/brand/quill-logo.png') && !exists('public/assets/brand/quill-logo.png'))
+  ok('hero backdrop copied', exists('dist/assets/brand/hero-backdrop.webp'))
+  for (const asset of ['app-editor.webp', 'app-library.webp', 'app-menu.webp', 'app-export.webp']) {
     ok(`built image copied: ${asset}`, exists(`dist/assets/images/${asset}`))
   }
-  ok('built film copied: mp4', exists('dist/assets/video/quill-product-film.mp4'))
-  ok('built film copied: webm', exists('dist/assets/video/quill-product-film.webm'))
+  ok('built film copied: mp4', exists('dist/assets/video/product-film.mp4'))
+  ok('built film copied: webm', exists('dist/assets/video/product-film.webm'))
 } else {
   console.log('! dist/index.html not found — run `npm run build` for bundle verification')
 }

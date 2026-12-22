@@ -1,7 +1,7 @@
 <template>
   <section class="block" id="inside" aria-labelledby="inside-title">
     <div class="block-label">
-      <h2 id="inside-title">Inside Quill</h2>
+      <h2 id="inside-title">Inside kahku</h2>
     </div>
 
     <div class="block-body">

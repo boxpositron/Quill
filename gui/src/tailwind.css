@@ -1,12 +1,12 @@
 /**
- * Tailwind, and the bridge between Quill's palette and shadcn's.
+ * Tailwind, and the bridge between kahku's palette and shadcn's.
  *
  * Imported before `styles.css`. Nothing here renders yet -- Phase 1 is
  * foundation, and the app is meant to look byte-identical afterwards. What this
  * file establishes is the three things the later phases depend on:
  *
  *  1. Tailwind compiles, with utilities available.
- *  2. shadcn's role variables resolve to Quill's palette for every theme,
+ *  2. shadcn's role variables resolve to kahku's palette for every theme,
  *     including a reader's own.
  *  3. `dark:` means `data-mode="dark"`, not `.dark`.
  *
@@ -15,7 +15,7 @@
  * ---------------------------------------------------------------------------
  * `@import "tailwindcss"` would pull in preflight: a reset that strips margins,
  * default `button` and `input` styling, sets `list-style: none`, and makes
- * every element `border-box`. Quill has 1,750 lines of hand-written CSS built
+ * every element `border-box`. kahku has 1,750 lines of hand-written CSS built
  * *without* a reset, and a good deal of it depends on the browser defaults
  * preflight removes -- the `ul` markers in the outline, the default `select`
  * arrow, `button`'s native appearance.
@@ -28,9 +28,9 @@
  * The cascade, and why Phase 2 has to move `styles.css`
  * ---------------------------------------------------------------------------
  *
- * These two imports register `@layer theme` and `@layer utilities`. Quill's
+ * These two imports register `@layer theme` and `@layer utilities`. kahku's
  * `styles.css` is unlayered, and **unlayered CSS beats layered CSS** regardless
- * of specificity. So today a Tailwind utility loses to any Quill rule with the
+ * of specificity. So today a Tailwind utility loses to any kahku rule with the
  * same name -- which is the safe direction, and the reason Phase 1 can promise
  * no visual change.
  *
@@ -42,14 +42,14 @@
  * counterpart still exists.
  * *
  * The same "unlayered wins" rule is what makes a *name* collision survivable
- * today. Tailwind's scanner reads `src/**` for candidates, and Quill has classes
+ * today. Tailwind's scanner reads `src/**` for candidates, and kahku has classes
  * whose names are also Tailwind utilities -- `.absolute`, `.flex`, `.hidden`,
  * `.border`, `.container`, `.outline`, `.shadow`, `.filter`, `.static`,
- * `.sticky`. Those get real Tailwind rules emitted today, and Quill's unlayered
+ * `.sticky`. Those get real Tailwind rules emitted today, and kahku's unlayered
  * rule outranks them, so nothing looks wrong.
  *
  * Phase 2 inverts that ordering, and on that day `.border` would start meaning
- * Tailwind's `border-width: 1px` rather than whatever Quill means by it. So the
+ * Tailwind's `border-width: 1px` rather than whatever kahku means by it. So the
  * colliding names have to be renamed or consciously accepted before
  * `styles.css` moves into `@layer components`. `tests/tailwind-bridge.test.mjs`
  * lists them rather than leaving them to be discovered by a visual diff.
@@ -59,7 +59,7 @@
  * ---------------------------------------------------------------------------
  *
  * shadcn components read a fixed set of names -- `--background`, `--primary`,
- * `--muted-foreground`, `--ring` and about thirty more. Quill has its own,
+ * `--muted-foreground`, `--ring` and about thirty more. kahku has its own,
  * differently-named palette. These declarations are the translation.
  *
  * They are on `body`, and they are `var()` references rather than literals,
@@ -85,13 +85,13 @@
  *
  * Two names are deliberately NOT mapped, and both reasons are load-bearing:
  *
- *  - `--accent` is **not** shadcn's. In shadcn it is a muted hover fill; in Quill
+ *  - `--accent` is **not** shadcn's. In shadcn it is a muted hover fill; in kahku
  *    it is the action colour that every button, link and focus ring reads. So
- *    shadcn's `--primary` takes Quill's `--accent`, and shadcn's own `--accent`
+ *    shadcn's `--primary` takes kahku's `--accent`, and shadcn's own `--accent`
  *    points at `--accent-soft`, which already is a soft action-coloured surface.
  *    Writing `--accent: var(--hover)` here would repaint the entire app.
  *
- *  - `--border` and `--sidebar` are not mapped because Quill already uses those
+ *  - `--border` and `--sidebar` are not mapped because kahku already uses those
  *    names for the same things. Aliasing a variable to itself is a cycle, which
  *    CSS resolves to guaranteed-invalid -- the values would vanish rather than
  *    appear correct.
@@ -135,7 +135,7 @@
  * Why the prefix is what makes the scanner safe
  * --------------------------------------------
  *
- * Quill's markup uses class names that are also Tailwind utility names --
+ * kahku's markup uses class names that are also Tailwind utility names --
  * `outline` on the sections nav, plus `border`, `shadow`, `container`, `ring`,
  * `table` and `hidden` across the app. The scanner reads any text in a scanned
  * file, so each one gets a utility emitted for it.
@@ -143,11 +143,11 @@
  * The tempting reasoning is that this was harmless while `styles.css` was
  * unlayered, because unlayered CSS beats layered CSS. That is wrong, and it
  * shipped a visible bug: `<nav class="outline">` rendered with a 1px white box
- * around it. Unlayered wins only for properties *both* rules set. Quill's
- * `.outline` sets layout; Tailwind's sets `outline-width`; Quill never mentions
+ * around it. Unlayered wins only for properties *both* rules set. kahku's
+ * `.outline` sets layout; Tailwind's sets `outline-width`; kahku never mentions
  * `outline`, so there is nothing to outrank and the two simply combine.
  *
- * Prefixing fixes it at the name, where specificity never gets a say: Quill keeps
+ * Prefixing fixes it at the name, where specificity never gets a say: kahku keeps
  * `.outline`, Tailwind only ever emits `.tw\:outline`, and no two rules can
  * describe the same element. `KNOWN_COLLISIONS` in
  * `tests/tailwind-bridge.test.mjs` re-derives the collision set from a real build
@@ -172,9 +172,9 @@
 @source './';
 
 /**
- * shadcn's `dark:` variant, pointed at Quill's darkness.
+ * shadcn's `dark:` variant, pointed at kahku's darkness.
  *
- * Tailwind's default keys off a `.dark` class, which Quill does not have and
+ * Tailwind's default keys off a `.dark` class, which kahku does not have and
  * should not grow: it carries `data-mode` already, set from the *resolved*
  * theme's mode rather than from a theme's name, so a reader's own dark theme
  * works without being called "night".
@@ -227,7 +227,7 @@
 }
 
 body {
-  /* Surfaces. Quill's `--main` is the app background and `--sidebar` the rail. */
+  /* Surfaces. kahku's `--main` is the app background and `--sidebar` the rail. */
   --background: var(--main);
   --foreground: var(--text-1);
   --card: var(--main);
@@ -247,7 +247,7 @@ body {
   --muted-foreground: var(--text-2);
 
   /* shadcn's accent is a hover fill, not the action colour -- see the note
-     above. `--accent-soft` is Quill's own soft action surface. */
+     above. `--accent-soft` is kahku's own soft action surface. */
   --accent: var(--accent-soft);
   --accent-foreground: var(--accent);
 
@@ -256,7 +256,7 @@ body {
   --input: var(--border);
   --ring: var(--focus-ring);
 
-  /* shadcn's corner radius, taken from Quill's own. `--radius` is declared here
+  /* shadcn's corner radius, taken from kahku's own. `--radius` is declared here
      rather than in `styles.css` so the shadcn scale has one origin. */
   --radius: 0.5rem;
 }

@@ -33,7 +33,7 @@ export const auth = {
   // Kept next to the descriptor so the Connectors UI cannot accidentally
   // describe this as an OAuth sign-in.
   note:
-    "Zotero supports OAuth 1.0a only (requiring a registered client key and secret), not OAuth 2.0. Quill connects with a Zotero API key you create on zotero.org.",
+    "Zotero supports OAuth 1.0a only (requiring a registered client key and secret), not OAuth 2.0. kahku connects with a Zotero API key you create on zotero.org.",
   keyHeader: "Zotero-API-Key",
   apiVersion: "3",
   keyUrl: setupUrl,
@@ -89,7 +89,7 @@ let invokeFn = null;
 
 async function invoke(command, args) {
   if (!isTauri) {
-    throw new Error("Zotero needs the Quill desktop app.");
+    throw new Error("Zotero needs the kahku desktop app.");
   }
   if (!invokeFn) {
     const mod = await import("@tauri-apps/api/core");

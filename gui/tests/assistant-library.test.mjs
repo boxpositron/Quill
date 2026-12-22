@@ -106,7 +106,7 @@ test('the five effect libraries are lazy, and each still has exactly one role', 
 
 test('canvas effects are told the theme explicitly', () => {
   // Both libraries default to theme="auto", which resolves from a
-  // `data-theme="dark|light"` ancestor. Quill's dark theme is called "night",
+  // `data-theme="dark|light"` ancestor. kahku's dark theme is called "night",
   // so leaving it on "auto" renders the dark theme with the light palette.
   //
   // Light mode was removed and every theme resolves dark, so the mode is given

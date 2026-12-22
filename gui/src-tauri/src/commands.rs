@@ -404,7 +404,7 @@ pub async fn read_image_as_data_url(path: String) -> AppResult<ImageData> {
     images::read_image_as_data_url(Path::new(&path))
 }
 
-/// Check the public release feed for a newer Quill.
+/// Check the public release feed for a newer kahku.
 ///
 /// This is a network check, not a silent installer: the reader sees the
 /// version and the release link. Signed in-place updates need a release
@@ -436,11 +436,11 @@ pub async fn check_updates() -> AppResult<serde_json::Value> {
     let current = env!("CARGO_PKG_VERSION");
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
-        .user_agent(format!("Quill/{current}"))
+        .user_agent(format!("kahku/{current}"))
         .build()
         .map_err(|err| AppError::Other(format!("cannot build the update client: {err}")))?;
     let response = match client
-        .get("https://api.github.com/repos/mars-shal/Quill/releases/latest")
+        .get("https://api.github.com/repos/mars-shal/kahku/releases/latest")
         .send()
         .await
     {

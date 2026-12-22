@@ -7,7 +7,7 @@
 //! on the way out — a leaked Python process outlives the desktop app that
 //! spawned it and keeps the port against the next launch.
 //!
-//! Boot failures are reported as a reason string rather than an error. Quill is
+//! Boot failures are reported as a reason string rather than an error. kahku is
 //! local-first, so "the pipeline could not start" is a state the reader should
 //! see, not a dialog they have to dismiss before writing.
 

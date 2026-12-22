@@ -134,7 +134,7 @@ export async function getOrcidStatus() {
 
 export async function connectOrcid() {
   if (!runtime.isTauri) {
-    throw new Error("ORCID sign-in needs the Quill desktop app.");
+    throw new Error("ORCID sign-in needs the kahku desktop app.");
   }
   const raw = await tauriInvoke("connector_orcid_connect");
   return normalizeOrcidStatus(raw);
@@ -150,7 +150,7 @@ export async function testOrcidConnection() {
     return normalizeOrcidTestResult({
       ok: false,
       checkedAt: new Date().toISOString(),
-      message: "ORCID connection checks need the Quill desktop app.",
+      message: "ORCID connection checks need the kahku desktop app.",
     });
   }
   const raw = await tauriInvoke("connector_orcid_test");
