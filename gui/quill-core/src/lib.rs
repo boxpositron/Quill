@@ -25,4 +25,5 @@ pub mod providers;
 pub mod secrets;
 pub mod settings;
 pub mod sidecar;
+pub mod workspace;
 pub mod ydoc;
