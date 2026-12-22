@@ -633,3 +633,32 @@ fn each_line_takes_the_web_editors_space_above_it() {
         assert!((got - want).abs() < 1e-3, "{spaces:?} vs {expected:?}");
     }
 }
+
+#[test]
+fn a_remote_update_merges_without_being_stored_again_or_undone() {
+    let mine = QuillDoc::empty();
+    mine.insert_body(&json!({"type": "doc", "content": [para(vec![plain("Mine")])]}));
+    let first = mine.take_update().expect("my first edit");
+    let theirs = QuillDoc::load(None, [first.as_slice()]).expect("their copy");
+    theirs.insert_body(&json!({"type": "doc", "content": [para(vec![plain("Theirs")])]}));
+    let remote = theirs.take_update().expect("their edit");
+
+    mine.start_history();
+    mine.insert_body(&json!({"type": "doc", "content": [para(vec![plain("Mine again")])]}));
+    let _ = mine.take_update();
+    mine.apply_remote(&remote).expect("applies");
+    assert_eq!(mine.take_update(), None, "the remote change is not queued to be stored");
+    let texts = |d: &QuillDoc| -> Vec<String> {
+        d.to_prosemirror()["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["content"][0]["text"].as_str().unwrap_or("").to_string())
+            .collect()
+    };
+    assert_eq!(texts(&mine).len(), 3);
+    assert!(texts(&mine).contains(&"Theirs".to_string()));
+    assert!(mine.undo(), "my own edit undoes");
+    assert_eq!(texts(&mine), vec!["Mine".to_string(), "Theirs".to_string()], "undo leaves the remote change alone");
+    assert!(mine.apply_remote(&[1, 2, 3]).is_err());
+}

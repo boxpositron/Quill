@@ -8,6 +8,7 @@
 pub mod account;
 pub mod chat;
 pub mod cli_tools;
+pub mod collab;
 pub mod connectors_dropbox;
 pub mod connectors_orcid;
 pub mod connectors_zotero;

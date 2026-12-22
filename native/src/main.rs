@@ -10,6 +10,7 @@ mod backend;
 mod backgrounds;
 mod board;
 mod chats;
+mod collab;
 mod collect;
 mod comments;
 mod concept;

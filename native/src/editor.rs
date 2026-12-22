@@ -160,7 +160,7 @@ pub struct Ghost {
     pub text: String,
 }
 
-fn client_id() -> &'static str {
+pub fn client_id() -> &'static str {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| {
         format!(
@@ -177,6 +177,7 @@ pub fn open(app: &mut App, id: String) {
     }
     flush(app);
     app.doc_view = DocView::Write;
+    crate::collab::watch(app, &id);
     app.source = None;
     app.linked_file = None;
     app.linked_file_warned = false;
@@ -2696,6 +2697,87 @@ pub fn replace_body(app: &mut App, body: &serde_json::Value, tx: &mut Tx) {
     ed.mark_dirty(tx);
 }
 
+/// The open body's text fields joined into one text, one paragraph separator between
+/// pieces (an object marker stands for a table or read-only piece), with where each text
+/// field starts in it: `(piece index, start)`.
+pub fn joined_text(app: &App) -> Option<(String, Vec<(usize, usize)>)> {
+    let Some(Body::Editable { pieces, .. }) = app.editor.as_ref().map(|e| &e.body) else { return None };
+    let (mut text, mut starts) = (String::new(), Vec::new());
+    for (i, piece) in pieces.iter().enumerate() {
+        if i > 0 {
+            text.push('\u{2029}');
+        }
+        match piece {
+            PieceView::Flow { edit, .. } => {
+                starts.push((i, text.len()));
+                text.push_str(&edit.text);
+            }
+            _ => text.push('\u{FFFC}'),
+        }
+    }
+    Some((text, starts))
+}
+
+/// Applies stored updates from other writers to the open document: the ones it has not
+/// applied yet and did not write itself. Returns the body before, and who wrote them,
+/// when anything changed.
+pub fn merge_remote(
+    app: &mut App,
+    rows: &[quill_core::collab::StoredUpdate],
+) -> Option<(serde_json::Value, Vec<String>)> {
+    let ed = app.editor.as_mut()?;
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return None };
+    let fresh: Vec<_> =
+        rows.iter().filter(|r| r.client_id != client_id() && !ed.known.contains(&r.update_id)).collect();
+    if fresh.is_empty() {
+        return None;
+    }
+    let before = ydoc.to_prosemirror();
+    let mut writers = Vec::new();
+    for row in fresh {
+        ed.known.insert(row.update_id.clone());
+        if let Err(e) = ydoc.apply_remote(&row.bytes) {
+            eprintln!("quill-native: skipped an update from {}: {e}", row.client_id);
+            continue;
+        }
+        let who =
+            quill_core::collab::agent_of(&row.client_id).map_or_else(|| "Another window".to_string(), str::to_string);
+        if !writers.contains(&who) {
+            writers.push(who);
+        }
+    }
+    ydoc.end_their_step();
+    if ydoc.to_prosemirror() == before {
+        return None;
+    }
+    let old = std::mem::take(pieces);
+    *pieces = project(ydoc, old);
+    ed.words = count_words(ydoc);
+    Some((before, writers))
+}
+
+/// Undoes other writers' changes, the latest batch or all of them, keeping this writer's
+/// own edits. The draft before is kept as a version. Returns how many batches were undone.
+pub fn undo_theirs(app: &mut App, all: bool, tx: &mut Tx) -> usize {
+    record_now(app, true);
+    let Some(ed) = app.editor.as_mut() else { return 0 };
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return 0 };
+    let mut undone = 0;
+    while ydoc.undo_theirs() {
+        undone += 1;
+        if !all {
+            break;
+        }
+    }
+    if undone > 0 {
+        let old = std::mem::take(pieces);
+        *pieces = project(ydoc, old);
+        ed.words = count_words(ydoc);
+        ed.mark_dirty(tx);
+    }
+    undone
+}
+
 /// Records the body as it stands; `force` skips the identical and one-minute rules.
 fn record_now(app: &mut App, force: bool) -> bool {
     let Some(ed) = app.editor.as_mut() else { return false };
@@ -3028,6 +3110,7 @@ fn topbar(app: &App, ed: &Editor) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
         .child(ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx)))
         .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0))
+        .children(crate::collab::chip(app))
         .child(view_switch(app))
         .child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
             t.danger
@@ -3150,7 +3233,14 @@ fn page(app: &App, ed: &Editor) -> El {
                         prose,
                         i,
                         (seg, edit),
-                        &selection_spans(t, spans, selected, i, edit),
+                        (
+                            &[
+                                selection_spans(t, spans, selected, i, edit),
+                                crate::collab::spans(app, i, edit.text.len()),
+                            ]
+                            .concat(),
+                            crate::collab::marks(app, i, edit.text.len()),
+                        ),
                         only_empty,
                         (
                             ed.ghost
@@ -3274,7 +3364,7 @@ fn segment_view(
     prose: rune::tok::TextStyle,
     index: usize,
     (seg, edit): (&Segment, &TextEdit),
-    spans: &[Span],
+    (spans, marks): (&[Span], Vec<rune::TextHighlight>),
     only_empty: bool,
     (ghost, mention, formulas, styles, spell): Inline<'_>,
 ) -> El {
@@ -3295,6 +3385,7 @@ fn segment_view(
         .color(t.prose)
         .rich_style(style)
         .decorations(spans.to_vec())
+        .text_highlights(marks)
         .span_styles(styles)
         .caret(t.text1, t.selection)
         .on_edit(move |app: &mut App| seg_edit(app, index))
@@ -3362,6 +3453,7 @@ pub enum DocView {
     Board,
     Map,
     Notes,
+    Review,
 }
 
 fn show(app: &mut App, view: DocView) {
@@ -3371,6 +3463,7 @@ fn show(app: &mut App, view: DocView) {
         DocView::Board if app.board.as_ref().is_none_or(|b| b.document != id) => crate::board::load(app, &id),
         DocView::Notes | DocView::Map => crate::collect::reload(app),
         DocView::Markdown => crate::source::open(app),
+        DocView::Review => crate::collab::review::refresh(app),
         _ => {}
     }
 }
@@ -3384,13 +3477,21 @@ fn view_switch(app: &App) -> El {
         (DocView::Map, "map", "Map"),
         (DocView::Notes, "notes", "Notes"),
     ];
+    let reviewing = app.collab.session.is_some() || app.doc_view == DocView::Review;
+    let options: Vec<_> =
+        options.into_iter().chain(reviewing.then_some((DocView::Review, "review", "Review"))).collect();
     ui::segmented(
         t,
         "doc-view",
         "Document view",
-        options.map(|(v, id, name)| {
-            ui::segment(t, "doc-view", &format!("doc-view-{id}"), name, app.doc_view == v, move |app, _| show(app, v))
-        }),
+        options
+            .into_iter()
+            .map(|(v, id, name)| {
+                ui::segment(t, "doc-view", &format!("doc-view-{id}"), name, app.doc_view == v, move |app, _| {
+                    show(app, v)
+                })
+            })
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -3398,6 +3499,7 @@ fn other_view(app: &App, ed: &Editor) -> El {
     let body = match app.doc_view {
         DocView::Write => return el(),
         DocView::Markdown => col().w_full().h_full().items_center().child(crate::source::view(app)),
+        DocView::Review => col().w_full().items_center().child(crate::collab::review_view(app)),
         DocView::Board => crate::board::view(app),
         DocView::Map => col().w_full().h_full().padding(24.0).child(crate::maps::for_document(app, &ed.id)),
         DocView::Notes => row()
@@ -3422,7 +3524,7 @@ fn other_view(app: &App, ed: &Editor) -> El {
                     .child(crate::collect::links_panel(app, Some(&ed.id))),
             ),
     };
-    let scrolls = matches!(app.doc_view, DocView::Notes | DocView::Markdown);
+    let scrolls = matches!(app.doc_view, DocView::Notes | DocView::Markdown | DocView::Review);
     let holder = col().key("doc-view-body").instant_changes().grow(1.0).min_w(0.0).h_full();
     if scrolls { holder.scroll(rune::ScrollSpec { stick_bottom: false }).child(body) } else { holder.child(body) }
 }
@@ -3460,5 +3562,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     if app.zen.is_none() {
         editor = editor.child(topbar(app, ed)).child(menu_bar(app, ed, layer)).child(toolbar(app, ed, layer));
     }
+    layer.extend(crate::collab::caret_tag(app));
     editor.child(middle)
 }

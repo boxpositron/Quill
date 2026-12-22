@@ -27,6 +27,9 @@ use yrs::{Doc, OffsetKind, Options, ReadTxn, StateVector, Transact, Update, XmlF
 /// document is written under it.
 pub const FRAGMENT: &str = "quill-body";
 
+/// The transaction origin of updates applied from someone else.
+const REMOTE: &str = "remote";
+
 pub struct QuillDoc {
     doc: Doc,
     fragment: XmlFragmentRef,
@@ -34,6 +37,8 @@ pub struct QuillDoc {
     /// The body's undo history, as y-prosemirror's undo plugin keeps it: local
     /// changes, grouped within 500 ms. None until `start_history`.
     history: std::cell::RefCell<Option<yrs::UndoManager>>,
+    /// Other writers' changes, so they can be undone without touching this writer's.
+    theirs: std::cell::RefCell<Option<yrs::UndoManager>>,
 }
 
 impl QuillDoc {
@@ -72,7 +77,13 @@ impl QuillDoc {
             }
         })
         .map_err(|e| format!("could not observe document updates: {e}"))?;
-        Ok(QuillDoc { doc, fragment, pending, history: std::cell::RefCell::new(None) })
+        Ok(QuillDoc {
+            doc,
+            fragment,
+            pending,
+            history: std::cell::RefCell::new(None),
+            theirs: std::cell::RefCell::new(None),
+        })
     }
 
     pub fn empty() -> Self {
@@ -85,6 +96,24 @@ impl QuillDoc {
         let mut history = yrs::UndoManager::with_options(yrs::undo::Options::default());
         history.expand_scope(&self.doc, &self.fragment);
         *self.history.borrow_mut() = Some(history);
+        let mut theirs = yrs::UndoManager::with_options(yrs::undo::Options::default());
+        theirs.expand_scope(&self.doc, &self.fragment);
+        theirs.include_origin(REMOTE);
+        *self.theirs.borrow_mut() = Some(theirs);
+    }
+
+    /// Undoes other writers' latest change (one `apply_remote` batch), leaving this writer's
+    /// edits in place; false when there is none. The undo is this writer's own change, so it
+    /// is stored like typing.
+    pub fn undo_theirs(&self) -> bool {
+        self.theirs.borrow_mut().as_mut().is_some_and(yrs::UndoManager::undo_blocking)
+    }
+
+    /// Ends the current group of other writers' changes, so `undo_theirs` steps back one batch.
+    pub fn end_their_step(&self) {
+        if let Some(theirs) = self.theirs.borrow_mut().as_mut() {
+            theirs.reset();
+        }
     }
 
     /// Ends the current undo group, so the next change is a step of its own however soon it comes.
@@ -146,6 +175,21 @@ impl QuillDoc {
             1 => batch.into_iter().next(),
             _ => yrs::merge_updates_v1(&batch).ok(),
         }
+    }
+
+    /// Applies an update someone else stored. It is kept out of the undo history (so Ctrl+Z
+    /// undoes only this writer's changes) and is not queued to be stored again.
+    pub fn apply_remote(&self, bytes: &[u8]) -> Result<(), String> {
+        let update = Update::decode_v1(bytes).map_err(|e| format!("the update is unreadable: {e}"))?;
+        let queued = self.pending.lock().map(|q| q.len()).unwrap_or(0);
+        {
+            let mut txn = self.doc.transact_mut_with(REMOTE);
+            txn.apply_update(update).map_err(|e| format!("the update does not apply: {e}"))?;
+        }
+        if let Ok(mut q) = self.pending.lock() {
+            q.truncate(queued);
+        }
+        Ok(())
     }
 
     /// Full state and state vector, for `ydoc::compact`.

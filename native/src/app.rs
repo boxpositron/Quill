@@ -124,6 +124,7 @@ pub struct App {
     pub linked_file: Option<String>,
     pub linked_file_warned: bool,
     pub styles: crate::styles::Studio,
+    pub collab: crate::collab::Collab,
     pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
@@ -215,6 +216,7 @@ impl App {
             linked_file: None,
             linked_file_warned: false,
             styles: Default::default(),
+            collab: Default::default(),
             mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
@@ -394,6 +396,7 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
     changed |= editor::tick(app, now, tx);
+    changed |= crate::collab::tick(app, tx);
     changed |= crate::assistant::tick(app, now, tx);
     changed |= library::tick(app, now, tx);
     changed |= crate::updates::poll(app, tx);

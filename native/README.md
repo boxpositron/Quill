@@ -85,13 +85,23 @@ library.
 
 Writes go through the same path as the editor: Markdown is converted to the editor's body and stored as a
 Yjs update, the HTML mirror in `documents.content` is kept in step, and the text before a change is kept
-as a version. A document open in a window shows an agent's change when it is next opened.
+as a version.
 `write_document` refuses Markdown the editor cannot store without losing part of it.
+
+`edit_document` replaces one exact passage of plain text (`find`, which must occur once and sit within one
+paragraph) with `replace` inside the text node that holds it, as a single small Yjs update, so the formatting
+around the change is kept; agents should prefer it to `write_document` for small changes. Each update is stored
+under the client id `mcp:<client name>`, taken from the MCP handshake (`mcp:agent` when the client gives none),
+and the three writing tools also record presence for the document. A window showing the same document follows
+an agent live: it applies the agent's updates as they land and shows the agent's name, status and cursor at the
+passage it is working on.
 
 Tools:
 
 - Documents: `list_documents`, `get_document`, `create_document`, `update_document`, `write_document`,
-  `append_to_document`, `trash_document`.
+  `append_to_document`, `edit_document`, `trash_document`.
+- Presence: `set_presence` (what the agent is doing and a passage of the document it is at) and
+  `leave_document`.
 - Tags: `list_tags`, `set_tag_color`, `rename_tag` (merges into an existing tag), `delete_tag`.
 - Links: `list_links`, `save_link`, `delete_link`.
 - Boards: `get_board`, `add_card`, `move_card`, `remove_card`, `rename_column`, `add_column`.

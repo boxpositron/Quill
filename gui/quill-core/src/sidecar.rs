@@ -379,9 +379,13 @@ pub fn bundled_binary() -> Option<PathBuf> {
 /// `Contents/Resources` on macOS and in `usr/share/quill-native` on Linux.
 pub fn bundled_tool(tool: &str) -> Option<PathBuf> {
     let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
-    [exe_dir.clone(), exe_dir.join("../Resources"), exe_dir.join("../share/quill-native")]
-        .iter()
-        .find_map(|dir| tool_in(dir, tool))
+    [
+        exe_dir.clone(),
+        exe_dir.join("../Resources"),
+        exe_dir.join("../share/quill-native"),
+    ]
+    .iter()
+    .find_map(|dir| tool_in(dir, tool))
 }
 
 fn tool_in(dir: &Path, tool: &str) -> Option<PathBuf> {

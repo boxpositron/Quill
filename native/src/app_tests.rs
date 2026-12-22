@@ -4485,3 +4485,72 @@ fn a_writing_style_is_found_from_samples_tuned_and_put_to_use() {
     assert!(guidance.contains("Open with the finding"), "the assistant is told: {guidance}");
     drop(dir);
 }
+
+#[test]
+fn an_agents_edits_stream_into_the_open_document_and_can_be_reviewed_and_reverted() {
+    use quill_core::collab;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the new document to open", editable);
+    h.click("seg-0");
+    h.primary('a');
+    h.type_text("The flats hold the light.");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).expect("open");
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    let stored = rt.block_on(quill_core::ydoc::load(&pool, &id)).expect("state");
+    let theirs = crate::doc::QuillDoc::from_state(&stored).expect("their copy");
+    assert!(crate::mcp::edit::replace_once(&theirs, "the light", "the morning light").is_ok(), "their targeted edit");
+    let update = theirs.take_update().expect("their change");
+    use base64::Engine as _;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(update);
+    rt.block_on(quill_core::ydoc::append_update(&pool, &id, &encoded, &collab::agent_client_id("Claude")))
+        .expect("stored");
+    rt.block_on(collab::set_presence(&pool, &id, "Claude", "Tightening the opening", "morning light"))
+        .expect("presence");
+
+    h.until("their change in the window", |a| a.collab.session.is_some() && a.collab.presence.len() == 1);
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    assert!(text.contains("The flats hold the morning light."), "{text}");
+    let marked: Vec<String> =
+        h.rt.state.collab.session.as_ref().unwrap().tracker.added.iter().map(|r| text[r.clone()].to_string()).collect();
+    assert_eq!(marked, vec!["morning".to_string()], "only their words are marked");
+    assert_eq!(crate::collab::marks(&h.rt.state, 0, text.len()).len(), 1, "their cursor is drawn");
+    assert_eq!(crate::collab::agent_name(&h.rt.state).as_deref(), Some("Claude"));
+    let chip =
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("collab-review"))
+            .and_then(|e| e.label)
+            .unwrap_or_default();
+    assert!(chip.contains("Claude") && chip.contains("Tightening the opening"), "{chip}");
+
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    h.type_text(" Mine.");
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    let s = h.rt.state.collab.session.as_ref().unwrap();
+    assert_eq!(&text[s.tracker.added[0].clone()], "morning", "the mark stays on their words while I type");
+
+    h.click("collab-review");
+    assert_eq!(h.rt.state.doc_view, crate::editor::DocView::Review);
+    assert_eq!(h.rt.state.collab.hunks.len(), 1);
+    h.click("review-revert-all");
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    assert!(!text.contains("morning"), "reverted: {text}");
+    assert!(h.rt.state.collab.session.is_none(), "nothing left to review");
+    assert!(text.contains("Mine."), "my own words stay: {text}");
+    h.until("the revert to be saved", idle);
+    drop(h);
+    let mut again = Harness::new(&path, false);
+    crate::editor::open(&mut again.rt.state, id);
+    again.until("the document to reopen", editable);
+    let text = crate::editor::joined_text(&again.rt.state).expect("text").0;
+    assert!(!text.contains("morning") && text.contains("Mine."), "the revert was stored: {text}");
+    drop(dir);
+}

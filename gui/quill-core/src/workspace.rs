@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS workspace_styles (
 CREATE TABLE IF NOT EXISTS workspace_files (
     document_id TEXT PRIMARY KEY NOT NULL,
     path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_presence (
+    document_id TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT '',
+    near TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (document_id, agent)
 )";
 
 /// Creates the workspace tables when they are missing. Safe to call on every open.

@@ -4,13 +4,14 @@
 use std::time::Duration;
 
 use quill_core::ydoc;
-use rmcp::model::{CallToolRequestParams, ReadResourceRequestParams};
+use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation, ReadResourceRequestParams};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+mod collab;
 mod workspace;
 
 use super::{Kahku, client_config_json, http_url, start_http};
@@ -21,7 +22,7 @@ use crate::versions;
 const BOUND: Duration = Duration::from_secs(30);
 
 struct Harness {
-    client: RunningService<RoleClient, ()>,
+    client: RunningService<RoleClient, ClientConfig>,
     pool: SqlitePool,
     dir: tempfile::TempDir,
 }
@@ -34,6 +35,11 @@ async fn open() -> (SqlitePool, tempfile::TempDir) {
 }
 
 async fn harness() -> Harness {
+    harness_as(Implementation::new("test-agent", "1")).await
+}
+
+/// A server and a client that introduces itself as `client_info` in the handshake.
+async fn harness_as(client_info: Implementation) -> Harness {
     let (pool, dir) = open().await;
     let (server_end, client_end) = tokio::io::duplex(1 << 16);
     let server = Kahku::new(pool.clone(), dir.path().to_path_buf());
@@ -42,7 +48,9 @@ async fn harness() -> Harness {
             let _ = running.waiting().await;
         }
     });
-    let client = tokio::time::timeout(BOUND, ().serve(client_end)).await.expect("handshake in time").expect("client");
+    let client = ClientConfig::new(ClientCapabilities::default(), client_info);
+    let client =
+        tokio::time::timeout(BOUND, client.serve(client_end)).await.expect("handshake in time").expect("client");
     Harness { client, pool, dir }
 }
 
@@ -103,6 +111,9 @@ async fn the_server_names_itself_and_lists_every_tool() {
         "update_document",
         "write_document",
         "append_to_document",
+        "edit_document",
+        "set_presence",
+        "leave_document",
         "trash_document",
         "list_tags",
         "set_tag_color",

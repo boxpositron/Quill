@@ -1,12 +1,15 @@
-//! The document tools: list, read, create, retitle and relabel, write, append and trash.
+//! The document tools: list, read, create, retitle and relabel, write, append, edit in place, say
+//! where the agent is, and trash.
 
+use quill_core::collab;
 use quill_core::documents::{self, Document, NewDocument, UpdateDocument};
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::{schemars, tool, tool_router};
+use rmcp::service::RequestContext;
+use rmcp::{RoleServer, schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
 
 use super::body::{self, Mode};
-use super::{Kahku, Reply, pretty};
+use super::{Kahku, Reply, agent_name, pretty};
 use crate::ui;
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -59,6 +62,37 @@ struct MarkdownBody {
     id: String,
     /// The text, in Markdown.
     markdown: String,
+    /// What you are doing, in a few words, shown to the writer. Defaults to "Editing".
+    status: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EditDocument {
+    /// The document's id.
+    document_id: String,
+    /// The exact text to replace, as plain text without Markdown markers. It must occur exactly once in the
+    /// document and sit within one paragraph.
+    find: String,
+    /// The text to put in its place, as plain text. Empty deletes `find`.
+    replace: String,
+    /// What you are doing, in a few words, shown to the writer. Defaults to "Editing".
+    status: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct SetPresence {
+    /// The document's id.
+    document_id: String,
+    /// What you are doing, in a few words, for example "Reading" or "Rewriting the conclusion".
+    status: String,
+    /// A short exact passage of the document where you are working; the writer sees you there.
+    near: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct LeaveDocument {
+    /// The document's id.
+    document_id: String,
 }
 
 #[derive(Serialize)]
@@ -126,14 +160,18 @@ impl Kahku {
         description = "Create a document, optionally with a Markdown body. Returns its metadata as JSON, including \
                        the id to use in later calls."
     )]
-    async fn create_document(&self, Parameters(p): Parameters<CreateDocument>) -> Reply {
+    async fn create_document(
+        &self,
+        Parameters(p): Parameters<CreateDocument>,
+        context: RequestContext<RoleServer>,
+    ) -> Reply {
         let doc = documents::create(
             &self.pool,
             NewDocument { title: p.title, kind: p.kind, status: p.status, collections: p.labels, ..Default::default() },
         )
         .await?;
         if let Some(markdown) = p.markdown.filter(|m| !m.trim().is_empty()) {
-            self.write_body(&doc.id, &markdown, Mode::Replace).await?;
+            self.write_body(&doc.id, &agent_name(&context), &markdown, Mode::Replace).await?;
         }
         pretty(&Summary::from(&doc))
     }
@@ -159,8 +197,14 @@ impl Kahku {
     #[tool(description = "Replace a document's whole body with Markdown. The previous text is kept in the document's \
                        version history. Refused, with nothing written, when the Markdown has formatting the editor \
                        cannot store faithfully.")]
-    async fn write_document(&self, Parameters(p): Parameters<MarkdownBody>) -> Reply {
-        self.write_body(&p.id, &p.markdown, Mode::Replace).await?;
+    async fn write_document(
+        &self,
+        Parameters(p): Parameters<MarkdownBody>,
+        context: RequestContext<RoleServer>,
+    ) -> Reply {
+        let agent = agent_name(&context);
+        let near = self.write_body(&p.id, &agent, &p.markdown, Mode::Replace).await?;
+        self.present(&p.id, &agent, p.status.as_deref().unwrap_or("Editing"), &near).await;
         Ok(format!("Replaced the body of document {}.", p.id))
     }
 
@@ -168,9 +212,59 @@ impl Kahku {
         description = "Add Markdown (paragraphs, lists, headings) at the end of a document, keeping what is there. \
                        The previous text is kept in the document's version history."
     )]
-    async fn append_to_document(&self, Parameters(p): Parameters<MarkdownBody>) -> Reply {
-        self.write_body(&p.id, &p.markdown, Mode::Append).await?;
+    async fn append_to_document(
+        &self,
+        Parameters(p): Parameters<MarkdownBody>,
+        context: RequestContext<RoleServer>,
+    ) -> Reply {
+        let agent = agent_name(&context);
+        let near = self.write_body(&p.id, &agent, &p.markdown, Mode::Append).await?;
+        self.present(&p.id, &agent, p.status.as_deref().unwrap_or("Editing"), &near).await;
         Ok(format!("Added the text to the end of document {}.", p.id))
+    }
+
+    #[tool(description = "Replace one exact passage of a document in place, leaving the rest of the body and its \
+                       formatting alone, so the writer can follow the change as it lands. Prefer this to \
+                       write_document for small changes. `find` is plain text (no Markdown markers) that must \
+                       occur exactly once in the document and sit within one paragraph; `replace` is plain text \
+                       and may be empty to delete. Refused, with nothing written, when `find` is missing, \
+                       ambiguous or spans paragraphs. The previous text is kept in the version history.")]
+    async fn edit_document(
+        &self,
+        Parameters(p): Parameters<EditDocument>,
+        context: RequestContext<RoleServer>,
+    ) -> Reply {
+        let agent = agent_name(&context);
+        let near = self.edit_body(&p.document_id, &agent, &p.find, &p.replace).await?;
+        self.present(&p.document_id, &agent, p.status.as_deref().unwrap_or("Editing"), &near).await;
+        Ok(format!("Replaced the text in document {}.", p.document_id))
+    }
+
+    #[tool(description = "Tell the writer what you are doing in a document and where, before or while you edit it \
+                       (for example \"Reading\" or \"Rewriting the conclusion\"). `near` is a short exact passage of \
+                       the document where you are working. It lapses after a few seconds, and write_document, \
+                       append_to_document and edit_document refresh it.")]
+    async fn set_presence(&self, Parameters(p): Parameters<SetPresence>, context: RequestContext<RoleServer>) -> Reply {
+        documents::get(&self.pool, &p.document_id).await?;
+        collab::set_presence(
+            &self.pool,
+            &p.document_id,
+            &agent_name(&context),
+            &p.status,
+            p.near.as_deref().unwrap_or_default(),
+        )
+        .await?;
+        Ok(format!("Showing the writer that you are in document {}.", p.document_id))
+    }
+
+    #[tool(description = "Tell the writer you are done with a document, clearing what set_presence or an edit showed.")]
+    async fn leave_document(
+        &self,
+        Parameters(p): Parameters<LeaveDocument>,
+        context: RequestContext<RoleServer>,
+    ) -> Reply {
+        collab::clear_presence(&self.pool, &p.document_id, &agent_name(&context)).await?;
+        Ok(format!("Left document {}.", p.document_id))
     }
 
     #[tool(description = "Move a document to the trash. The writer can restore it from kahku.")]

@@ -9,6 +9,7 @@
 mod boards;
 mod body;
 mod docs;
+pub(crate) mod edit;
 mod http;
 mod knowledge;
 mod maps;
@@ -40,7 +41,10 @@ const INSTRUCTIONS: &str = "kahku is a local writing app. Documents are written 
     saved links, a board per document, a knowledge bank (notes, sources and quotes, per document or shared \
     globally), mind maps and writing styles. Read the active style (resource kahku://styles/active, or \
     get_style) before drafting text for the writer, and prefer knowledge_context to gather what the writer has saved \
-    for a document. Ids come from the list tools.";
+    for a document. Ids come from the list tools. For a small change prefer edit_document (replace one exact \
+    passage in place) over write_document, so the writer can follow the change as it lands. Say what you are doing \
+    with set_presence (a few words, and a passage of the document you are at) while you read or plan, and call \
+    leave_document when you are done.";
 
 /// The server: the library's database and the folder holding the per-document files beside it.
 #[derive(Clone)]
@@ -95,6 +99,11 @@ impl IntoContents for Failure {
     fn into_contents(self) -> Vec<ContentBlock> {
         vec![ContentBlock::text(self.0)]
     }
+}
+
+/// The connected client's name from the MCP handshake, the identity its writes are stored under.
+fn agent_name(context: &RequestContext<RoleServer>) -> String {
+    context.client_info().map(|info| info.name).filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "agent".into())
 }
 
 /// What a tool returns: text for the agent, or the reason it failed.
