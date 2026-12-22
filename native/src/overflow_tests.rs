@@ -84,8 +84,15 @@ fn reopen_onboarding(h: &mut Harness, steps: usize) {
 fn screens() -> Vec<(&'static str, Visit)> {
     vec![
         ("library", |_| {}),
-        ("library-list", |h| h.click("layout-list")),
-        ("library-compact", |h| h.click("density-compact")),
+        ("library-all", |h| h.browse_all()),
+        ("library-list", |h| {
+            h.browse_all();
+            h.click("layout-list")
+        }),
+        ("library-compact", |h| {
+            h.browse_all();
+            h.click("density-compact")
+        }),
         ("settings-assistant", |h| open_settings(h, "assistant")),
         ("settings-connectors", |h| open_settings(h, "connectors")),
         ("settings-usage", |h| open_settings(h, "usage")),

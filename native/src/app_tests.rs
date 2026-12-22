@@ -66,6 +66,11 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
+    /// Goes to All documents, the grid view, from Recent where the library opens.
+    pub(crate) fn browse_all(&mut self) {
+        self.click("nav-all");
+    }
+
     pub(crate) fn step(&mut self, dt: f64) {
         self.clock += dt;
         let now = self.clock;
@@ -279,6 +284,7 @@ fn settings_choices_persist_and_apply_on_the_next_launch() {
 fn templates_details_and_trash_follow_the_web_app() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
 
     h.click("new-doc");
     h.click("template-essay");
@@ -679,7 +685,7 @@ fn tiles_select_from_the_menu_and_bulk_actions_confirm_first() {
     h.until("the Trash to empty", |a| a.library.trashed.is_empty());
     assert_eq!(h.rt.state.library.docs.len(), total - 2, "purged, not restored");
 
-    h.click("nav-home");
+    h.click("nav-recent");
     h.right_click(&format!("doc-{}", ids[2]));
     assert!(h.rt.state.library.menu.is_some());
     h.rt.state.library.menu = None;
@@ -695,6 +701,7 @@ fn tiles_select_from_the_menu_and_bulk_actions_confirm_first() {
 fn the_menu_key_and_shift_f10_open_a_focused_tiles_menu() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| !a.library.docs.is_empty());
     let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
     let target = format!("open-{id}");
@@ -1460,6 +1467,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
 fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1504,6 +1512,7 @@ fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
 fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1677,6 +1686,7 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     let (_sidecar, _requests) =
         fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1700,6 +1710,8 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     drop(h);
 
     let mut h = Harness::new(dir.path(), false);
+
+    h.browse_all();
     h.click(&format!("open-{doc}"));
     h.until("the document to reopen", editable);
     assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "the active conversation is the new one");
@@ -1720,6 +1732,7 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
 fn table_cells_are_edited_in_place_undone_and_kept() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let page = dir.path().join("survey.html");
     std::fs::write(&page, "<h1>Survey</h1><table><thead><tr><th>Beach</th><th>Terns</th></tr></thead><tbody><tr><td>North</td><td>41</td></tr></tbody></table>").expect("page");
     let path = page.to_string_lossy().into_owned();
@@ -2168,9 +2181,10 @@ fn keyboard_audit(h: &mut Harness, screen: &str) -> Vec<String> {
 fn every_screen_is_named_and_walkable_with_tab() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| a.library.docs.len() >= 3);
     let library = keyboard_audit(&mut h, "library");
-    for key in ["nav-home", "nav-trash", "open-settings", "new-doc", "new-doc-tile"] {
+    for key in ["nav-recent", "nav-trash", "open-settings", "new-doc", "new-doc-tile"] {
         assert!(library.iter().any(|s| s == key), "library: Tab reaches {key}: {library:?}");
     }
     assert!(library.iter().any(|s| s.starts_with("details-")), "every tile's own Details button");
@@ -2325,6 +2339,7 @@ fn enter_activates_tiles_template_cards_list_options_and_tabs() {
     }
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| a.library.docs.len() >= 3);
     let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
     enter_on(&mut h, &format!("open-{id}"));
@@ -2839,6 +2854,7 @@ fn density_is_saved_from_settings_and_the_toolbar_only_changes_this_session() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().to_path_buf();
     let mut h = Harness::new(&path, false);
+    h.browse_all();
     let width = |h: &Harness| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("new-doc-tile")).expect("the new tile").target[2]
     };
@@ -2866,6 +2882,8 @@ fn density_is_saved_from_settings_and_the_toolbar_only_changes_this_session() {
     drop(h);
 
     let mut again = Harness::new(&path, false);
+
+    again.browse_all();
     assert!(again.rt.state.library.compact, "the saved density is applied at launch");
     again.step(1.0 / 60.0);
     assert!(width(&again) < comfortable);
@@ -3818,7 +3836,7 @@ fn the_library_decodes_in_on_launch_and_shows_a_new_view_at_once() {
     assert_eq!(shades(&h), 0, "every character has landed");
     assert!(readable(&h));
 
-    for view in ["layout-list", "layout-grid", "density-compact"] {
+    for view in ["nav-all", "layout-list", "layout-grid", "density-compact"] {
         h.click(view);
         assert_eq!(shades(&h), 0, "{view}: a new view is shown at once, not decoded again");
         assert!(readable(&h), "{view}: its titles are there on the next frame");
@@ -3830,6 +3848,7 @@ fn the_library_decodes_in_on_launch_and_shows_a_new_view_at_once() {
 fn a_quote_holding_a_table_is_edited_around_and_inside_the_table() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let p = |s: &str| serde_json::json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
     let cell = |kind: &str, s: &str| serde_json::json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
     let row = |cells: Vec<Value>| serde_json::json!({ "type": "tableRow", "content": cells });
@@ -3995,6 +4014,7 @@ fn typing_markdown_shortcuts_makes_what_tiptaps_input_rules_make() {
 fn a_list_item_holding_a_table_is_edited_around_and_inside_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let p = |s: &str| json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
     let cell = |kind: &str, s: &str| json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
     let table = json!({ "type": "table", "content": [

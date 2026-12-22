@@ -37,3 +37,8 @@ pub static MONITOR: rune::Icon = rune::Icon::svg(
     "kahku:monitor",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>"#,
 );
+
+pub static CLOCK: rune::Icon = rune::Icon::svg(
+    "kahku:clock",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>"#,
+);
