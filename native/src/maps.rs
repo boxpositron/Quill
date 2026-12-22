@@ -15,7 +15,6 @@ use crate::ui::{self, Pressable};
 pub struct Editor {
     pub map: MindMap,
     pub selected: Option<String>,
-    pub name: TextEdit,
     pub title: TextEdit,
     pub pan: (f32, f32),
     drag_origin: Option<(f32, f32)>,
@@ -26,17 +25,8 @@ pub struct Editor {
 impl Editor {
     pub fn new(map: MindMap) -> Editor {
         let selected = map.nodes.first().map(|n| n.id.clone());
-        let name = TextEdit::new(map.nodes.first().map_or("", |n| n.text.as_str()));
         let title = TextEdit::new(&map.title);
-        Editor {
-            map,
-            selected,
-            name,
-            title,
-            pan: (0.0, 0.0),
-            drag_origin: None,
-            size: std::cell::Cell::new((880.0, 560.0)),
-        }
+        Editor { map, selected, title, pan: (0.0, 0.0), drag_origin: None, size: std::cell::Cell::new((880.0, 560.0)) }
     }
 }
 
@@ -72,44 +62,62 @@ pub fn create(app: &mut App, document: Option<String>) {
 }
 
 fn select(app: &mut App, id: &str) {
-    let Some(ed) = &mut app.map_editor else { return };
-    let text = ed.map.nodes.iter().find(|n| n.id == id).map(|n| n.text.clone()).unwrap_or_default();
-    ed.selected = Some(id.to_string());
-    ed.name = TextEdit::new(&text);
+    if let Some(ed) = &mut app.map_editor {
+        ed.selected = Some(id.to_string());
+    }
 }
 
 fn add_idea(app: &mut App) {
-    let Some(ed) = &mut app.map_editor else { return };
+    let Some(ed) = &app.map_editor else { return };
     let parent = ed.selected.clone().or_else(|| ed.map.nodes.first().map(|n| n.id.clone()));
-    let Some(parent) = parent else { return };
-    if let Some(id) = ed.map.branch(&parent, "New idea") {
-        select(app, &id);
-        save(app);
+    crate::cards::new_idea(app, parent);
+}
+
+fn edit_selected(app: &mut App) {
+    if let Some(id) = app.map_editor.as_ref().and_then(|ed| ed.selected.clone()) {
+        crate::cards::edit_idea(app, &id);
     }
 }
 
-fn remove_idea(app: &mut App) {
+/// Saves an idea from the modal: changes the idea `id`, or branches a new one from `parent`.
+pub fn put_idea(
+    app: &mut App,
+    id: Option<String>,
+    parent: Option<String>,
+    text: String,
+    note: String,
+    color: Option<String>,
+    image: Option<String>,
+) {
     let Some(ed) = &mut app.map_editor else { return };
-    let root = ed.map.nodes.first().map(|n| n.id.clone());
-    let Some(id) = ed.selected.clone().filter(|id| Some(id) != root.as_ref()) else { return };
-    let parent = ed.map.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent.clone());
-    ed.map.prune(&id);
-    if let Some(parent) = parent.or(root) {
-        select(app, &parent);
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let Some(parent) = parent.or_else(|| ed.map.nodes.first().map(|n| n.id.clone())) else { return };
+            let Some(id) = ed.map.branch(&parent, &text) else { return };
+            id
+        }
+    };
+    if let Some(n) = ed.map.nodes.iter_mut().find(|n| n.id == id) {
+        n.text = text;
+        n.note = note;
+        n.color = color;
+        n.image = image;
     }
+    ed.selected = Some(id);
     save(app);
 }
 
-fn rename_idea(app: &mut App) {
+pub fn remove_idea_by_id(app: &mut App, id: &str) {
     let Some(ed) = &mut app.map_editor else { return };
-    let Some(id) = ed.selected.clone() else { return };
-    let text = ed.name.text.trim().to_string();
-    if text.is_empty() {
+    let root = ed.map.nodes.first().map(|n| n.id.clone());
+    if root.as_deref() == Some(id) {
+        app.toast("The central idea stays. Rename it instead.", true);
         return;
     }
-    if let Some(n) = ed.map.nodes.iter_mut().find(|n| n.id == id) {
-        n.text = text;
-    }
+    let parent = ed.map.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent.clone());
+    ed.map.prune(id);
+    ed.selected = parent.or(root);
     save(app);
 }
 
@@ -175,56 +183,99 @@ fn canvas(app: &App, ed: &Editor) -> El {
     }
     let root = ed.map.nodes.first().map(|n| n.id.clone());
     for n in &ed.map.nodes {
-        let on = ed.selected.as_deref() == Some(&n.id);
-        let central = root.as_deref() == Some(&n.id);
-        let (x, y) = at(n.x, n.y);
-        let (pick, drag) = (n.id.clone(), n.id.clone());
-        let width = (n.text.chars().count() as f32 * 7.6 + 32.0).clamp(80.0, 240.0);
-        area = area.child(
-            row()
-                .key(format!("map-node-{}", n.id))
-                .role("button")
-                .label(n.text.clone())
-                .checked(on)
-                .focusable(true)
-                .absolute(x - width / 2.0, y - 18.0)
-                .w(width)
-                .h(36.0)
-                .px(14.0)
-                .center()
-                .radius(18.0)
-                .fill(if central { t.accent } else { t.main })
-                .border(if on { 2.0 } else { 1.0 }, if on { t.focus } else { t.border_strong })
-                .shadow(2.0, 8.0, rune::Color::BLACK.alpha(if t.dark { 0.35 } else { 0.1 }))
-                .focus_ring(2.0, 1.0, t.focus)
-                .pressable_app(move |app: &mut App| select(app, &pick))
-                .on_drag(move |app: &mut App, d: &mut rune::Drag, _| {
-                    let Some(ed) = &mut app.map_editor else { return };
-                    let Some(node) = ed.map.nodes.iter_mut().find(|m| m.id == drag) else { return };
-                    match d.phase {
-                        rune::Phase::Down => ed.drag_origin = Some((node.x, node.y)),
-                        rune::Phase::Move => {
-                            if let Some(start) = ed.drag_origin {
-                                node.x = start.0 + d.dx;
-                                node.y = start.1 + d.dy;
-                            }
-                        }
-                        _ => {
-                            ed.drag_origin = None;
-                            save(app);
-                        }
-                    }
-                })
-                .child(
-                    text(n.text.clone())
-                        .font(if central { ui::LABEL } else { ui::SMALL })
-                        .color(if central { t.on_accent } else { t.text1 })
-                        .truncate()
-                        .a11y_hidden(),
-                ),
-        );
+        area = area.child(idea(app, n, ed, at(n.x, n.y), root.as_deref() == Some(&n.id)));
     }
     area
+}
+
+/// `base` with `k` of `over` laid on it, opaque.
+fn mix(base: rune::Color, over: rune::Color, k: f32) -> rune::Color {
+    rune::Color {
+        r: base.r + (over.r - base.r) * k,
+        g: base.g + (over.g - base.g) * k,
+        b: base.b + (over.b - base.b) * k,
+        a: 1.0,
+    }
+}
+
+fn idea(app: &App, n: &quill_core::workspace::MapNode, ed: &Editor, (x, y): (f32, f32), central: bool) -> El {
+    let t = &app.theme;
+    let on = ed.selected.as_deref() == Some(&n.id);
+    let (pick, open, drag) = (n.id.clone(), n.id.clone(), n.id.clone());
+    let tint = n.color.as_deref().and_then(crate::theme::css);
+    let picture = n.image.as_deref().and_then(|src| crate::cards::picture(app, src, None, 104.0, 0.0));
+    let (fill, ink) = match (central, tint) {
+        (true, Some(c)) => (c, rune::Color::WHITE),
+        (true, None) => (t.accent, t.on_accent),
+        (false, Some(c)) => (mix(t.main, c, if t.dark { 0.32 } else { 0.18 }), t.text1),
+        (false, None) => (t.main, t.text1),
+    };
+    let edge = if on { t.focus } else { tint.unwrap_or(t.border_strong) };
+    let label = text(n.text.clone()).font(if central { ui::LABEL } else { ui::SMALL }).color(ink).a11y_hidden();
+    let has_note = !n.note.trim().is_empty();
+    let base = |e: El| {
+        e.key(format!("map-node-{}", n.id))
+            .role("button")
+            .label(n.text.clone())
+            .checked(on)
+            .focusable(true)
+            .fill(fill)
+            .border(if on { 2.0 } else { 1.0 }, edge)
+            .shadow(2.0, 10.0, rune::Color::BLACK.alpha(if t.dark { 0.35 } else { 0.1 }))
+            .hover_scale(1.03)
+            .focus_ring(2.0, 1.0, t.focus)
+            .pressable_app(move |app: &mut App| select(app, &pick))
+            .on_double_press(move |app: &mut App, _: &mut rune::Tx| crate::cards::edit_idea(app, &open))
+    };
+    let node = match picture {
+        Some(image) => {
+            let width = 200.0;
+            base(col()).absolute(x - width / 2.0, y - 76.0).w(width).radius(14.0).clip_rounded(14.0).child(image).child(
+                row()
+                    .w_full()
+                    .px(12.0)
+                    .py(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .child(label.wrap().max_lines(2).grow(1.0))
+                    .children(
+                        has_note.then(|| rune::icon(&crate::icons::FILE_TEXT, 13.0).color(t.text3).a11y_hidden()),
+                    ),
+            )
+        }
+        None => {
+            let width = (n.text.chars().count() as f32 * 7.6 + if has_note { 54.0 } else { 34.0 }).clamp(84.0, 260.0);
+            base(row())
+                .absolute(x - width / 2.0, y - 19.0)
+                .w(width)
+                .h(38.0)
+                .px(14.0)
+                .gap(6.0)
+                .center()
+                .radius(19.0)
+                .child(label.truncate())
+                .children(
+                    has_note.then(|| rune::icon(&crate::icons::FILE_TEXT, 13.0).color(ink.alpha(0.6)).a11y_hidden()),
+                )
+        }
+    };
+    node.on_drag(move |app: &mut App, d: &mut rune::Drag, _| {
+        let Some(ed) = &mut app.map_editor else { return };
+        let Some(node) = ed.map.nodes.iter_mut().find(|m| m.id == drag) else { return };
+        match d.phase {
+            rune::Phase::Down => ed.drag_origin = Some((node.x, node.y)),
+            rune::Phase::Move => {
+                if let Some(start) = ed.drag_origin {
+                    node.x = start.0 + d.dx;
+                    node.y = start.1 + d.dy;
+                }
+            }
+            _ => {
+                ed.drag_origin = None;
+                save(app);
+            }
+        }
+    })
 }
 
 /// The map editor: its title, the selected idea's name, the tools to grow and prune it,
@@ -252,21 +303,18 @@ pub fn editor(app: &App, back: Option<El>) -> El {
                     .key("map-title"),
             ),
         )
-        .child(
-            col().grow(1.0).min_w(0.0).child(
-                TextInput::new(&ed.name)
-                    .label("Selected idea")
-                    .placeholder("Select an idea to rename it")
-                    .width(None)
-                    .on_edit(|app: &mut App| &mut app.map_editor.as_mut().expect("map").name)
-                    .on_submit(|app: &mut App, _| rename_idea(app))
-                    .build(&k)
-                    .key("map-name"),
-            ),
-        )
-        .child(ui::button(t, "map-rename", "Rename", |app, _| rename_idea(app)))
+        .child(el().grow(1.0))
         .child(ui::primary(t, "map-add", "Add idea", |app, _| add_idea(app)))
-        .child(if can_remove { ui::button(t, "map-remove", "Remove", |app, _| remove_idea(app)) } else { el() })
+        .children(ed.selected.is_some().then(|| ui::button(t, "map-edit", "Edit idea", |app, _| edit_selected(app))))
+        .child(if can_remove {
+            ui::button(t, "map-remove", "Remove", |app, _| {
+                if let Some(id) = app.map_editor.as_ref().and_then(|ed| ed.selected.clone()) {
+                    remove_idea_by_id(app, &id)
+                }
+            })
+        } else {
+            el()
+        })
         .child(ui::icon_button(t, "map-centre", &crate::icons::ARROWS_OUT, "Centre the map", |app, _| {
             if let Some(ed) = &mut app.map_editor {
                 ed.pan = (0.0, 0.0);
@@ -278,8 +326,44 @@ pub fn editor(app: &App, back: Option<El>) -> El {
         .h_full()
         .gap(12.0)
         .child(tools)
-        .child(text("Drag an idea to move it, drag the background to look around.").font(ui::SMALL).color(t.text3))
+        .child(
+            text("Drag an idea to move it, drag the background to look around, double-click an idea to open it.")
+                .font(ui::SMALL)
+                .color(t.text3),
+        )
         .child(col().w_full().grow(1.0).min_h(420.0).child(canvas(app, ed)))
+}
+
+/// A map card's cover: its first picture, or the map drawn small, ideas as dots in their
+/// colours joined as on the canvas.
+fn miniature(app: &App, m: &MindMap) -> El {
+    let t = &app.theme;
+    let (w, h) = (260.0, 110.0);
+    if let Some(cover) =
+        m.nodes.iter().find_map(|n| n.image.as_deref()).and_then(|src| crate::cards::picture(app, src, None, h, 0.0))
+    {
+        return cover;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for n in &m.nodes {
+        (x0, y0, x1, y1) = (x0.min(n.x), y0.min(n.y), x1.max(n.x), y1.max(n.y));
+    }
+    let scale = ((w - 40.0) / (x1 - x0).max(1.0)).min((h - 30.0) / (y1 - y0).max(1.0)).min(0.4);
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let at = |x: f32, y: f32| (w / 2.0 + (x - cx) * scale, h / 2.0 + (y - cy) * scale);
+    let mut area = col().w_full().h(h).fill(t.backdrop).a11y_hidden();
+    for n in &m.nodes {
+        if let Some(p) = n.parent.as_ref().and_then(|p| m.nodes.iter().find(|q| &q.id == p)) {
+            area = area.child(link(t, at(p.x, p.y), at(n.x, n.y)));
+        }
+    }
+    for (i, n) in m.nodes.iter().enumerate() {
+        let (x, y) = at(n.x, n.y);
+        let r = if i == 0 { 8.0 } else { 5.5 };
+        let c = n.color.as_deref().and_then(crate::theme::css).unwrap_or(if i == 0 { t.accent } else { t.text3 });
+        area = area.child(el().absolute(x - r, y - r).size(r * 2.0, r * 2.0).radius(r).fill(c));
+    }
+    area
 }
 
 /// The library's Mind maps page: the open map, or every map as a card.
@@ -296,8 +380,8 @@ pub fn page(app: &App) -> El {
             .role("button")
             .label("New map")
             .focusable(true)
-            .w(240.0)
-            .h(150.0)
+            .w(260.0)
+            .h(192.0)
             .center()
             .gap(8.0)
             .radius(10.0)
@@ -321,26 +405,32 @@ pub fn page(app: &App) -> El {
                 .role("button")
                 .label(m.title.clone())
                 .focusable(true)
-                .w(240.0)
-                .h(150.0)
-                .padding(16.0)
-                .gap(6.0)
-                .radius(10.0)
+                .w(260.0)
+                .radius(14.0)
                 .fill(t.main)
                 .border(1.0, t.border)
-                .hover(t.hover)
+                .clip_rounded(14.0)
+                .shadow(1.0, 4.0, rune::Color::BLACK.alpha(if t.dark { 0.3 } else { 0.07 }))
+                .hover_border(t.border_strong)
+                .hover_scale(1.015)
                 .press_scale(0.98)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| open(app, open_map.clone()))
-                .child(rune::icon(&crate::icons::MAP, 20.0).color(t.accent).a11y_hidden())
-                .child(text(m.title.clone()).font(ui::LABEL).color(t.text1).wrap().max_lines(2).a11y_hidden())
+                .child(miniature(app, m))
                 .child(
-                    text(if ideas == 1 { "1 idea".to_string() } else { format!("{ideas} ideas") })
-                        .font(ui::SMALL)
-                        .color(t.text3)
-                        .a11y_hidden(),
-                )
-                .children(doc.map(|d| text(d).font(ui::SMALL).color(t.text3).truncate().a11y_hidden())),
+                    col()
+                        .w_full()
+                        .padding(14.0)
+                        .gap(4.0)
+                        .child(text(m.title.clone()).font(ui::LABEL).color(t.text1).wrap().max_lines(2).a11y_hidden())
+                        .child(
+                            text(if ideas == 1 { "1 idea".to_string() } else { format!("{ideas} ideas") })
+                                .font(ui::SMALL)
+                                .color(t.text3)
+                                .a11y_hidden(),
+                        )
+                        .children(doc.map(|d| text(d).font(ui::SMALL).color(t.text3).truncate().a11y_hidden())),
+                ),
         );
     }
     col().w_full().px(28.0).pb(40.0).child(grid)

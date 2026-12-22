@@ -216,16 +216,19 @@ fn link_row(app: &App, l: &Link, show_document: bool) -> El {
         .w_full()
         .padding(14.0)
         .gap(12.0)
-        .radius(10.0)
+        .radius(12.0)
+        .fill(t.main)
         .border(1.0, t.border)
-        .hover(t.hover)
+        .shadow(1.0, 3.0, rune::Color::BLACK.alpha(if t.dark { 0.3 } else { 0.06 }))
+        .hover_border(t.border_strong)
+        .hover_scale(1.004)
         .child(
             row()
-                .size(32.0, 32.0)
+                .size(36.0, 36.0)
                 .center()
-                .radius(8.0)
-                .fill(t.hover)
-                .child(rune::icon(&crate::icons::LINK, 16.0).color(t.text2)),
+                .radius(10.0)
+                .fill(t.link().alpha(0.12))
+                .child(rune::icon(&crate::icons::LINK, 17.0).color(t.link())),
         )
         .child(
             col()
@@ -316,6 +319,15 @@ fn edit_note(app: &mut App, id: &str) {
     c.note_source = TextEdit::new(&k.source);
     c.note_tags = TextEdit::new(k.tags.join(", "));
     c.note_editing = Some(k.id);
+}
+
+fn kind_color(t: &Theme, kind: &str) -> rune::Color {
+    let hex = match kind {
+        "source" => "#2e8a55",
+        "quote" => "#d0661a",
+        _ => "#0e7f9e",
+    };
+    crate::theme::css(hex).unwrap_or(t.accent)
 }
 
 fn kind_name(kind: &str) -> &'static str {
@@ -475,9 +487,14 @@ fn note_card(app: &App, e: &Knowledge, document: Option<&str>) -> El {
         .label(if e.title.is_empty() { e.body.clone() } else { e.title.clone() })
         .w_full()
         .padding(16.0)
+        .pl(18.0)
         .gap(8.0)
-        .radius(10.0)
+        .radius(12.0)
+        .fill(t.main)
         .border(1.0, t.border)
+        .border_sides([0.0, 0.0, 0.0, 4.0], kind_color(t, &e.kind))
+        .shadow(1.0, 3.0, rune::Color::BLACK.alpha(if t.dark { 0.3 } else { 0.06 }))
+        .hover_border(t.border_strong)
         .child(
             row()
                 .w_full()
@@ -536,7 +553,8 @@ fn note_card(app: &App, e: &Knowledge, document: Option<&str>) -> El {
 pub fn quick_start(app: &App) -> El {
     let t = &app.theme;
     let c = &app.collect;
-    let tile = |key: &str, icon: &'static rune::Icon, name: &str, count: usize, nav: crate::library::Nav| {
+    let tile = |key: &str, icon: &'static rune::Icon, name: &str, count: usize, nav: crate::library::Nav, hue: &str| {
+        let hue = crate::theme::css(hue).unwrap_or(t.accent);
         let count = match count {
             0 => "Nothing yet".to_string(),
             1 => "1 item".to_string(),
@@ -552,20 +570,22 @@ pub fn quick_start(app: &App) -> El {
             .padding(14.0)
             .gap(12.0)
             .center_y()
-            .radius(10.0)
+            .radius(12.0)
             .fill(t.main)
             .border(1.0, t.border)
-            .hover(t.hover)
+            .shadow(1.0, 3.0, rune::Color::BLACK.alpha(if t.dark { 0.3 } else { 0.06 }))
+            .hover_border(hue.alpha(0.6))
+            .hover_scale(1.015)
             .press_scale(0.98)
             .focus_ring(2.0, 1.0, t.focus)
             .pressable_app(move |app: &mut App| app.library.nav = nav.clone())
             .child(
                 row()
-                    .size(36.0, 36.0)
+                    .size(38.0, 38.0)
                     .center()
-                    .radius(9.0)
-                    .fill(t.hover)
-                    .child(rune::icon(icon, 18.0).color(t.text1))
+                    .radius(10.0)
+                    .fill(hue.alpha(if t.dark { 0.25 } else { 0.13 }))
+                    .child(rune::icon(icon, 18.0).color(hue))
                     .a11y_hidden(),
             )
             .child(
@@ -583,15 +603,16 @@ pub fn quick_start(app: &App) -> El {
         .gap(12.0)
         .px(28.0)
         .pb(16.0)
-        .child(tile("quick-links", &crate::icons::LINK, "Links", c.links.len(), crate::library::Nav::Links))
+        .child(tile("quick-links", &crate::icons::LINK, "Links", c.links.len(), crate::library::Nav::Links, "#0e7f9e"))
         .child(tile(
             "quick-knowledge",
             &crate::icons::BOOK,
             "Knowledge",
             c.knowledge.len(),
             crate::library::Nav::Knowledge,
+            "#2e8a55",
         ))
-        .child(tile("quick-maps", &crate::icons::MAP, "Mind maps", c.maps.len(), crate::library::Nav::Maps))
+        .child(tile("quick-maps", &crate::icons::MAP, "Mind maps", c.maps.len(), crate::library::Nav::Maps, "#6d4ee6"))
 }
 
 /// A page of the library holding one panel, padded like the document grid.

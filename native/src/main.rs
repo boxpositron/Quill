@@ -9,6 +9,7 @@ mod attachments;
 mod backend;
 mod backgrounds;
 mod board;
+mod cards;
 mod chats;
 mod collab;
 mod collect;

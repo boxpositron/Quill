@@ -35,6 +35,8 @@ pub enum Dialog {
     None,
     Templates,
     Tags,
+    /// A board card or mind map idea; its form is `App::card_form`.
+    Card,
     Details {
         id: String,
         title: Box<TextEdit>,
@@ -575,6 +577,7 @@ pub fn view(app: &App) -> Option<El> {
         Dialog::None => None,
         Dialog::Templates => Some(templates_view(app)),
         Dialog::Tags => Some(sheet(&app.theme, "tags", "Tags", 640.0, crate::tags::view(app))),
+        Dialog::Card => crate::cards::view(app),
         Dialog::Preview { id, copied, body } => crate::preview::view(app, id, *copied, body.as_deref()),
         Dialog::Formula { latex, .. } => {
             Some(sheet(&app.theme, "formula", "Formula", 420.0, formula_view(app, &k, latex)))

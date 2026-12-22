@@ -125,6 +125,8 @@ pub struct App {
     pub linked_file_warned: bool,
     pub styles: crate::styles::Studio,
     pub collab: crate::collab::Collab,
+    /// The card or idea open in its modal.
+    pub card_form: Option<crate::cards::Form>,
     pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
@@ -217,6 +219,7 @@ impl App {
             linked_file_warned: false,
             styles: Default::default(),
             collab: Default::default(),
+            card_form: None,
             mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),

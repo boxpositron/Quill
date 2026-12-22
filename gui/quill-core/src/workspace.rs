@@ -372,6 +372,14 @@ pub struct Card {
     pub knowledge_id: Option<String>,
     #[serde(default)]
     pub link_id: Option<String>,
+    /// A label colour, as CSS.
+    #[serde(default)]
+    pub color: Option<String>,
+    /// A picture shown as the card's cover, as a `data:image/...` URL.
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub url: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -403,6 +411,28 @@ impl Board {
                 column("Done"),
             ],
         }
+    }
+
+    /// Saves `card` into column `column`: in place when a card with its id is on the board,
+    /// else at the column's end with a new id. Returns its id, or None for an empty title
+    /// or a missing column.
+    pub fn put_card(&mut self, column: usize, mut card: Card) -> Option<String> {
+        card.title = card.title.trim().to_string();
+        if card.title.is_empty() || column >= self.columns.len() {
+            return None;
+        }
+        if !card.id.is_empty() {
+            for c in &mut self.columns {
+                if let Some(slot) = c.cards.iter_mut().find(|k| k.id == card.id) {
+                    *slot = card.clone();
+                    return Some(card.id);
+                }
+            }
+        }
+        card.id = new_id();
+        let id = card.id.clone();
+        self.columns[column].cards.push(card);
+        Some(id)
     }
 
     /// The card with `id` and the column holding it.
@@ -724,6 +754,11 @@ pub struct MapNode {
     /// A knowledge entry it stands for, when it does.
     #[serde(default)]
     pub knowledge_id: Option<String>,
+    #[serde(default)]
+    pub note: String,
+    /// A picture shown with the idea, as a `data:image/...` URL.
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1330,6 +1365,67 @@ mod tests {
         assert!(link_file(&pool, &d, "  ").await.is_err());
         unlink_file(&pool, &d).await.unwrap();
         assert_eq!(linked_file(&pool, &d).await.unwrap(), None);
+    }
+
+    #[test]
+    fn a_card_is_put_in_place_or_added_and_old_boards_still_read() {
+        let mut board = Board::starter();
+        let id = board
+            .put_card(
+                1,
+                Card {
+                    title: " Tide tables ".into(),
+                    note: "March".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(board.columns[1].cards[0].title, "Tide tables");
+        let edited = Card {
+            id: id.clone(),
+            title: "Tide tables for March".into(),
+            color: Some("#c2367a".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            board.put_card(0, edited).as_deref(),
+            Some(id.as_str()),
+            "kept in its own column"
+        );
+        assert_eq!(
+            (board.columns[1].cards.len(), board.columns[0].cards.len()),
+            (1, 0)
+        );
+        assert_eq!(board.columns[1].cards[0].color.as_deref(), Some("#c2367a"));
+        assert!(board
+            .put_card(
+                0,
+                Card {
+                    title: "  ".into(),
+                    ..Default::default()
+                }
+            )
+            .is_none());
+        assert!(board
+            .put_card(
+                9,
+                Card {
+                    title: "x".into(),
+                    ..Default::default()
+                }
+            )
+            .is_none());
+        let old: Board = serde_json::from_str(
+            r#"{"columns":[{"id":"c","title":"Ideas","cards":[{"id":"k","title":"Old"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                old.columns[0].cards[0].image.clone(),
+                old.columns[0].cards[0].url.clone()
+            ),
+            (None, String::new())
+        );
     }
 
     #[tokio::test]

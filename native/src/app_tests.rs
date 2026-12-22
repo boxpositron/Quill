@@ -4273,16 +4273,40 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     h.click("doc-view-board");
     h.until("the board", |a| a.board.is_some());
     h.click("board-new-0");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::Card), "Add card opens the card modal");
+    h.click("card-title");
     h.type_text("Draft the ending");
-    h.key(Key::Enter, Mods::default());
+    h.click("card-note");
+    h.type_text("Close on the tide turning.");
+    h.click("card-color-2e8a55");
+    let png = dir.path().join("tide.png");
+    std::fs::write(&png, PIXEL_PNG).expect("picture");
+    h.click("card-picture-empty");
+    h.rt.resolve_file_dialog(Some(png)).expect("the picture is chosen");
+    h.until("the picture in the form", |a| {
+        a.card_form.as_ref().and_then(|f| f.image.as_deref()).is_some_and(|s| s.starts_with("data:image/png;base64,"))
+    });
+    h.click("card-save");
     let card = |a: &App| {
         a.board
             .as_ref()
             .and_then(|b| b.board.columns.iter().flat_map(|c| &c.cards).find(|k| k.title == "Draft the ending"))
-            .map(|k| k.id.clone())
+            .cloned()
     };
     h.until("the new card", |a| card(a).is_some());
-    let card_id = card(&h.rt.state).expect("card");
+    let made = card(&h.rt.state).expect("card");
+    assert_eq!((made.note.as_str(), made.color.as_deref()), ("Close on the tide turning.", Some("#2e8a55")));
+    h.click(&format!("card-{}", made.id));
+    h.click("card-title");
+    h.primary('a');
+    h.type_text("Draft the last scene");
+    h.click("card-save");
+    h.until("the card renamed in place", |a| {
+        a.board.as_ref().is_some_and(|b| {
+            b.board.columns[0].cards.iter().any(|k| k.id == made.id && k.title == "Draft the last scene")
+        })
+    });
+    let card_id = made.id.clone();
     h.click(&format!("card-right-{card_id}"));
     h.until("the card in Research", |a| {
         a.board.as_ref().is_some_and(|b| b.board.columns[1].cards.iter().any(|k| k.id == card_id))
@@ -4302,14 +4326,21 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     h.click("map-create-doc");
     h.until("the map", |a| a.map_editor.as_ref().is_some_and(|m| !m.map.id.is_empty()));
     h.click("map-add");
-    h.until("a second idea", |a| a.collect.maps.iter().any(|m| m.nodes.len() == 2));
+    h.click("card-title");
+    h.type_text("Low water");
+    h.click("card-save");
+    h.until("a second idea", |a| a.collect.maps.iter().any(|m| m.nodes.len() == 2 && m.nodes[1].text == "Low water"));
     drop(h);
 
     let rt = tokio::runtime::Runtime::new().expect("runtime");
     let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
     use quill_core::workspace;
     let board = rt.block_on(workspace::get_board(&pool, &id)).expect("board");
-    assert!(board.columns[1].cards.iter().any(|k| k.title == "Draft the ending"), "the move was saved");
+    let stored = board.columns[1].cards.iter().find(|k| k.title == "Draft the last scene").expect("the move was saved");
+    assert!(
+        stored.image.as_deref().is_some_and(|s| s.starts_with("data:image/png")),
+        "the picture travels with the card"
+    );
     let notes = rt.block_on(workspace::list_knowledge(&pool, workspace::Scope::All, "Moonlit")).expect("knowledge");
     assert_eq!(notes.len(), 1);
     assert_eq!((notes[0].document_id.as_deref(), notes[0].global), (Some(id.as_str()), false), "kept to its document");
@@ -4554,3 +4585,11 @@ fn an_agents_edits_stream_into_the_open_document_and_can_be_reviewed_and_reverte
     assert!(!text.contains("morning") && text.contains("Mine."), "the revert was stored: {text}");
     drop(dir);
 }
+
+/// A 1 by 1 PNG.
+const PIXEL_PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49,
+    0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d,
+    0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
