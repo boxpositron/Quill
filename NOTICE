@@ -1,0 +1,12 @@
+kahku
+Copyright 2026 kahku contributors
+
+kahku is licensed under the Apache License, Version 2.0; see LICENSE.
+
+kahku began as a fork of Quill (https://github.com/mars-shal/Quill), copyright
+2026 Quill contributors, released under the MIT License. The code that came from
+Quill keeps that notice: the MIT License text is in LICENSE-MIT.
+
+Packaged builds also bundle SearXNG, under AGPL-3.0-or-later; see
+docs/development.md. The provider and service logos in native/assets/brands are
+credited, with their licences, in native/assets/brands/README.md.

@@ -115,3 +115,8 @@ Review time varies because this is a small project, so a polite nudge after a
 week is fine.
 
 Report security problems through [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+kahku is licensed under [Apache-2.0](LICENSE). By contributing, you agree that
+your contribution is licensed under it too, as section 5 of the licence describes.

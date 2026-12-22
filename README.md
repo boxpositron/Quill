@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1A1A1A"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A"></a>
   <a href="https://github.com/mars-shal/Quill/actions/workflows/native.yml"><img alt="Native build" src="https://github.com/mars-shal/Quill/actions/workflows/native.yml/badge.svg"></a>
   <a href="https://github.com/mars-shal/Quill/actions/workflows/linux.yml"><img alt="Linux build" src="https://github.com/mars-shal/Quill/actions/workflows/linux.yml/badge.svg"></a>
   <a href="https://github.com/mars-shal/Quill/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/mars-shal/Quill/actions/workflows/windows.yml/badge.svg"></a>
@@ -161,8 +161,9 @@ Please don't open a public issue for them.
 
 ## License
 
-[MIT](LICENSE), copyright 2026 Quill contributors. Packaged builds also bundle
-SearXNG under AGPL-3.0-or-later; see
+[Apache-2.0](LICENSE), copyright 2026 kahku contributors. kahku began as a fork
+of Quill, whose code stays under its [MIT licence](LICENSE-MIT); [`NOTICE`](NOTICE)
+has the details. Packaged builds also bundle SearXNG under AGPL-3.0-or-later; see
 [`docs/development.md`](docs/development.md#third-party-licenses).
 
 ## Acknowledgements

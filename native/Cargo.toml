@@ -2,7 +2,7 @@
 name = "quill-native"
 version = "0.35.8"
 description = "Quill, drawn natively with Rune, beside the Tauri app"
-license = "MIT"
+license = "Apache-2.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false

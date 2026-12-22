@@ -8,7 +8,7 @@ Write long-form with the AI inside your text
 
 ## Short description (260 characters or fewer)
 
-kahku is a desktop editor for essays, docs, books and scripts. The assistant works from inside the text, not in a separate chat window. Local-first storage, your choice of model, export to PDF, EPUB, DOCX and Markdown. Open source, MIT.
+kahku is a desktop editor for essays, docs, books and scripts. The assistant works from inside the text, not in a separate chat window. Local-first storage, your choice of model, export to PDF, EPUB, DOCX and Markdown. Open source, Apache-2.0.
 
 ## First comment from the maker
 
@@ -24,7 +24,7 @@ What it does today:
 - Version history, comments and suggestions.
 - There are two desktop apps on one backend: a Tauri app and a native app drawn with Rune, with light and dark appearance and five interface languages, including right-to-left Arabic.
 
-It's open source under the MIT license. Builds for Linux, macOS and Windows are on GitHub Releases, and there's no stable release yet, so expect rough edges. I'd like to hear which writing workflow you'd want it to handle first.
+It's open source under the Apache-2.0 license. Builds for Linux, macOS and Windows are on GitHub Releases, and there's no stable release yet, so expect rough edges. I'd like to hear which writing workflow you'd want it to handle first.
 
 ## Gallery images
 
