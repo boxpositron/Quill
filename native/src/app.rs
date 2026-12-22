@@ -267,6 +267,7 @@ impl App {
                     .block(quill_core::workspace::list_knowledge(&ctx.pool, quill_core::workspace::Scope::All, ""))
                     .unwrap_or_default();
                 app.collect.maps = ctx.block(quill_core::workspace::list_maps(&ctx.pool, None)).unwrap_or_default();
+                app.collect.loaded = true;
                 app.styles.list = ctx.block(quill_core::workspace::list_styles(&ctx.pool)).unwrap_or_default();
                 crate::assistant::load_now(&mut app, &ctx);
                 app.backend = Some(Backend::start(ctx));

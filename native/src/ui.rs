@@ -484,3 +484,44 @@ pub fn excerpt(s: &str, max: usize) -> String {
     let cut: String = s.chars().take(max).collect();
     format!("{}…", cut.trim_end())
 }
+
+/// An empty page: a tinted mark, what the page is for, and the one thing to do next.
+pub fn empty_state(
+    t: &Theme,
+    key: &str,
+    icon: &'static rune::Icon,
+    hue: rune::Color,
+    title: &str,
+    body: &str,
+    action: Option<El>,
+) -> El {
+    let art = row()
+        .size(120.0, 120.0)
+        .center()
+        .radius(60.0)
+        .fill(hue.alpha(if t.dark { 0.1 } else { 0.07 }))
+        .a11y_hidden()
+        .child(
+            row()
+                .size(84.0, 84.0)
+                .center()
+                .radius(42.0)
+                .fill(hue.alpha(if t.dark { 0.22 } else { 0.15 }))
+                .child(rune::icon(icon, 36.0).color(hue)),
+        )
+        .child(el().absolute(92.0, 14.0).size(12.0, 12.0).radius(6.0).fill(hue.alpha(0.35)))
+        .child(el().absolute(14.0, 88.0).size(8.0, 8.0).radius(4.0).fill(hue.alpha(0.25)));
+    rune::col()
+        .key(key.to_string())
+        .role("status")
+        .w_full()
+        .pt(64.0)
+        .pb(40.0)
+        .px(24.0)
+        .items_center()
+        .gap(10.0)
+        .child(art)
+        .child(text(title.to_string()).font(HEADING).color(t.text1).pt(10.0).align(rune::Align::Center).wrap())
+        .child(text(body.to_string()).font(BODY).color(t.text3).wrap().align(rune::Align::Center).max_w(440.0))
+        .children(action.map(|a| row().pt(10.0).child(a)))
+}

@@ -273,11 +273,7 @@ pub fn view(app: &App, id: &str, copied: Option<f64>, body: Option<&Value>) -> O
         .border_sides([0.0, 0.0, 0.0, 1.0], t.border)
         .padding(20.0)
         .gap(20.0)
-        .child(
-            row().w_full().center_y().child(ui::pill(t, "preview-kind", &doc.kind, None)).child(el().grow(1.0)).child(
-                ui::icon_button(t, "preview-close", &crate::icons::X, "Close", |app, _| app.dialog = Dialog::None),
-            ),
-        )
+        .child(row().w_full().center_y().child(ui::pill(t, "preview-kind", &doc.kind, None)))
         .child(
             col()
                 .w_full()
@@ -333,6 +329,9 @@ pub fn view(app: &App, id: &str, copied: Option<f64>, body: Option<&Value>) -> O
                         app.dialog = Dialog::None;
                         crate::library::trash(app, trash_id.clone());
                     }),
+                ))
+                .child(row().w_full().pt(10.0).child(
+                    ui::button(t, "preview-close", "Close", |app, _| app.dialog = Dialog::None).w_full().center(),
                 )),
         );
     let panel = row()

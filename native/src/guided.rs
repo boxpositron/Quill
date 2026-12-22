@@ -1,7 +1,8 @@
 //! The frame every guided modal shares: a heading with its mark, numbered steps that fill
 //! in as they are done, the step's body, and Back / Cancel / Continue. Keys derive from
-//! one prefix: `{key}`, `{key}-title`, `{key}-steps`, `{key}-step-N`, `{key}-close`,
-//! `{key}-back`, `{key}-cancel`, `{key}-next`, `{key}-scrim`.
+//! one prefix: `{key}`, `{key}-title`, `{key}-steps`, `{key}-step-N`, `{key}-back`,
+//! `{key}-cancel`, `{key}-next`, `{key}-scrim`. Cancel is the one way out, so there is no
+//! close button in the corner as well.
 
 use rune::{Color, El, col, el, row, text};
 
@@ -116,27 +117,21 @@ pub fn view(t: &Theme, w: Wizard, body: El, extra: Option<El>, a: Actions) -> El
             ui::primary(t, &format!("{key}-next"), if last { w.finish } else { "Continue" }, move |app, _| next(app))
         });
     let steps = steps(t, &w, goto);
-    let header = row()
-        .w_full()
-        .gap(14.0)
-        .center_y()
-        .child(w.mark)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(w.title.clone())
-                        .key(format!("{key}-title"))
-                        .role("heading")
-                        .font(ui::HEADING)
-                        .color(t.text1)
-                        .truncate(),
-                )
-                .child(text(w.subtitle).font(ui::SMALL).color(t.text3).wrap()),
-        )
-        .child(ui::icon_button(t, &format!("{key}-close"), &crate::icons::X, "Close", move |app, _| close(app)));
+    let header = row().w_full().gap(14.0).center_y().child(w.mark).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(
+                text(w.title.clone())
+                    .key(format!("{key}-title"))
+                    .role("heading")
+                    .font(ui::HEADING)
+                    .color(t.text1)
+                    .truncate(),
+            )
+            .child(text(w.subtitle).font(ui::SMALL).color(t.text3).wrap()),
+    );
     let panel = col()
         .key(key.clone())
         .role("dialog")

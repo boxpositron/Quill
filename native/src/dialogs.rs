@@ -233,7 +233,16 @@ pub fn confirm_purge(app: &mut App, id: &str) {
     app.dialog = Dialog::ConfirmPurge { id: id.to_string(), title };
 }
 
+/// Sheets whose body ends in its own Cancel, so they need no Close as well.
+const OWN_CANCEL: [&str; 4] = ["details", "confirm-purge", "confirm-bulk", "formula"];
+
 fn sheet(t: &Theme, key: &str, label: &str, width: f32, body: El) -> El {
+    let footer = (!OWN_CANCEL.contains(&key)).then(|| {
+        row().w_full().pt(4.0).justify_end().child(
+            ui::button(t, &format!("{key}-close"), "Close", |app, _| app.dialog = Dialog::None)
+                .label(format!("Close {label}")),
+        )
+    });
     let panel = col()
         .key(key)
         .role("dialog")
@@ -247,21 +256,9 @@ fn sheet(t: &Theme, key: &str, label: &str, width: f32, body: El) -> El {
         .fill(t.main)
         .border(1.0, t.border_strong)
         .modal(true, |app: &mut App| app.dialog = Dialog::None)
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .child(text(label.to_string()).font(ui::HEADING).color(t.text1).grow(1.0).min_w(0.0).wrap())
-                .child(ui::icon_button(
-                    t,
-                    &format!("{key}-close"),
-                    &crate::icons::X,
-                    &format!("Close {label}"),
-                    |app, _| app.dialog = Dialog::None,
-                )),
-        )
-        .child(body);
+        .child(text(label.to_string()).font(ui::HEADING).color(t.text1).w_full().wrap())
+        .child(col().w_full().shrink_by(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(body))
+        .children(footer);
     col()
         .key(format!("{key}-scrim"))
         .absolute(0.0, 0.0)

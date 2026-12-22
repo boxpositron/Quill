@@ -134,3 +134,8 @@ pub static QUOTES: rune::Icon = rune::Icon::svg(
     "kahku:quotes",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7H6.5A2.5 2.5 0 0 0 4 9.5V13h6V7zM10 13c0 2.5-1.5 4-4 4.5M20 7h-3.5A2.5 2.5 0 0 0 14 9.5V13h6V7zM20 13c0 2.5-1.5 4-4 4.5"/></svg>"#,
 );
+
+pub static SEARCH: rune::Icon = rune::Icon::svg(
+    "kahku:search",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>"#,
+);

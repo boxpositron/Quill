@@ -274,6 +274,7 @@ pub fn preview(app: &App, id: &str, confirm: bool) -> Option<El> {
                 app.dialog = Dialog::MapPreview { id: ask.clone(), confirm: true }
             }))
             .child(el().grow(1.0))
+            .child(ui::button(t, "map-preview-close", "Close", |app, _| app.dialog = Dialog::None))
             .child(ui::primary(t, "map-open", "Open map", move |app, _| {
                 let found = app.collect.maps.iter().find(|m| m.id == open_id).cloned();
                 app.dialog = Dialog::None;
@@ -304,28 +305,21 @@ pub fn preview(app: &App, id: &str, confirm: bool) -> Option<El> {
                 .gap(14.0)
                 .scroll(rune::ScrollSpec { stick_bottom: false })
                 .child(
-                    row()
-                        .w_full()
-                        .gap(12.0)
-                        .center_y()
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .gap(2.0)
-                                .child(
-                                    text(m.title.clone())
-                                        .key("map-preview-title")
-                                        .role("heading")
-                                        .font(ui::HEADING)
-                                        .color(t.text1)
-                                        .truncate(),
-                                )
-                                .child(text(meta.join(" · ")).font(ui::SMALL).color(t.text3).wrap()),
-                        )
-                        .child(ui::icon_button(t, "map-preview-close", &crate::icons::X, "Close", |app, _| {
-                            app.dialog = Dialog::None
-                        })),
+                    row().w_full().gap(12.0).center_y().child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(m.title.clone())
+                                    .key("map-preview-title")
+                                    .role("heading")
+                                    .font(ui::HEADING)
+                                    .color(t.text1)
+                                    .truncate(),
+                            )
+                            .child(text(meta.join(" · ")).font(ui::SMALL).color(t.text3).wrap()),
+                    ),
                 )
                 .child(chips)
                 .child(footer),
@@ -659,6 +653,17 @@ pub fn page(app: &App) -> El {
     if app.map_editor.is_some() {
         let back = ui::button(t, "map-back", "All maps", |app, _| app.map_editor = None);
         return col().w_full().h_full().px(28.0).pb(24.0).child(editor(app, Some(back)));
+    }
+    if app.collect.loaded && app.collect.maps.is_empty() {
+        return col().w_full().px(28.0).child(ui::empty_state(
+            t,
+            "maps-empty",
+            &crate::icons::MAP,
+            crate::theme::css("#6d4ee6").unwrap_or(t.accent),
+            "Think in maps",
+            "Lay ideas out around a central thought, with notes and pictures, before you write a word.",
+            Some(ui::primary(t, "map-new", "New map", |app, _| start_new(app, None))),
+        ));
     }
     let mut grid = row().key("map-grid").w_full().gap(16.0).flex_wrap();
     grid = grid.child(

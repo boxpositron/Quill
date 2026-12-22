@@ -1739,7 +1739,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
     assert!(dropbox.contains("QUILL_DROPBOX_APP_KEY"), "the configuration it needs: {dropbox}");
     h.click("connector-flow-next");
     assert_eq!(h.rt.state.connectors.flow.map(|f| f.1), Some(1), "it cannot finish before it is connected");
-    h.click("connector-flow-close");
+    h.click("connector-flow-cancel");
 
     h.click("connector-add-orcid");
     h.click("connector-flow-next");
@@ -1747,7 +1747,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
     h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
     assert!(h.rt.find("orcid-error").is_some());
     assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
-    h.click("connector-flow-close");
+    h.click("connector-flow-cancel");
 
     h.click("connector-add-zotero");
     h.click("connector-flow-next");
@@ -1759,7 +1759,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
     h.click("zotero-connect");
     assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some(t!("connectors.a_zotero_group_library_needs")));
     assert!(h.rt.find("zotero-group-id").is_some());
-    h.click("connector-flow-close");
+    h.click("connector-flow-cancel");
     drop(dir);
 }
 
@@ -5234,5 +5234,27 @@ fn a_link_needs_an_address_and_gains_a_scheme() {
     let id = h.rt.state.collect.links[0].id.clone();
     h.click(&format!("link-edit-{id}"));
     assert_eq!(h.rt.state.collect.form.as_ref().and_then(|f| f.editing.clone()), Some(id), "edit opens the same modal");
+    drop(dir);
+}
+
+#[test]
+fn document_actions_show_only_on_document_pages_and_empty_pages_offer_one_way_forward() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
+    assert!(h.rt.find("new-doc").is_some() && h.rt.find("import").is_some(), "on a document list");
+    for (nav, empty, add) in [
+        ("nav-links", "links-empty", "link-add"),
+        ("nav-knowledge", "knowledge-empty", "note-add"),
+        ("nav-maps", "maps-empty", "map-new"),
+    ] {
+        h.click(nav);
+        assert!(h.rt.find("new-doc").is_none() && h.rt.find("import").is_none(), "{nav}: no document actions");
+        assert!(h.rt.find(empty).is_some(), "{nav}: an empty state");
+        let adds = h.rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(add)).count();
+        assert_eq!(adds, 1, "{nav}: one add button");
+    }
+    h.click("nav-trash");
+    assert!(h.rt.find("new-doc").is_none(), "Trash has no document actions");
     drop(dir);
 }

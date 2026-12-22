@@ -90,18 +90,20 @@ pub fn links_panel(app: &App, document: Option<&str>) -> El {
         .filter(|l| document.is_none_or(|d| l.document_id.as_deref() == Some(d)))
         .filter(|l| matches(query, &[&l.url, &l.title, &l.note, &l.tags.join(" ")]))
         .collect();
+    if !c.links.iter().any(|l| document.is_none_or(|d| l.document_id.as_deref() == Some(d))) {
+        return ui::empty_state(
+            t,
+            "links-empty",
+            &crate::icons::LINK,
+            crate::theme::css("#0e7f9e").unwrap_or(t.accent),
+            if document.is_some() { "No links for this document yet" } else { "Keep your references together" },
+            "Save the pages, papers and sources you come back to. The assistant can use them when it writes with you.",
+            Some(add),
+        );
+    }
     let mut list = col().key("link-list").role("list").label("Links").w_full().gap(8.0);
     if shown.is_empty() {
-        list = list.child(
-            text(if c.links.is_empty() {
-                "No links yet. Add one to keep your references together."
-            } else {
-                "No links match."
-            })
-            .font(ui::BODY)
-            .color(t.text3)
-            .py(12.0),
-        );
+        list = list.child(text("No links match.").font(ui::BODY).color(t.text3).py(12.0));
     }
     for l in shown {
         list = list.child(link_row(app, l, document.is_none()));
@@ -251,18 +253,20 @@ pub fn knowledge_panel(app: &App, document: Option<&str>) -> El {
             move |app, _| app.collect.filter = f,
         )
     });
+    if !c.knowledge.iter().any(|e| document.is_none_or(|d| e.global || e.document_id.as_deref() == Some(d))) {
+        return ui::empty_state(
+            t,
+            "knowledge-empty",
+            &crate::icons::BOOK,
+            crate::theme::css("#2e8a55").unwrap_or(t.accent),
+            if document.is_some() { "Nothing known about this document yet" } else { "Build your knowledge bank" },
+            "Notes, sources and quotes you add here are what the assistant draws on, so it writes from your research.",
+            Some(add),
+        );
+    }
     let mut list = col().key("note-list").role("list").label("Knowledge").w_full().gap(10.0);
     if shown.is_empty() {
-        list = list.child(
-            text(if c.knowledge.is_empty() {
-                "Nothing here yet. Add a note, a source or a quote."
-            } else {
-                "Nothing matches."
-            })
-            .font(ui::BODY)
-            .color(t.text3)
-            .py(12.0),
-        );
+        list = list.child(text("Nothing matches.").font(ui::BODY).color(t.text3).py(12.0));
     }
     for e in shown {
         list = list.child(note_card(app, e, document));

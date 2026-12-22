@@ -866,24 +866,48 @@ fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
         )
 }
 
-fn empty(t: &Theme, lib: &Library, wave: Wave) -> El {
-    let (title, hint) = if lib.nav == Nav::Trash {
-        ("Trash is empty", "Documents you move to Trash stay here until you delete them forever.")
-    } else if !lib.search.text.trim().is_empty() {
-        ("Nothing matches", "Try another word, or clear the search.")
-    } else if matches!(lib.nav, Nav::Status(_)) {
-        ("No documents here", "Set a document's status in its details to list it here.")
-    } else {
-        ("No documents here", "Add this label to a document in its details to list it here.")
+fn empty(t: &Theme, lib: &Library) -> El {
+    let hex = |h: &str| crate::theme::css(h).unwrap_or(t.accent);
+    if !lib.search.text.trim().is_empty() {
+        return ui::empty_state(
+            t,
+            "empty",
+            &crate::icons::SEARCH,
+            hex("#0e7f9e"),
+            "Nothing matches",
+            "Try another word, or clear the search to see everything here.",
+            Some(ui::button(t, "empty-clear-search", "Clear search", |app, _| {
+                app.library.search = rune::TextEdit::new("")
+            })),
+        );
+    }
+    let (icon, hue, title, body) = match &lib.nav {
+        Nav::Trash => (
+            &crate::icons::TRASH,
+            hex("#8a8a8a"),
+            "Trash is empty",
+            "Documents you move to Trash wait here until you delete them for good.",
+        ),
+        Nav::Status(_) => (
+            &crate::icons::STACK,
+            hex("#d0661a"),
+            "Nothing with this status",
+            "Set a document's status from its preview or details to see it here.",
+        ),
+        Nav::Label(_) => (
+            &crate::icons::TAG,
+            hex("#6d4ee6"),
+            "Nothing with this label",
+            "Add this label to a document from its preview or details to see it here.",
+        ),
+        _ => (
+            &crate::icons::PEN,
+            t.accent,
+            "Your library is empty",
+            "Start a document with New document, or bring in one you already have with Open a file.",
+        ),
     };
-    col()
-        .key("empty")
-        .w_full()
-        .pt(80.0)
-        .items_center()
-        .gap(8.0)
-        .child(wave.text(title.into(), (400.0, 90.0), ui::HEADING, t.text1, |e| e))
-        .child(wave.text(hint.into(), (400.0, 120.0), ui::BODY, t.text3, |e| e))
+    ui::empty_state(t, "empty", icon, hue, title, body, None)
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -902,15 +926,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .center_y()
         .justify_between()
         .child(text(nav_title(&lib.nav)).font(ui::DISPLAY).color(t.text1))
-        .child(
+        .children(matches!(lib.nav, Nav::Recent | Nav::All | Nav::Status(_) | Nav::Label(_)).then(|| {
             row()
                 .gap(8.0)
                 .center_y()
                 .child(ui::button(t, "import", "Open a file", crate::transfer::choose_import))
                 .child(ui::primary(t, "new-doc", "New document", |app, _| {
                     app.dialog = crate::dialogs::Dialog::Templates
-                })),
-        );
+                }))
+        }));
 
     let toolbar = row()
         .key("library-toolbar")
@@ -998,7 +1022,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let content = if docs.is_empty()
         && (trash_view || !lib.search.text.trim().is_empty() || !matches!(lib.nav, Nav::Recent | Nav::All))
     {
-        empty(t, lib, wave)
+        empty(t, lib)
     } else if lib.list_layout || recent {
         let mut list = col().key("doc-list").w_full().px(20.0).gap(2.0);
         for (i, d) in docs.iter().enumerate() {
