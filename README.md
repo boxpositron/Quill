@@ -34,21 +34,35 @@ hosted provider with your own key.
 
 ## Features
 
-- **Library.** Documents sit in a shelf with labels, status filters, search, grid and list views.
-- **Editor.** Headings, lists, quotes, tables, images, formulas, highlights and per-selection typography, with a document outline and Editing, Suggesting and Viewing modes.
-- **Assistant.** Per-document conversations that see the current draft, accept attachments and voice notes, and can write back into the page.
-- **Any provider.** Local CLIs and servers such as Ollama, or hosted keys for OpenAI, Groq, OpenRouter, Puter, DeepSeek and Mistral. Keys are kept in the operating system's credential store.
+- **Library.** Documents sit in a shelf with labels, status filters, search, grid and list views. Every page that starts empty says what it is for and offers its one next step.
+- **Editor.** Headings, lists, quotes, tables, images, formulas, a document outline, and Editing, Suggesting and Viewing modes, with a toolbar grouped like Word's: font colour and highlight palettes, superscript and subscript, change case, alignment, line spacing, indent and a format painter.
+- **Markdown.** Edit any document as Markdown, or keep it in step with a `.md` file on disk.
+- **Boards and mind maps.** Each document has a board of cards with notes, links, colours and pictures, and mind maps lay ideas out around a central thought.
+- **Links and knowledge.** Save references and notes, sources and quotes, per document or shared, and the assistant draws on them as it writes.
+- **Assistant.** Per-document conversations that see the current draft, accept attachments and voice notes, write in your own writing style and can write back into the page.
+- **Agents and collaboration.** A built-in MCP server lets outside agents read and edit your library. When one edits the open document you see its cursor, its changes as they land, and a word-by-word review to keep or undo them.
+- **Any provider.** Local CLIs and servers such as Ollama, or hosted keys for OpenAI, Groq, OpenRouter, Puter, DeepSeek and Mistral, each set up step by step. Keys are kept in the operating system's credential store.
 - **Connectors.** Zotero, ORCID and Dropbox.
 - **Version history, comments and suggestions.**
-- **Local-first storage.** SQLite and Yjs, with export to PDF, EPUB, DOCX, HTML and Markdown.
+- **Local-first storage.** SQLite and Yjs, with export to PDF, EPUB, DOCX, HTML and Markdown, and whole-library backups you can restore.
 - **Long-form generation.** An optional Python pipeline researches sources, plans sections, writes a draft and audits its claims and citations.
-- **Themes.** Light, dark or system, with curated presets (Paper, Sepia, Nord, Dracula, Catppuccin, Rose Pine and more) and custom themes.
+- **Themes.** Light, dark or system, with curated presets (Paper, Sepia, Nord, Dracula, Catppuccin, Rose Pine and more) and your own themes, made with a live preview.
 
-The native app adds five interface languages, including right-to-left Arabic.
+The native app adds five interface languages, including right-to-left Arabic, and works down to a 600-point window.
 
 <p align="center">
   <img src="docs/media/library-light.png" alt="The kahku library showing six documents as cards" width="440">
   <img src="docs/media/settings-appearance-dark.png" alt="Settings, Appearance page in dark mode with the dark theme list" width="440">
+</p>
+
+<p align="center">
+  <img src="docs/media/board-light.png" alt="A document's board with Ideas, Research and Drafting columns of cards with pictures, notes and links" width="440">
+  <img src="docs/media/mind-map-light.png" alt="A mind map with a central idea, coloured branches and ideas with pictures" width="440">
+</p>
+
+<p align="center">
+  <img src="docs/media/editor-colours-light.png" alt="The editor's font colour palette open over the toolbar, with theme colours, standard colours and a hex field" width="440">
+  <img src="docs/media/provider-setup-light.png" alt="The guided setup for Groq, on its Connect step, with a link to the key page and a field for the key" width="440">
 </p>
 
 ## Download
