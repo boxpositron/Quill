@@ -26,6 +26,7 @@ mod icons;
 mod images;
 mod import;
 mod interview;
+mod layout;
 mod library;
 mod local;
 mod maps;
@@ -63,7 +64,7 @@ fn main() {
     mcp::handle_cli(&args);
     let saved = backend::data_dir(&args).ok().and_then(|dir| window_state::load(&dir));
     let spec = AppSpec {
-        min_size: Some((900.0, 600.0)),
+        min_size: Some((600.0, 520.0)),
         fonts: fonts::FONTS,
         families: (fonts::SANS, fonts::MONO),
         setup: Some(app::setup),

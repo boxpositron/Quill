@@ -444,9 +444,10 @@ fn nav_title(nav: &Nav) -> String {
 
 /// One place in the sidebar: what marks it (an icon, or a status's dot), its name, and how
 /// many documents it holds when that is worth saying (never for Recent, never zero).
-fn nav_item(t: &Theme, key: String, mark: El, label: String, count: Option<usize>, nav: Nav, current: &Nav) -> El {
+fn nav_item(app: &App, key: String, mark: El, label: String, count: Option<usize>, nav: Nav, current: &Nav) -> El {
+    let (t, rail) = (&app.theme, crate::layout::rail(app));
     let on = *current == nav;
-    row()
+    let item = row()
         .key(key)
         .role("tab")
         .label(label.clone())
@@ -466,8 +467,11 @@ fn nav_item(t: &Theme, key: String, mark: El, label: String, count: Option<usize
             app.library.menu = None;
             end_selection(&mut app.library);
         })
-        .child(row().size(16.0, 16.0).center().a11y_hidden().child(mark))
-        .child(text(label).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).grow(1.0).truncate().a11y_hidden())
+        .child(row().size(16.0, 16.0).center().a11y_hidden().child(mark));
+    if rail {
+        return item.w(40.0).h(36.0).px(0.0).center().help(label);
+    }
+    item.child(text(label).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).grow(1.0).truncate().a11y_hidden())
         .children(count.filter(|n| *n > 0).map(|n| text(n.to_string()).font(ui::SMALL).color(t.text3).a11y_hidden()))
 }
 
@@ -485,12 +489,16 @@ fn status_dot(t: &Theme, status: &str) -> El {
     el().size(8.0, 8.0).radius(4.0).fill(colour)
 }
 
-fn group(t: &Theme, title: &str) -> El {
+fn group(rail: bool, t: &Theme, title: &str) -> El {
+    if rail {
+        return el().w(24.0).h(1.0).mx(8.0).my(10.0).fill(t.border).a11y_hidden();
+    }
     text(title.to_string()).font(ui::SMALL).color(t.text3).pl(10.0).pt(16.0).pb(4.0)
 }
 
 fn sidebar(app: &App) -> El {
     let t = &app.theme;
+    let rail = crate::layout::rail(app);
     let lib = &app.library;
     let nav = &lib.nav;
     let mut items = col()
@@ -498,7 +506,7 @@ fn sidebar(app: &App) -> El {
         .role("tablist")
         .gap(2.0)
         .child(nav_item(
-            t,
+            app,
             "nav-recent".into(),
             nav_icon(t, &crate::icons::CLOCK, *nav == Nav::Recent),
             "Recent".into(),
@@ -507,7 +515,7 @@ fn sidebar(app: &App) -> El {
             nav,
         ))
         .child(nav_item(
-            t,
+            app,
             "nav-all".into(),
             nav_icon(t, &crate::icons::STACK, *nav == Nav::All),
             "All documents".into(),
@@ -515,9 +523,9 @@ fn sidebar(app: &App) -> El {
             Nav::All,
             nav,
         ))
-        .child(group(t, "Collect"))
+        .child(group(rail, t, "Collect"))
         .child(nav_item(
-            t,
+            app,
             "nav-links".into(),
             nav_icon(t, &crate::icons::LINK, *nav == Nav::Links),
             "Links".into(),
@@ -526,7 +534,7 @@ fn sidebar(app: &App) -> El {
             nav,
         ))
         .child(nav_item(
-            t,
+            app,
             "nav-knowledge".into(),
             nav_icon(t, &crate::icons::BOOK, *nav == Nav::Knowledge),
             "Knowledge".into(),
@@ -535,7 +543,7 @@ fn sidebar(app: &App) -> El {
             nav,
         ))
         .child(nav_item(
-            t,
+            app,
             "nav-maps".into(),
             nav_icon(t, &crate::icons::MAP, *nav == Nav::Maps),
             "Mind maps".into(),
@@ -543,11 +551,11 @@ fn sidebar(app: &App) -> El {
             Nav::Maps,
             nav,
         ))
-        .child(group(t, "Status"));
+        .child(group(rail, t, "Status"));
     for s in STATUSES {
         let n = lib.docs.iter().filter(|d| d.status == s).count();
         items = items.child(nav_item(
-            t,
+            app,
             format!("nav-status-{s}"),
             status_dot(t, s),
             s.into(),
@@ -557,7 +565,12 @@ fn sidebar(app: &App) -> El {
         ));
     }
     items = items.child(
-        row().w_full().center_y().pr(4.0).child(group(t, "Labels").grow(1.0)).child(crate::tags::manage_button(t)),
+        row()
+            .w_full()
+            .center_y()
+            .pr(4.0)
+            .child(group(rail, t, "Labels").grow(1.0))
+            .children((!rail).then(|| crate::tags::manage_button(t))),
     );
     for l in crate::tags::sidebar_labels(app, &DEFAULT_LABELS) {
         let n = lib.docs.iter().filter(|d| d.collections.contains(&l)).count();
@@ -566,7 +579,7 @@ fn sidebar(app: &App) -> El {
             Some(c) => rune::icon(&crate::icons::TAG, 16.0).color(c),
             None => nav_icon(t, &crate::icons::TAG, on),
         };
-        items = items.child(nav_item(t, format!("nav-label-{l}"), icon, l.clone(), Some(n), Nav::Label(l), nav));
+        items = items.child(nav_item(app, format!("nav-label-{l}"), icon, l.clone(), Some(n), Nav::Label(l), nav));
     }
     let settings = row()
         .key("open-settings")
@@ -583,16 +596,40 @@ fn sidebar(app: &App) -> El {
         .focus_ring(2.0, 1.0, t.focus)
         .pressable(crate::settings::open)
         .child(row().size(16.0, 16.0).center().a11y_hidden().child(nav_icon(t, &crate::icons::GEAR, false)))
-        .child(text("Settings").font(ui::LABEL).color(t.text2).a11y_hidden());
+        .children((!rail).then(|| text("Settings").font(ui::LABEL).color(t.text2).a11y_hidden()));
+    let settings = if rail { settings.w(40.0).px(0.0).center().help("Settings") } else { settings };
+    let fold = ui::icon_button(
+        t,
+        "sidebar-toggle",
+        &crate::icons::SIDEBAR,
+        if rail { "Show the sidebar" } else { "Fold the sidebar to icons" },
+        |app, _| crate::layout::toggle(app),
+    );
+    let head = if rail {
+        col()
+            .items_center()
+            .gap(10.0)
+            .pt(4.0)
+            .pb(6.0)
+            .child(text("k").font(ui::DISPLAY).color(t.text1).a11y_hidden())
+            .child(fold)
+    } else {
+        row()
+            .w_full()
+            .center_y()
+            .pr(2.0)
+            .child(text("kahku").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0).grow(1.0))
+            .child(fold)
+    };
     col()
         .key("sidebar")
-        .w(256.0)
+        .w(if rail { 64.0 } else { 256.0 })
         .h_full()
         .fill(crate::backgrounds::surface(app, t.sidebar))
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
         .gap(8.0)
-        .child(text("kahku").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
+        .child(head)
         .child(
             col().key("nav-scroll").grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(items),
         )
@@ -602,7 +639,7 @@ fn sidebar(app: &App) -> El {
                 .pt(8.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
                 .child(nav_item(
-                    t,
+                    app,
                     "nav-trash".into(),
                     nav_icon(t, &crate::icons::TRASH, *nav == Nav::Trash),
                     "Trash".into(),
@@ -875,18 +912,29 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 })),
         );
 
-    let toolbar = row().key("library-toolbar").instant_changes().w_full().h(60.0).px(28.0).pb(16.0).gap(8.0).center_y();
+    let toolbar = row()
+        .key("library-toolbar")
+        .instant_changes()
+        .w_full()
+        .min_h(60.0)
+        .px(28.0)
+        .pb(16.0)
+        .gap(8.0)
+        .center_y()
+        .flex_wrap();
     let toolbar = if lib.selecting {
         toolbar.child(selection_bar(t, lib))
     } else {
         toolbar
             .child(
-                TextInput::new(&lib.search)
-                    .placeholder("Search titles, labels and text")
-                    .label("Search the library")
-                    .width(Some(340.0))
-                    .on_edit(|app: &mut App| &mut app.library.search)
-                    .build(&k),
+                col().grow(1.0).min_w(200.0).max_w(340.0).child(
+                    TextInput::new(&lib.search)
+                        .placeholder("Search titles, labels and text")
+                        .label("Search the library")
+                        .width(None)
+                        .on_edit(|app: &mut App| &mut app.library.search)
+                        .build(&k.with_fill_fields(true)),
+                ),
             )
             .child(el().grow(1.0))
             .children((lib.nav != Nav::Recent).then(|| {

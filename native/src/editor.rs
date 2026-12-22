@@ -3100,43 +3100,79 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
 fn topbar(app: &App, ed: &Editor) -> El {
     let t = &app.theme;
     let (status, failing) = save_label(ed);
-    row()
+    let (compact, tight) = (app.width < 1100.0, app.width < 820.0);
+    let back = if tight {
+        ui::icon_button(t, "back-to-library", &crate::icons::CARET_LEFT, "Back to the library", |app, tx| {
+            app.go_library(tx)
+        })
+    } else {
+        ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx))
+    };
+    let zen = |app: &mut App, tx: &mut Tx| {
+        app.toggle_zen();
+        tx.blur();
+    };
+    let sections = |app: &mut App, _: &mut Tx| app.set_panel(true, !app.show_sections);
+    let assistant = |app: &mut App, _: &mut Tx| app.set_panel(false, !app.show_assistant);
+    let mut bar = row()
         .key("editor-topbar")
         .w_full()
         .h(48.0)
         .px(12.0)
-        .gap(8.0)
+        .gap(if tight { 4.0 } else { 8.0 })
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx)))
-        .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0))
+        .child(back)
+        .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0).min_w(0.0))
         .children(crate::collab::chip(app))
-        .child(view_switch(app))
-        .child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
+        .child(view_switch(app));
+    if !tight || failing {
+        bar = bar.child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
             t.danger
         } else {
             t.text3
-        }))
-        .child(if app.writing.word_count {
-            text(format!("{} words", ed.words)).key("word-count").font(ui::SMALL).color(t.text3).pl(8.0)
-        } else {
-            el()
-        })
-        .child(ui::toggle(t, "toggle-zen", "Zen", "Zen mode (press Escape to leave)", app.zen.is_some(), |app, tx| {
-            app.toggle_zen();
-            tx.blur();
-        }))
-        .child(ui::toggle(t, "toggle-sections", "Sections", "Show sections (Ctrl+\\)", app.show_sections, |app, _| {
-            app.set_panel(true, !app.show_sections)
-        }))
-        .child(ui::toggle(
+        }));
+    }
+    if app.writing.word_count && !compact {
+        bar = bar.child(text(format!("{} words", ed.words)).key("word-count").font(ui::SMALL).color(t.text3).pl(8.0));
+    }
+    if tight {
+        bar.child(ui::icon_toggle(
+            t,
+            "toggle-zen",
+            &crate::icons::ARROWS_OUT,
+            "Zen mode (press Escape to leave)",
+            app.zen.is_some(),
+            zen,
+        ))
+        .child(ui::icon_toggle(
+            t,
+            "toggle-sections",
+            &crate::icons::SIDEBAR,
+            "Show sections (Ctrl+\\)",
+            app.show_sections,
+            sections,
+        ))
+        .child(ui::icon_toggle(
             t,
             "toggle-assistant",
-            "Assistant",
+            &crate::icons::SPARKLE,
             "Show the assistant (Ctrl+J)",
             app.show_assistant,
-            |app, _| app.set_panel(false, !app.show_assistant),
+            assistant,
         ))
+    } else {
+        bar.child(ui::toggle(t, "toggle-zen", "Zen", "Zen mode (press Escape to leave)", app.zen.is_some(), zen))
+            .child(ui::toggle(t, "toggle-sections", "Sections", "Show sections (Ctrl+\\)", app.show_sections, sections))
+            .child(ui::toggle(
+                t,
+                "toggle-assistant",
+                "Assistant",
+                "Show the assistant (Ctrl+J)",
+                app.show_assistant,
+                assistant,
+            ))
+    }
 }
 
 fn sections(app: &App, ed: &Editor) -> El {
@@ -3471,28 +3507,28 @@ fn show(app: &mut App, view: DocView) {
 fn view_switch(app: &App) -> El {
     let t = &app.theme;
     let options = [
-        (DocView::Write, "write", "Write"),
-        (DocView::Markdown, "markdown", "Markdown"),
-        (DocView::Board, "board", "Board"),
-        (DocView::Map, "map", "Map"),
-        (DocView::Notes, "notes", "Notes"),
+        (DocView::Write, "write", "Write", &crate::icons::PEN),
+        (DocView::Markdown, "markdown", "Markdown", &crate::icons::FILE_TEXT),
+        (DocView::Board, "board", "Board", &crate::icons::BOARD),
+        (DocView::Map, "map", "Map", &crate::icons::MAP),
+        (DocView::Notes, "notes", "Notes", &crate::icons::BOOK),
     ];
     let reviewing = app.collab.session.is_some() || app.doc_view == DocView::Review;
-    let options: Vec<_> =
-        options.into_iter().chain(reviewing.then_some((DocView::Review, "review", "Review"))).collect();
-    ui::segmented(
-        t,
-        "doc-view",
-        "Document view",
-        options
-            .into_iter()
-            .map(|(v, id, name)| {
-                ui::segment(t, "doc-view", &format!("doc-view-{id}"), name, app.doc_view == v, move |app, _| {
-                    show(app, v)
-                })
-            })
-            .collect::<Vec<_>>(),
-    )
+    let compact = app.width < 1100.0;
+    let segments: Vec<El> = options
+        .into_iter()
+        .chain(reviewing.then_some((DocView::Review, "review", "Review", &crate::icons::DIFF)))
+        .map(|(v, id, name, icon)| {
+            let key = format!("doc-view-{id}");
+            let on = app.doc_view == v;
+            if compact {
+                ui::icon_segment(t, "doc-view", &key, icon, name, on, move |app, _| show(app, v))
+            } else {
+                ui::segment(t, "doc-view", &key, name, on, move |app, _| show(app, v))
+            }
+        })
+        .collect();
+    ui::segmented(t, "doc-view", "Document view", segments)
 }
 
 fn other_view(app: &App, ed: &Editor) -> El {

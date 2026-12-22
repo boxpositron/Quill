@@ -639,12 +639,11 @@ fn header(t: &Theme, h: Head) -> El {
 }
 
 fn meta(t: &Theme, a: String, b: String) -> El {
-    row()
+    col()
         .w_full()
-        .gap(12.0)
-        .justify_between()
-        .child(text(a).font(ui::SMALL).color(t.text2).wrap().grow(1.0))
-        .child(text(b).font(ui::SMALL).color(t.text3))
+        .gap(4.0)
+        .child(text(a).font(ui::SMALL).color(t.text2).wrap_anywhere())
+        .child(text(b).font(ui::SMALL).color(t.text3).wrap_anywhere())
 }
 
 fn shell(t: &Theme, key: &str, connected: bool) -> El {

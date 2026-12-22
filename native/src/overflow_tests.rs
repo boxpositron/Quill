@@ -7,7 +7,7 @@ use rune::ElementInfo;
 
 use crate::app_tests::Harness;
 
-const SIZES: [(f32, f32); 2] = [(1280.0, 840.0), (1024.0, 700.0)];
+const SIZES: [(f32, f32); 5] = [(1280.0, 840.0), (1024.0, 700.0), (900.0, 620.0), (720.0, 560.0), (600.0, 520.0)];
 const LANGUAGES: [&str; 3] = ["en", "de", "ar"];
 
 fn parent_path(path: &str) -> Option<&str> {

@@ -268,6 +268,7 @@ pub fn view(app: &App, id: &str, copied: Option<f64>, body: Option<&Value>) -> O
         .key("preview-side")
         .w(300.0)
         .h_full()
+        .scroll(rune::ScrollSpec { stick_bottom: false })
         .fill(t.sidebar)
         .border_sides([0.0, 0.0, 0.0, 1.0], t.border)
         .padding(20.0)

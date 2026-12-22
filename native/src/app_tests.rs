@@ -1398,7 +1398,7 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
     for key in ["prompt-type", "prompt-rule", "prompt-profile"] {
         assert!(h.rt.find(key).is_some(), "{key}");
     }
-    h.click("prompt-done");
+    h.click("prompt-inspector-close");
     assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
     assert_eq!(h.rt.state.assistant.composer.text, "  Draft a thesis chapter  ", "opening it sent nothing");
 
@@ -4593,3 +4593,42 @@ const PIXEL_PNG: &[u8] = &[
     0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d,
     0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
+
+#[test]
+fn the_sidebar_folds_to_icons_remembers_it_and_folds_itself_when_narrow() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let width = |h: &Harness| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("sidebar"))
+            .map(|e| e.target[2])
+            .unwrap_or_default()
+    };
+    let mut h = Harness::new(dir.path(), false);
+    h.rt.set_viewport((1280.0, 840.0), 1.0);
+    h.step(1.0 / 60.0);
+    assert!(width(&h) > 200.0, "expanded at full width");
+    h.click("sidebar-toggle");
+    h.step(1.0 / 60.0);
+    assert!(width(&h) < 80.0, "folded to its rail");
+    let rail_item = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("nav-all")).expect("All documents");
+    assert_eq!(rail_item.label.as_deref(), Some("All documents"), "the rail keeps each item's name");
+    drop(h);
+
+    let mut again = Harness::new(dir.path(), false);
+    again.rt.set_viewport((1280.0, 840.0), 1.0);
+    again.step(1.0 / 60.0);
+    assert!(width(&again) < 80.0, "the fold is remembered");
+    again.click("sidebar-toggle");
+    again.step(1.0 / 60.0);
+    assert!(width(&again) > 200.0);
+    drop(again);
+
+    std::fs::remove_file(dir.path().join("layout.json")).expect("layout file");
+    let mut narrow = Harness::new(dir.path(), false);
+    narrow.rt.set_viewport((720.0, 560.0), 1.0);
+    narrow.step(1.0 / 60.0);
+    narrow.step(1.0 / 60.0);
+    assert!(width(&narrow) < 80.0, "a narrow window shows the rail by itself");
+    drop(dir);
+}

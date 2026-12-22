@@ -246,6 +246,60 @@ pub fn segment(
         .child(text(label.to_string()).font(LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
 }
 
+/// A segment that shows only an icon, with `label` as its name and tooltip.
+pub fn icon_segment(
+    t: &Theme,
+    group: &str,
+    key: &str,
+    icon: &'static rune::Icon,
+    label: &str,
+    on: bool,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("radio")
+        .label(label)
+        .checked(on)
+        .focusable(true)
+        .size(32.0, 28.0)
+        .center()
+        .radius(4.0)
+        .hover(t.hover)
+        .focus_ring(2.0, 1.0, t.focus)
+        .help(label)
+        .pressable(press)
+        .child(selection_slot(t, group, 4.0, on))
+        .child(rune::icon(icon, 15.0).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+}
+
+/// `toggle` as an icon, with `help` as its name and tooltip.
+pub fn icon_toggle(
+    t: &Theme,
+    key: &str,
+    icon: &'static rune::Icon,
+    help: &str,
+    on: bool,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(help)
+        .checked(on)
+        .focusable(true)
+        .size(30.0, 28.0)
+        .center()
+        .radius(3.0)
+        .fill(if on { t.active } else { rune::Color::TRANSPARENT })
+        .hover(t.hover)
+        .press(t.active)
+        .focus_ring(2.0, 1.0, t.focus)
+        .help(help)
+        .pressable(press)
+        .child(rune::icon(icon, 15.0).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+}
+
 /// One choice shown as a group: `toggles` inside a hairline container whose corners
 /// follow the nested-radius rule (5 outside, 2 padding, the toggles' 3 inside).
 pub fn segmented(t: &Theme, key: &str, label: &str, toggles: impl IntoIterator<Item = El>) -> El {

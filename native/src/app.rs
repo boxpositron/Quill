@@ -127,6 +127,7 @@ pub struct App {
     pub collab: crate::collab::Collab,
     /// The card or idea open in its modal.
     pub card_form: Option<crate::cards::Form>,
+    pub sidebar: crate::layout::Sidebar,
     pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
@@ -220,6 +221,7 @@ impl App {
             styles: Default::default(),
             collab: Default::default(),
             card_form: None,
+            sidebar: crate::layout::load(dir.as_ref().ok().map(|d| d.as_path())),
             mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
@@ -425,6 +427,7 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let cmd = ev.mods.cmd;
     match &ev.key {
+        Key::Command('\\') if cmd && app.screen != Screen::Editor => crate::layout::toggle(app),
         Key::Command('\\') if cmd => app.set_panel(true, !app.show_sections),
         Key::Command('j') if cmd => app.set_panel(false, !app.show_assistant),
         Key::Command('n') if cmd => dialogs::create_blank(app, tx),

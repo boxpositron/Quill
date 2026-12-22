@@ -353,7 +353,9 @@ pub fn chip(app: &App) -> Option<El> {
                     .pressable(|app: &mut App, _| review::open(app))
                     .child(rune::el().size(8.0, 8.0).radius(4.0).fill(c).opacity(pulse).a11y_hidden())
                     .child(text(name).font(ui::LABEL).color(t.text1).a11y_hidden())
-                    .child(text(what).font(ui::SMALL).color(t.text2).truncate().max_w(220.0).a11y_hidden()),
+                    .children((app.width >= 820.0).then(|| {
+                        text(what.clone()).font(ui::SMALL).color(t.text2).truncate().max_w(220.0).a11y_hidden()
+                    })),
             )
             .child(ui::toggle(t, "collab-follow", "Follow", "Keep the agent's cursor in view", follow, |app, tx| {
                 app.collab.follow = !app.collab.follow;

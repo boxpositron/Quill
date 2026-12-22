@@ -1007,9 +1007,12 @@ fn appearance_tab(app: &App, k: &Kit) -> El {
 fn appearance_preview(app: &App) -> El {
     let t = &app.theme;
     let w = &app.writing;
-    let bar = |width: f32, colour: rune::Color| el().w(width).h(4.0).radius(2.0).fill(colour);
+    let narrow = app.width < 800.0;
+    let bar = |width: f32, colour: rune::Color| {
+        el().w(if narrow { width * 0.55 } else { width }).h(4.0).radius(2.0).fill(colour)
+    };
     let sidebar = col()
-        .w(128.0)
+        .w(if narrow { 72.0 } else { 128.0 })
         .h_full()
         .padding(14.0)
         .gap(10.0)
@@ -1018,7 +1021,11 @@ fn appearance_preview(app: &App) -> El {
         .child(bar(72.0, t.text2))
         .child(bar(56.0, t.text3))
         .child(bar(64.0, t.text3));
-    let (per_row, tile_w, tile_h) = if app.library.compact { (6, 28.0, 12.0) } else { (4, 40.0, 16.0) };
+    let (per_row, tile_w, tile_h) = match (narrow, app.library.compact) {
+        (true, _) => (3, 32.0, 14.0),
+        (false, true) => (6, 28.0, 12.0),
+        (false, false) => (4, 40.0, 16.0),
+    };
     let mut tiles = row().gap(if app.library.compact { 6.0 } else { 10.0 });
     for _ in 0..per_row {
         tiles = tiles.child(el().w(tile_w).h(tile_h).radius(4.0).fill(t.main).border(1.0, t.border));
@@ -1068,7 +1075,7 @@ fn appearance_preview(app: &App) -> El {
         .fill(crate::backgrounds::surface(app, t.chat))
         .child(el().w(74.0).h(22.0).radius(8.0).fill(t.active))
         .child(el().w(58.0).h(22.0).radius(8.0).fill(t.hover).self_end());
-    let scene = row().w_full().h(150.0).child(sidebar).child(main).child(chat);
+    let scene = row().w_full().min_h(150.0).child(sidebar).child(main).children((!narrow).then_some(chat));
     col()
         .key("appearance-preview")
         .role("img")
@@ -1610,17 +1617,27 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let t = &app.theme;
     let k = Kit::neutral(app.theme.dark);
     let s = &app.settings;
-    let mut tabs =
-        col().key("settings-tabs").role("tablist").label(t!("settings.title")).w(208.0).gap(2.0).focus_group();
+    let narrow = app.width < 800.0;
+    let mut tabs = col()
+        .key("settings-tabs")
+        .role("tablist")
+        .label(t!("settings.title"))
+        .w(if narrow { 40.0 } else { 208.0 })
+        .gap(2.0)
+        .focus_group();
     let mut group = None;
     for (tab, id, icon, heading) in TABS {
         if group != Some(heading) {
             group = Some(heading);
-            tabs = tabs.child(text(group_name(heading)).font(ui::SMALL).color(t.text3).px(10.0).pt(14.0).pb(4.0));
+            tabs = tabs.child(if narrow {
+                el().w(24.0).h(1.0).mx(8.0).my(10.0).fill(t.border).a11y_hidden()
+            } else {
+                text(group_name(heading)).font(ui::SMALL).color(t.text3).px(10.0).pt(14.0).pb(4.0)
+            });
         }
         let on = s.tab == tab;
         let name = tab_name(tab);
-        tabs = tabs.child(
+        let tab_row =
             row()
                 .key(format!("settings-tab-{id}"))
                 .role("tab")
@@ -1652,9 +1669,11 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
                         .gap(10.0)
                         .center_y()
                         .child(rune::icon(icon, 16.0).color(if on { t.text1 } else { t.text3 }).a11y_hidden())
-                        .child(text(name).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
-                ),
-        );
+                        .children((!narrow).then(|| {
+                            text(name).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()
+                        })),
+                );
+        tabs = tabs.child(if narrow { tab_row.w(40.0).px(0.0).center().help(name) } else { tab_row });
     }
     let body = match s.tab {
         Tab::Assistant => assistant_tab(app, &k, layer).key("page-assistant"),
@@ -1701,14 +1720,16 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .pt(22.0)
         .gap(4.0)
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
-        .child(text(t!("settings.title")).font(ui::HEADING).color(t.text1).px(10.0).pb(6.0))
+        .children((!narrow).then(|| text(t!("settings.title")).font(ui::HEADING).color(t.text1).px(10.0).pb(6.0)))
         .child(tabs);
     let sheet = row()
         .key("settings-sheet")
         .role("dialog")
         .label(t!("settings.title"))
-        .w(980.0)
-        .h(660.0)
+        .w_full()
+        .max_w(980.0)
+        .h_full()
+        .max_h(660.0)
         .radius(10.0)
         .fill(t.main)
         .border(1.0, t.border_strong)
@@ -1716,5 +1737,5 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .modal(true, |app: &mut App| app.settings.open = false)
         .child(nav)
         .child(panel);
-    col().key("settings-scrim").absolute(0.0, 0.0).w_full().h_full().center().fill(t.scrim).child(sheet)
+    col().key("settings-scrim").absolute(0.0, 0.0).w_full().h_full().padding(16.0).center().fill(t.scrim).child(sheet)
 }

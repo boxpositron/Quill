@@ -779,12 +779,7 @@ pub fn inspector_view(t: &Theme, inspect: &Inspect) -> El {
                 ));
         }
     }
-    c.child(
-        row()
-            .w_full()
-            .justify_end()
-            .child(ui::button(t, "prompt-done", "Done", |app, _| app.dialog = crate::dialogs::Dialog::None)),
-    )
+    c
 }
 
 /// `askQuestions`: the same history, answered with a questionnaire instead of prose.

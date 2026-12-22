@@ -462,7 +462,7 @@ fn look(app: &App) -> El {
     } else {
         s.map(|s| s.light_theme.clone()).unwrap_or_else(|| "light".into())
     };
-    let mut list = col().key("onboarding-themes").role("radiogroup").label("Theme").gap(6.0).w(520.0).focus_group();
+    let mut list = col().key("onboarding-themes").role("radiogroup").label("Theme").gap(6.0).w_full().focus_group();
     // `themeFace` and `themeNote` in OnboardingFlow.jsx, light mode's included.
     let built_in: [(&str, &str, &str, bool); 3] = [
         ("night", "Moon", "Low light", true),
@@ -480,13 +480,24 @@ fn look(app: &App) -> El {
         }));
     }
     col()
+        .w_full()
+        .max_w(904.0)
         .gap(20.0)
         .child(heading(t, "Pick a Look", "You can change it any time in Settings."))
         .child(
             row()
                 .gap(24.0)
-                .child(col().h(380.0).w(520.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(list))
-                .child(preview(app)),
+                .w_full()
+                .child(
+                    col()
+                        .h(380.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .max_w(520.0)
+                        .scroll(rune::ScrollSpec { stick_bottom: false })
+                        .child(list),
+                )
+                .children((app.width >= 1000.0).then(|| preview(app))),
         )
         .child(row().child(ui::primary(t, "onboarding-continue", "Continue", next)))
 }
@@ -528,7 +539,8 @@ fn tools(app: &App) -> El {
     let t = &app.theme;
     let ob = &app.onboarding;
     let active = app.settings.providers.iter().find(|(p, _)| p.is_active).map(|(p, _)| p.clone());
-    let mut list = col().key("onboarding-tools").role("radiogroup").label("Available connectors").gap(6.0).w(560.0);
+    let mut list =
+        col().key("onboarding-tools").role("radiogroup").label("Available connectors").gap(6.0).w_full().max_w(560.0);
     match &app.local_tools {
         None => list = list.child(text("Looking for local tools…").role("status").font(ui::BODY).color(t.text3)),
         Some(found) if found.is_empty() => {
@@ -553,6 +565,8 @@ fn tools(app: &App) -> El {
         }
     }
     let mut body = col()
+        .w_full()
+        .max_w(560.0)
         .gap(16.0)
         .child(heading(t, "Connect your tools", "Pick a CLI agent or local server kahku can use, or a hosted account."))
         .child(list)
@@ -682,6 +696,14 @@ pub fn view(app: &App) -> El {
         layer = layer.child(row().child(ui::button(t, "onboarding-back", "← Back", back)));
     }
     layer
-        .child(col().grow(1.0).min_h(0.0).w_full().center().child(stage))
+        .child(
+            col()
+                .key("onboarding-stage")
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .scroll(rune::ScrollSpec { stick_bottom: false })
+                .child(col().w_full().min_h_frac(1.0).center().child(stage)),
+        )
         .child(row().w_full().justify_center().child(progress(t, step)))
 }

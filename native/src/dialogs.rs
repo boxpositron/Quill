@@ -233,22 +233,39 @@ fn sheet(t: &Theme, key: &str, label: &str, width: f32, body: El) -> El {
         .key(key)
         .role("dialog")
         .label(label)
-        .w(width)
+        .w_full()
+        .max_w(width)
         .max_h(720.0)
         .padding(24.0)
         .gap(16.0)
-        .radius(4.0)
+        .radius(10.0)
         .fill(t.main)
         .border(1.0, t.border_strong)
         .modal(true, |app: &mut App| app.dialog = Dialog::None)
         .child(
-            row().w_full().center_y().child(text(label.to_string()).font(ui::HEADING).color(t.text1).grow(1.0)).child(
-                ui::button(t, &format!("{key}-close"), "Close", |app, _| app.dialog = Dialog::None)
-                    .label(format!("Close {label}")),
-            ),
+            row()
+                .w_full()
+                .gap(12.0)
+                .center_y()
+                .child(text(label.to_string()).font(ui::HEADING).color(t.text1).grow(1.0).min_w(0.0).wrap())
+                .child(ui::icon_button(
+                    t,
+                    &format!("{key}-close"),
+                    &crate::icons::X,
+                    &format!("Close {label}"),
+                    |app, _| app.dialog = Dialog::None,
+                )),
         )
         .child(body);
-    col().key(format!("{key}-scrim")).absolute(0.0, 0.0).w_full().h_full().center().fill(t.scrim).child(panel)
+    col()
+        .key(format!("{key}-scrim"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .padding(16.0)
+        .center()
+        .fill(t.scrim)
+        .child(panel)
 }
 
 /// A template as a card: a miniature of its first page, tinted with its colour, over
