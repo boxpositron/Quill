@@ -381,14 +381,21 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             Screen::Editor => editor::view(app, cx, &mut layer),
         }
     };
+    // The band the platform reports, or the one traffic lights drawn over the content need.
+    let lights = if cx.titlebar_inset() > 0.0 { ui::WINDOW_BAND } else { 0.0 };
+    let band = cx.chrome_insets().height.max(lights);
     let mut root = col()
         .key("root")
         .token_motion(MOTION)
         .w_full()
         .h_full()
         .fill(t.backdrop)
-        .on_layout(|app: &mut App, r| app.set_width(r[2]))
-        .child(crate::backgrounds::behind_app(app, body));
+        .on_layout(|app: &mut App, r| app.set_width(r[2]));
+    if band > 0.0 {
+        root = root.child(el().key("window-band").w_full().h(band).fill(t.sidebar).window_drag().a11y_hidden());
+    }
+    root = root
+        .child(col().key("app-body").w_full().grow(1.0).min_h(0.0).child(crate::backgrounds::behind_app(app, body)));
     if let Some(dialog) = dialogs::view(app) {
         root = root.child(dialog);
     }

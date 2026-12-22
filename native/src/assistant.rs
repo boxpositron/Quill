@@ -1328,35 +1328,30 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
         .pressable(toggle_picker)
         .child(text(label).key("assistant-model").font(ui::SMALL).color(t.text2).truncate().max_w(220.0).a11y_hidden())
         .child(text(if open { "▴" } else { "▾" }).font(ui::SMALL).color(t.text3).a11y_hidden());
+    // The panel is already named "Assistant" (and the topbar's toggle says so), so the
+    // header gives its width to the model picker rather than repeating the name.
     let header = row()
         .key("assistant-header")
         .w_full()
         .h(44.0)
         .px(14.0)
+        .gap(4.0)
         .center_y()
-        .justify_between()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(text("Assistant").font(ui::LABEL).color(t.text1))
+        .child(trigger.shrink())
+        .child(el().grow(1.0))
         .child(
-            row()
-                .gap(4.0)
-                .child(trigger)
-                .child(
-                    ui::button(t, "assistant-sessions", "Chats", |app, _| {
-                        app.assistant.sessions_open = !app.assistant.sessions_open
-                    })
-                    .label("Conversations in this document")
-                    .expanded(a.sessions_open),
-                )
-                .child(
-                    ui::button(t, "assistant-new-chat", "New", |app, _| manage_sessions(app, |s, now| s.start(now)))
-                        .label("New chat"),
-                )
-                .child(
-                    ui::button(t, "assistant-inspect", "Prompt", |app, _| open_inspector(app))
-                        .label("Inspect the prompt"),
-                ),
-        );
+            ui::button(t, "assistant-sessions", "Chats", |app, _| {
+                app.assistant.sessions_open = !app.assistant.sessions_open
+            })
+            .label("Conversations in this document")
+            .expanded(a.sessions_open),
+        )
+        .child(
+            ui::button(t, "assistant-new-chat", "New", |app, _| manage_sessions(app, |s, now| s.start(now)))
+                .label("New chat"),
+        )
+        .child(ui::button(t, "assistant-inspect", "Prompt", |app, _| open_inspector(app)).label("Inspect the prompt"));
 
     let mut list = col().key("assistant-list").w_full().gap(12.0).padding(14.0);
     if messages(a).is_empty() {
@@ -1368,7 +1363,11 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
 
     let mut chips = row().key("assistant-suggestions").gap(6.0).flex_wrap();
     for s in SUGGESTIONS {
-        chips = chips.child(ui::button(t, &format!("suggest-{s}"), s, move |app, tx| send(app, s.to_string(), tx)));
+        // Outlined, so each chip's visible edge lines up with the panel's text.
+        chips = chips.child(
+            ui::button(t, &format!("suggest-{s}"), s, move |app, tx| send(app, s.to_string(), tx))
+                .border(1.0, t.border),
+        );
     }
 
     let composer = TextArea::new(&a.composer)
@@ -1437,14 +1436,14 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
                     _ => el(),
                 })
                 .child(
+                    // Secondary actions quiet on the left, Send at the trailing edge, where a
+                    // composer's primary action sits.
                     row()
-                        .gap(6.0)
-                        .child(ui::primary(t, "assistant-send", "Send", |app, tx| {
-                            let prompt = app.assistant.composer.text.clone();
-                            send(app, prompt, tx);
-                        }))
+                        .w_full()
+                        .gap(2.0)
+                        .center_y()
                         .child(
-                            ui::button(
+                            ui::quiet(
                                 t,
                                 "assistant-interview",
                                 if a.interview { "Questions: on" } else { "Questions" },
@@ -1456,11 +1455,16 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
                         .child({
                             let recording = app.voice.recording();
                             let label = if recording { "Stop" } else { "Record" };
-                            ui::button(t, "assistant-voice", label, move |app, _| {
+                            ui::quiet(t, "assistant-voice", label, move |app, _| {
                                 if recording { crate::voice::stop(app) } else { crate::voice::start(app) }
                             })
                             .label(if recording { "Stop recording" } else { "Record a voice note" })
                             .checked(recording)
+                        })
+                        .child(if a.attaching {
+                            text("Reading the file…").font(ui::SMALL).color(t.text3)
+                        } else {
+                            ui::quiet(t, "assistant-attach", "Attach", choose_attachment).label("Attach documents")
                         })
                         .child(match &app.voice.state {
                             crate::voice::State::Recording { .. } => {
@@ -1471,11 +1475,11 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
                             }
                             _ => el(),
                         })
-                        .child(if a.attaching {
-                            text("Reading the file…").font(ui::SMALL).color(t.text3)
-                        } else {
-                            ui::button(t, "assistant-attach", "Attach", choose_attachment).label("Attach documents")
-                        }),
+                        .child(el().grow(1.0))
+                        .child(ui::primary(t, "assistant-send", "Send", |app, tx| {
+                            let prompt = app.assistant.composer.text.clone();
+                            send(app, prompt, tx);
+                        })),
                 )
                 .child(
                     text("Assistant sees the current draft · can make mistakes").font(ui::SMALL).color(t.text3).wrap(),

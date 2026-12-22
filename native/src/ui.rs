@@ -4,14 +4,11 @@ use rune::{El, Tx, row, text};
 use crate::app::{App, Toast};
 use crate::theme::Theme;
 
-/// Where the macOS window controls sit, inset into the app's own top band (the close
-/// button's top-left, in points from the window's corner): centred on the editor's 48-point
-/// top bar, with the library sidebar's wordmark starting below them.
-pub const WINDOW_CONTROLS: (f32, f32) = (18.0, 18.0);
-
-/// How far down the library sidebar starts its content while the controls are drawn
-/// over it: below the 14-point buttons with the sidebar's usual 10-point gap.
-pub const BELOW_WINDOW_CONTROLS: f32 = WINDOW_CONTROLS.1 + 14.0 + 10.0;
+/// The band the window's own controls sit in, drawn by the app across the top of every
+/// screen and left blank (`--space-xl`): the traffic lights on macOS, the caption buttons
+/// on Windows, Rune's frame on Linux. Where a native titlebar stays or in full screen,
+/// `Cx::chrome_insets` reports no band and none is drawn.
+pub const WINDOW_BAND: f32 = 40.0;
 
 pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0);
 pub const LABEL: TextStyle = TextStyle::new(13.0, 500.0);
@@ -89,6 +86,34 @@ pub fn button(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) 
         .focus_ring(2.0, 1.0, t.focus)
         .pressable(on)
         .child(text(label.to_string()).font(LABEL).color(t.text2).a11y_hidden())
+}
+
+/// A secondary action that should not compete with the content beside it (a card's
+/// Details and Trash): shorter, smaller and in the muted text colour.
+pub fn quiet(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(24.0)
+        .px(8.0)
+        .center_y()
+        .radius(3.0)
+        .hover(t.hover)
+        .press(t.active)
+        .focus_ring(2.0, 1.0, t.focus)
+        .pressable(on)
+        .child(text(label.to_string()).font(SMALL).color(t.text3).a11y_hidden())
+}
+
+/// One choice shown as a group: `toggles` inside a hairline container whose corners
+/// follow the nested-radius rule (5 outside, 2 padding, the toggles' 3 inside).
+pub fn segmented(t: &Theme, key: &str, label: &str, toggles: impl IntoIterator<Item = El>) -> El {
+    toggles.into_iter().fold(
+        row().key(key).role("group").label(label).gap(2.0).padding(2.0).radius(5.0).border(1.0, t.border),
+        El::child,
+    )
 }
 
 pub fn primary(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) + 'static) -> El {

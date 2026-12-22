@@ -53,7 +53,7 @@ fn main() {
         ..AppSpec::new("Quill", (1280.0, 840.0), app::App::boot, app::view)
     };
     window_state::apply(rune::App::new(spec), saved)
-        .chrome(rune::Chrome { traffic_lights: Some(ui::WINDOW_CONTROLS), ..rune::Chrome::DEFAULT })
+        .titlebar(rune::Titlebar::new(ui::WINDOW_BAND).own_frame(true))
         .recover_panics_with(app::crash_view)
         .capture_panic_location(true)
         .on_window(window_state::remember)

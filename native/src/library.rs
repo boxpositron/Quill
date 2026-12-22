@@ -373,6 +373,26 @@ pub fn labels(lib: &Library) -> Vec<String> {
     set.into_iter().collect()
 }
 
+/// `html` with its headings taken out, for a card's excerpt: a heading run into the text
+/// after it reads as one sentence, and the first one usually repeats the title.
+fn without_headings(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<h").filter(|&i| rest.as_bytes().get(i + 2).is_some_and(u8::is_ascii_digit)) {
+        out.push_str(&rest[..at]);
+        let level = rest.as_bytes()[at + 2] as char;
+        let close = format!("</h{level}>");
+        match rest[at..].find(&close) {
+            Some(end) => rest = &rest[at + end + close.len()..],
+            None => {
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn plain_text(doc: &Document) -> String {
     ui::strip_html(&doc.content)
 }
@@ -446,9 +466,7 @@ fn group(t: &Theme, title: &str) -> El {
     text(title.to_uppercase()).font(ui::SMALL).color(t.text3).pl(10.0).pt(14.0).pb(4.0)
 }
 
-/// `controls`: the width the macOS window controls take at the top-left
-/// (`Cx::titlebar_inset`), 0 where none are drawn over the view.
-fn sidebar(app: &App, controls: f32) -> El {
+fn sidebar(app: &App) -> El {
     let t = &app.theme;
     let lib = &app.library;
     let nav = &lib.nav;
@@ -475,7 +493,6 @@ fn sidebar(app: &App, controls: f32) -> El {
         .fill(crate::backgrounds::surface(app, t.sidebar))
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
-        .pt(if controls > 0.0 { ui::BELOW_WINDOW_CONTROLS } else { 12.0 })
         .gap(8.0)
         .child(text("Quill").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
         .child(
@@ -497,8 +514,8 @@ fn tile(t: &Theme, lib: &Library, doc: &Document, wave: Wave, at: (f32, f32)) ->
     let trash_view = lib.nav == Nav::Trash;
     let chosen = lib.selected.contains(&doc.id);
     let id = doc.id.clone();
-    let words = plain_text(doc);
-    let excerpt = if words.is_empty() { "No text yet".to_string() } else { ui::excerpt(&words, 240) };
+    let words = ui::strip_html(&without_headings(&doc.content));
+    let excerpt = if words.trim().is_empty() { "No text yet".to_string() } else { ui::excerpt(&words, 240) };
     let edition = if trash_view { format!("Deleted · {}", doc.kind) } else { doc.kind.clone() };
     let open_id = id.clone();
     let (w, h) = tile_size(lib);
@@ -525,10 +542,10 @@ fn tile(t: &Theme, lib: &Library, doc: &Document, wave: Wave, at: (f32, f32)) ->
     } else {
         let (d, info) = (id.clone(), id.clone());
         actions = actions
-            .child(ui::button(t, &format!("details-{id}"), "Details", move |app, _| {
+            .child(ui::quiet(t, &format!("details-{id}"), "Details", move |app, _| {
                 crate::dialogs::open_details(app, &info)
             }))
-            .child(ui::button(t, &format!("trash-{id}"), "Trash", move |app, _| trash(app, d.clone())));
+            .child(ui::quiet(t, &format!("trash-{id}"), "Trash", move |app, _| trash(app, d.clone())));
     }
     let mut card = col()
         .key(format!("doc-{id}"))
@@ -703,30 +720,37 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 false,
                 |app, _| app.library.oldest_first = !app.library.oldest_first,
             ))
-            .child(ui::toggle(t, "layout-grid", "Grid", "Grid layout", !lib.list_layout, |app, _| {
-                app.library.list_layout = false
-            }))
-            .child(ui::toggle(t, "layout-list", "List", "List layout", lib.list_layout, |app, _| {
-                app.library.list_layout = true
-            }))
-            .child(
-                row()
-                    .key("density-toggle")
-                    .role("group")
-                    .label("Grid density")
-                    .gap(3.0)
-                    .child(ui::toggle(
-                        t,
-                        "density-comfortable",
-                        "Comfortable",
-                        "Comfortable",
-                        !lib.compact,
-                        |app, _| app.library.compact = false,
-                    ))
-                    .child(ui::toggle(t, "density-compact", "Compact", "Compact", lib.compact, |app, _| {
-                        app.library.compact = true
-                    })),
-            )
+            .child(ui::segmented(
+                t,
+                "layout-toggle",
+                "Layout",
+                [
+                    ui::toggle(t, "layout-grid", "Grid", "Grid layout", !lib.list_layout, |app, _| {
+                        app.library.list_layout = false
+                    }),
+                    ui::toggle(t, "layout-list", "List", "List layout", lib.list_layout, |app, _| {
+                        app.library.list_layout = true
+                    }),
+                ],
+            ))
+            // Density only changes the grid, so it shows only there.
+            .child(if lib.list_layout {
+                el()
+            } else {
+                ui::segmented(
+                    t,
+                    "density-toggle",
+                    "Grid density",
+                    [
+                        ui::toggle(t, "density-comfortable", "Comfortable", "Comfortable", !lib.compact, |app, _| {
+                            app.library.compact = false
+                        }),
+                        ui::toggle(t, "density-compact", "Compact", "Compact", lib.compact, |app, _| {
+                            app.library.compact = true
+                        }),
+                    ],
+                )
+            })
     };
 
     let content = if docs.is_empty()
@@ -772,7 +796,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(content.pb(40.0).layer_opacity(wave.opacity())),
         );
 
-    let mut root = row().key("library").w_full().h_full().child(sidebar(app, cx.titlebar_inset())).child(main);
+    let mut root = row().key("library").w_full().h_full().child(sidebar(app)).child(main);
     if let Some(menu) = &lib.menu {
         root = root.child(menu_view(t, menu, trash_view));
     }
