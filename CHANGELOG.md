@@ -10,6 +10,7 @@ history doesn't name a version.
 - Added light and system appearance, and five interface languages (English, French, Spanish, German, Arabic) to the native app.
 - Added signed automatic updates, and CI builds for Linux, macOS and Windows, to the native app.
 - Added a marketing site in `web/`.
+- Brought the native editor's formatting to Word's everyday level: font colour and highlight palettes with a last-used split button, superscript and subscript, clear formatting that keeps links, change case, alignment buttons with Word's shortcuts, line spacing, list indent and a format painter, in a toolbar grouped as Word's Home tab is.
 
 ## 0.35.8
 

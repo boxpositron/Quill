@@ -150,6 +150,8 @@ pub struct App {
     pub dialog: Dialog,
     pub onboarding: crate::onboarding::Onboarding,
     pub writing: Writing,
+    /// The colours the formatting toolbar remembers: the last of each kind and the recent rows.
+    pub inks: crate::editor::Inks,
     pub boot_error: Option<String>,
     /// The crash screen's "Technical detail" is open.
     pub crash_detail: bool,
@@ -226,6 +228,7 @@ impl App {
             dialog: Dialog::None,
             onboarding: Default::default(),
             writing: Writing::default(),
+            inks: crate::editor::Inks::default(),
             boot_error: None,
             crash_detail: false,
             theme: Theme::night(),

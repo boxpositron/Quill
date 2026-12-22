@@ -98,9 +98,22 @@ fn children_to_json<T: ReadTxn, F: XmlFragment>(txn: &T, parent: &F) -> Vec<Valu
     out
 }
 
-/// The web schema's marks in rank order, the order ProseMirror lists a node's marks in.
-const MARK_RANK: [&str; 10] =
-    ["link", "textStyle", "bold", "code", "italic", "strike", "underline", "highlight", "comment", "suggestion"];
+/// The web schema's marks in rank order, the order ProseMirror lists a node's marks in
+/// (TipTap's Superscript and Subscript, which the web adds later, follow Highlight).
+const MARK_RANK: [&str; 12] = [
+    "link",
+    "textStyle",
+    "bold",
+    "code",
+    "italic",
+    "strike",
+    "underline",
+    "highlight",
+    "superscript",
+    "subscript",
+    "comment",
+    "suggestion",
+];
 
 /// One `{"type":"text"}` node per formatting run, marks in the schema's order.
 pub fn text_to_json<T: ReadTxn>(txn: &T, text: &XmlTextRef) -> Vec<Value> {

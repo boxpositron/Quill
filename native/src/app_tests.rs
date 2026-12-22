@@ -816,7 +816,7 @@ fn the_model_picker_lists_chat_models_and_saves_the_choice() {
 }
 
 #[test]
-fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
+fn highlight_colours_set_the_tiptap_highlight_mark_and_no_colour_takes_it_off() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -827,19 +827,24 @@ fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
         h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
         h.key(Key::End, Mods { shift: true, ..Mods::default() });
     };
+    let pick = |h: &mut Harness, swatch: &str| {
+        h.click("fmt-highlight-menu");
+        h.click(swatch);
+    };
     let runs = |h: &Harness| h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default();
     let idea = json!([{"type": "highlight", "attrs": {"color": "#fde68a"}}]);
 
     select_line(&mut h);
-    h.click("fmt-highlight-1");
+    pick(&mut h, "highlight-tag-0");
     assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})]);
+    assert!(h.rt.find("highlight-tag-0").is_none(), "choosing a colour closes the palette");
 
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     for _ in 0..3 {
         h.key(Key::Right, Mods { shift: true, ..Mods::default() });
     }
-    h.click("fmt-highlight-3");
+    pick(&mut h, "highlight-tag-2");
     let quote = json!([{"type": "highlight", "attrs": {"color": "#e9d5ff"}}]);
     assert_eq!(
         runs(&h),
@@ -851,23 +856,42 @@ fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
     );
 
     select_line(&mut h);
-    h.click("fmt-highlight-1");
+    pick(&mut h, "highlight-tag-0");
     assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})], "mixed colours become one");
-    h.click("fmt-highlight-1");
-    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section"})], "a second press removes it");
+
+    select_line(&mut h);
+    pick(&mut h, "highlight-swatch-2");
+    let turquoise = json!([{"type": "highlight", "attrs": {"color": "#00ffff"}}]);
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": turquoise})], "Word's turquoise");
+    assert_eq!(h.rt.state.inks.highlight, "#00ffff", "the button remembers it");
+
+    select_line(&mut h);
+    pick(&mut h, "highlight-none");
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section"})], "No colour takes it off");
+
+    select_line(&mut h);
+    h.click("fmt-highlight");
+    assert_eq!(
+        runs(&h),
+        [json!({"type": "text", "text": "New section", "marks": turquoise})],
+        "one press of the button applies the last colour again"
+    );
+    h.click("fmt-highlight-menu");
+    assert!(h.rt.find("highlight-recent-0").is_some(), "the recent row shows the colours used");
+    h.key(Key::Escape, Mods::default());
 
     select_line(&mut h);
     h.click("fmt-bold");
     assert_eq!(
         runs(&h),
-        [json!({"type": "text", "text": "New section", "marks": [{"type": "bold"}]})],
+        [json!({"type": "text", "text": "New section", "marks": [{"type": "bold"}, turquoise[0].clone()]})],
         "toolbar presses keep the selection"
     );
     drop(dir);
 }
 
 #[test]
-fn align_cycles_textalign_on_the_line_and_survives_typing() {
+fn the_align_buttons_set_textalign_on_the_line_and_survive_typing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -876,9 +900,9 @@ fn align_cycles_textalign_on_the_line_and_survives_typing() {
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     let first = |h: &Harness| h.body()["content"][0].clone();
-    h.click("fmt-align");
+    h.click("fmt-align-center");
     assert_eq!(first(&h)["attrs"]["textAlign"], "center");
-    h.click("fmt-align");
+    h.click("fmt-align-right");
     let heading = first(&h);
     assert_eq!(heading["attrs"]["textAlign"], "right");
     assert_eq!(heading["type"], "heading");
@@ -901,7 +925,7 @@ fn align_cycles_textalign_on_the_line_and_survives_typing() {
 }
 
 #[test]
-fn the_colour_field_sets_the_selection_text_colour() {
+fn the_colour_picker_hex_field_sets_the_selection_text_colour() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -911,7 +935,8 @@ fn the_colour_field_sets_the_selection_text_colour() {
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     h.key(Key::End, Mods { shift: true, ..Mods::default() });
 
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#B3261E");
     h.key(Key::Enter, Mods::default());
@@ -920,7 +945,8 @@ fn the_colour_field_sets_the_selection_text_colour() {
         json!([{"type": "text", "text": "New section", "marks": [{"type": "textStyle", "attrs": {"color": "#b3261e"}}]}])
     );
 
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("red");
     h.key(Key::Enter, Mods::default());
@@ -968,7 +994,8 @@ fn font_selects_set_family_and_size_and_keep_the_colour() {
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     h.key(Key::End, Mods { shift: true, ..Mods::default() });
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#b3261e");
     h.key(Key::Enter, Mods::default());
@@ -983,6 +1010,264 @@ fn font_selects_set_family_and_size_and_keep_the_colour() {
         json!([{"type": "textStyle", "attrs": {"color": "#b3261e", "fontFamily": "Calibri", "fontSize": "14pt"}}])
     );
     assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.font_menu.is_none()), "choosing closes the select");
+    drop(dir);
+}
+
+fn primary_mods() -> Mods {
+    Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() }
+}
+
+fn shift() -> Mods {
+    Mods { shift: true, ..Mods::default() }
+}
+
+/// Opens a blank document with its first line, "New section", selected.
+fn open_and_select_line(h: &mut Harness) {
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    select_line(h);
+}
+
+fn select_line(h: &mut Harness) {
+    h.click("seg-0");
+    h.key(Key::Home, primary_mods());
+    h.key(Key::End, shift());
+}
+
+/// Selects the first `n` characters of the first run, leaving focus in the text.
+fn select_first(h: &mut Harness, n: usize) {
+    h.click("seg-0");
+    h.key(Key::Home, primary_mods());
+    for _ in 0..n {
+        h.key(Key::Right, shift());
+    }
+}
+
+fn first_runs(h: &Harness) -> Vec<Value> {
+    h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn the_font_colour_picker_applies_remembers_and_automatic_takes_the_colour_off() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    let red = json!([{"type": "textStyle", "attrs": {"color": "#ff0000"}}]);
+    let gray = json!([{"type": "textStyle", "attrs": {"color": "#7f7f7f"}}]);
+
+    h.click("fmt-colour-menu");
+    for key in ["colour-auto", "colour-theme-0-0", "colour-theme-5-9", "colour-standard-9", "fmt-colour-hex"] {
+        assert!(h.rt.find(key).is_some(), "the palette has {key}");
+    }
+    h.click("colour-standard-1");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section", "marks": red})]);
+    assert!(h.rt.find("colour-auto").is_none(), "choosing a colour closes the palette");
+    assert_eq!(h.rt.state.inks.text, "#ff0000");
+    assert_eq!(h.rt.state.inks.recent_text, ["#ff0000"]);
+
+    select_first(&mut h, 3);
+    h.click("fmt-colour-menu");
+    h.click("colour-theme-1-1");
+    assert_eq!(
+        first_runs(&h),
+        [
+            json!({"type": "text", "text": "New", "marks": gray}),
+            json!({"type": "text", "text": " section", "marks": red})
+        ],
+        "the shade of black Word offers, on the selection only"
+    );
+    assert_eq!(h.rt.state.inks.recent_text, ["#7f7f7f", "#ff0000"], "the newest leads the recent row");
+
+    select_line(&mut h);
+    h.click("fmt-colour");
+    assert_eq!(
+        first_runs(&h),
+        [json!({"type": "text", "text": "New section", "marks": gray})],
+        "one press of the button applies the last colour again"
+    );
+    h.click("fmt-colour-menu");
+    assert!(h.rt.find("colour-recent-1").is_some(), "the recent row shows both colours");
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.find("colour-auto").is_none(), "Escape closes the palette");
+
+    select_line(&mut h);
+    h.click("fmt-colour-menu");
+    h.click("colour-auto");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section"})], "Automatic takes it off");
+    drop(dir);
+}
+
+#[test]
+fn superscript_and_subscript_exclude_each_other_and_the_format_keys_work() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let marks = |h: &Harness| first_runs(h)[0]["marks"].clone();
+
+    select_first(&mut h, 3);
+    h.click("fmt-superscript");
+    assert_eq!(marks(&h), json!([{"type": "superscript"}]));
+    h.click("fmt-subscript");
+    assert_eq!(marks(&h), json!([{"type": "subscript"}]), "one takes the other off");
+    h.click("fmt-subscript");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section"})], "and a second press toggles it off");
+
+    select_first(&mut h, 3);
+    h.primary('.');
+    assert_eq!(marks(&h), json!([{"type": "superscript"}]), "Ctrl/Cmd+.");
+    h.primary('=');
+    assert_eq!(marks(&h), json!([{"type": "subscript"}]), "Ctrl/Cmd+=");
+    h.key(Key::Command('x'), Mods { shift: true, ..primary_mods() });
+    assert_eq!(marks(&h), json!([{"type": "strike"}, {"type": "subscript"}]), "Ctrl/Cmd+Shift+X is strikethrough");
+
+    for (letter, align) in [('e', "center"), ('r', "right"), ('j', "justify"), ('l', "left")] {
+        h.key(Key::Command(letter), Mods { shift: true, ..primary_mods() });
+        assert_eq!(h.body()["content"][0]["attrs"]["textAlign"], align, "Ctrl/Cmd+Shift+{letter}");
+    }
+    drop(dir);
+}
+
+#[test]
+fn the_align_buttons_reach_each_paragraph_and_heading_alignment() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    for (key, value) in [
+        ("fmt-align-center", "center"),
+        ("fmt-align-right", "right"),
+        ("fmt-align-justify", "justify"),
+        ("fmt-align-left", "left"),
+    ] {
+        h.click(key);
+        let first = h.body()["content"][0].clone();
+        assert_eq!(first["type"], "heading", "{key} keeps the heading");
+        assert_eq!(first["attrs"]["textAlign"], value, "{key}");
+    }
+    drop(dir);
+}
+
+#[test]
+fn clear_formatting_keeps_links_and_change_case_keeps_marks() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let link = json!({"type": "link", "attrs": {"href": "https://example.org/", "target": "_blank", "rel": "noopener noreferrer nofollow", "class": null}});
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "plain "},
+        {"type": "text", "text": "marked", "marks": [
+            {"type": "textStyle", "attrs": {"color": "#c00000"}}, {"type": "bold"},
+            {"type": "highlight", "attrs": {"color": "#ffff00"}}, {"type": "superscript"}
+        ]},
+        {"type": "text", "text": " link", "marks": [link.clone(), {"type": "bold"}]}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.primary('a');
+    h.click("fmt-clear");
+    assert_eq!(
+        crate::doc::as_stored(h.body()["content"][0]["content"].clone()),
+        json!([
+            {"type": "text", "text": "plain marked"},
+            {"type": "text", "text": " link", "marks": [crate::doc::as_stored(link)]}
+        ]),
+        "every mark off but the link"
+    );
+
+    h.click("seg-0");
+    h.primary('a');
+    h.click("fmt-case");
+    h.click("case-upper");
+    let texts = |h: &Harness| {
+        first_runs(h).iter().map(|r| r["text"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&h), ["PLAIN MARKED", " LINK"], "UPPERCASE, the link still on its text");
+    assert!(first_runs(&h)[1]["marks"][0]["type"] == "link");
+    h.click("fmt-case");
+    h.click("case-title");
+    assert_eq!(texts(&h), ["PLAIN MARKED", " LINK"], "Capitalize Each Word leaves capitals as they are");
+    h.click("fmt-case");
+    h.click("case-lower");
+    h.click("fmt-case");
+    h.click("case-title");
+    assert_eq!(texts(&h), ["Plain Marked", " Link"]);
+    h.click("fmt-case");
+    h.click("case-toggle");
+    assert_eq!(texts(&h), ["pLAIN mARKED", " lINK"]);
+    drop(dir);
+}
+
+#[test]
+fn change_case_with_a_caret_takes_the_word_it_is_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "alpha beta gamma"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 8);
+    h.click("fmt-case");
+    h.click("case-upper");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "alpha BETA gamma"})]);
+    drop(dir);
+}
+
+#[test]
+fn the_format_painter_carries_the_marks_at_the_caret_to_the_next_selection() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let red_bold = json!([{"type": "textStyle", "attrs": {"color": "#c00000"}}, {"type": "bold"}]);
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "Bold red", "marks": red_bold},
+        {"type": "text", "text": " then plain text"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 4);
+    h.click("fmt-painter");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.painter.is_some()), "the painter picked the marks up");
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    for _ in 0..5 {
+        h.key(Key::Left, shift());
+    }
+    h.click("fmt-painter");
+    assert_eq!(
+        first_runs(&h),
+        [
+            json!({"type": "text", "text": "Bold red", "marks": red_bold}),
+            json!({"type": "text", "text": " then plain"}),
+            json!({"type": "text", "text": " text", "marks": red_bold}),
+        ]
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.painter.is_none()), "and it is put down");
+    drop(dir);
+}
+
+#[test]
+fn line_spacing_is_stored_as_the_webs_lineheight_and_indent_nests_list_items() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    h.click("fmt-spacing");
+    h.click("spacing-1.5");
+    assert_eq!(h.body()["content"][0]["attrs"]["lineHeight"], "1.5");
+    h.click("fmt-spacing");
+    h.click("spacing-default");
+    assert!(h.body()["content"][0]["attrs"].get("lineHeight").is_none(), "the default stores nothing");
+
+    let item = |t: &str| json!({"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": t}]}]});
+    let after = json!({"type": "paragraph", "content": [{"type": "text", "text": "after"}]});
+    let body =
+        json!({"type": "doc", "content": [{"type": "bulletList", "content": [item("one"), item("two")]}, after]});
+    drop(h);
+    let list_dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(list_dir.path(), false);
+    open_body_with_caret(&mut h, &body, 5);
+    h.click("fmt-indent");
+    let list = h.body()["content"][0].clone();
+    assert_eq!(list["content"].as_array().map(Vec::len), Some(1), "the second item went under the first: {list}");
+    assert_eq!(list["content"][0]["content"][1]["type"], "bulletList");
+    h.click("fmt-outdent");
+    assert_eq!(h.body()["content"][0]["content"].as_array().map(Vec::len), Some(2), "and back out");
+    drop(list_dir);
     drop(dir);
 }
 
@@ -1933,15 +2218,17 @@ fn the_formatting_toolbar_acts_on_the_table_cell_with_the_caret() {
 
     h.click("fmt-bold");
     assert_eq!(cell(&h)["content"][0]["marks"], json!([{"type": "bold"}]), "bold on the cell's text");
-    h.click("fmt-highlight-1");
+    h.click("fmt-highlight-menu");
+    h.click("highlight-tag-0");
     let marks = cell(&h)["content"][0]["marks"].clone();
     assert!(
         marks.as_array().is_some_and(|m| m.contains(&json!({"type": "highlight", "attrs": {"color": "#fde68a"}}))),
         "{marks}"
     );
-    h.click("fmt-align");
+    h.click("fmt-align-center");
     assert_eq!(cell(&h)["attrs"]["textAlign"], "center");
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#aa3300");
     h.key(Key::Enter, Mods::default());
@@ -3853,12 +4140,12 @@ fn the_toolbar_labels_its_buttons_above_them_as_the_web_does() {
         h.rt.help_tooltip().map(|(text, rect)| (text.to_string(), rect))
     };
     let (text, tip) = hover(&mut h, "fmt-bold").expect("a tooltip at once on the first hover");
-    assert_eq!(text, "Bold");
+    assert!(text.starts_with("Bold"), "the label, then its keys: {text}");
     let button = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("fmt-bold")).expect("bold").rect;
     assert!(tip[1] + tip[3] <= button[1] + 0.5, "above the button: {tip:?} {button:?}");
-    assert_eq!(hover(&mut h, "fmt-strike").map(|t| t.0).as_deref(), Some("Strikethrough"), "and on to the next");
+    assert!(hover(&mut h, "fmt-strike").is_some_and(|t| t.0.starts_with("Strikethrough")), "and on to the next");
     assert_eq!(hover(&mut h, "fmt-quote").map(|t| t.0).as_deref(), Some("Blockquote"));
-    assert_eq!(hover(&mut h, "fmt-align").map(|t| t.0).as_deref(), Some("Align left"));
+    assert!(hover(&mut h, "fmt-align-left").is_some_and(|t| t.0.starts_with("Align left")));
     drop(dir);
 }
 

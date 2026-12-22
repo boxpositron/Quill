@@ -4,7 +4,7 @@ use yrs::Transact;
 
 use super::QuillDoc;
 use super::flow::{self, Kind, Outcome, Piece, Segment};
-use super::pm;
+use super::{as_stored, html, mirror, pm};
 
 fn text(s: &str, marks: Value) -> Value {
     json!({"type": "text", "text": s, "marks": marks})
@@ -661,4 +661,163 @@ fn a_remote_update_merges_without_being_stored_again_or_undone() {
     assert!(mine.undo(), "my own edit undoes");
     assert_eq!(texts(&mine), vec!["Mine".to_string(), "Theirs".to_string()], "undo leaves the remote change alone");
     assert!(mine.apply_remote(&[1, 2, 3]).is_err());
+}
+
+/// A body carrying every mark and block attribute the Word-style toolbar sets, in the shapes
+/// TipTap's Color, multicolor Highlight, Superscript, Subscript, TextAlign and LineHeight use.
+fn formatted() -> Value {
+    json!({"type": "doc", "content": [
+        {"type": "paragraph", "attrs": {"textAlign": "center", "lineHeight": "1.5"}, "content": [
+            text("red", json!([{"type": "textStyle", "attrs": {"color": "#c00000"}}])),
+            plain(" "),
+            text("cyan", json!([{"type": "highlight", "attrs": {"color": "#00ffff"}}])),
+            plain(" x"),
+            text("up", json!([{"type": "superscript"}])),
+            plain(" x"),
+            text("down", json!([{"type": "subscript"}])),
+            plain(" "),
+            text("all", json!([
+                {"type": "textStyle", "attrs": {"color": "#4472c4", "fontFamily": "Georgia", "fontSize": "14pt"}},
+                {"type": "underline"},
+                {"type": "highlight", "attrs": {"color": "#ffff00"}}
+            ]))
+        ]},
+        {"type": "heading", "attrs": {"level": 2, "textAlign": "right"}, "content": [plain("Right")]},
+        {"type": "paragraph", "attrs": {"textAlign": "justify"}, "content": [plain("Justified")]}
+    ]})
+}
+
+/// What TipTap's own parser reads into a text style: blank font fields it sets nothing for.
+fn without_blank_style(mut v: Value) -> Value {
+    match &mut v {
+        Value::Object(map) => {
+            if map.get("type").is_some_and(|t| t == "textStyle")
+                && let Some(Value::Object(attrs)) = map.get_mut("attrs")
+            {
+                attrs.retain(|_, a| a != "");
+            }
+            map.values_mut().for_each(|c| *c = without_blank_style(c.take()));
+        }
+        Value::Array(items) => items.iter_mut().for_each(|i| *i = without_blank_style(i.take())),
+        _ => {}
+    }
+    v
+}
+
+#[test]
+fn colour_highlight_scripts_and_alignment_survive_yjs_json_html_and_back() {
+    let body = formatted();
+    let doc = QuillDoc::empty();
+    seed(&doc, &body);
+
+    // Yjs to JSON: every mark and attribute is there, as TipTap names them.
+    let stored = doc.to_prosemirror();
+    assert_eq!(normalize(stored.clone()), normalize(body.clone()));
+
+    // JSON to HTML: the standard TipTap shapes.
+    let html_out = mirror::to_html(&stored);
+    for shape in [
+        r#"<p style="text-align: center; line-height: 1.5;">"#,
+        r##"<span style="color: #c00000;">red</span>"##,
+        r##"<mark data-color="#00ffff" style="background-color: #00ffff; color: inherit">cyan</mark>"##,
+        "<sup>up</sup>",
+        "<sub>down</sub>",
+        r##"<span style="font-family: Georgia; font-size: 14pt; color: #4472c4;"><u><mark data-color="#ffff00" style="background-color: #ffff00; color: inherit">all</mark></u></span>"##,
+        r#"<h2 style="text-align: right;">Right</h2>"#,
+        r#"<p style="text-align: justify;">Justified</p>"#,
+    ] {
+        assert!(html_out.contains(shape), "{shape} in {html_out}");
+    }
+
+    // HTML back to JSON, and that into Yjs again, loses nothing.
+    let back = html::to_prosemirror(&html_out).expect("the mirror's HTML seeds");
+    assert_eq!(without_blank_style(as_stored(back.clone())), as_stored(body.clone()));
+    let again = QuillDoc::empty();
+    again.insert_body(&back);
+    assert_eq!(without_blank_style(as_stored(again.to_prosemirror())), as_stored(body));
+}
+
+#[test]
+fn a_colour_that_is_not_hex_is_refused_not_dropped() {
+    assert_eq!(html::to_prosemirror(r#"<p><span style="color: red">x</span></p>"#), None);
+    assert_eq!(html::to_prosemirror(r#"<p><mark data-color="red">x</mark></p>"#), None);
+}
+
+#[test]
+fn an_unknown_mark_survives_an_edit_beside_it_and_the_mirror_keeps_its_text() {
+    let body = json!({"type": "doc", "content": [para(vec![
+        plain("before "),
+        text("kept", json!([{"type": "wavy", "attrs": {"amplitude": 3}}, {"type": "superscript"}])),
+    ])]});
+    let doc = QuillDoc::empty();
+    seed(&doc, &body);
+    let seg = &segments(&doc)[0];
+    let mut edit = flow::to_edit(&seg.lines);
+    edit.set_caret(0);
+    edit.insert("Hi ");
+    apply(&doc, seg, &edit);
+    let runs = content(&doc)[0]["content"].clone();
+    assert_eq!(runs[0]["text"], "Hi before ");
+    assert_eq!(
+        runs[1],
+        text("kept", json!([{"type": "superscript"}, {"type": "wavy", "attrs": {"amplitude": 3}}])),
+        "the unknown mark keeps its attributes and its text"
+    );
+    assert!(mirror::to_html(&doc.to_prosemirror()).contains("<sup><span>kept</span></sup>"));
+}
+
+#[test]
+fn unsetting_the_colour_takes_the_field_and_then_the_empty_mark_away() {
+    let body = json!({"type": "doc", "content": [para(vec![
+        text("red", json!([{"type": "textStyle", "attrs": {"color": "#c00000"}}])),
+        text("big", json!([{"type": "textStyle", "attrs": {"color": "#c00000", "fontSize": "18pt"}}])),
+    ])]});
+    let doc = QuillDoc::empty();
+    seed(&doc, &body);
+    let seg = &segments(&doc)[0];
+    let outcome = {
+        let mut txn = doc.doc().transact_mut();
+        flow::set_text_style(&mut txn, doc.fragment(), seg, &flow::whole(seg), "color", &Value::Null)
+    };
+    assert_eq!(outcome, Outcome::Patched);
+    assert_eq!(
+        content(&doc)[0]["content"],
+        json!([plain("red"), text("big", json!([{"type": "textStyle", "attrs": {"fontSize": "18pt"}}]))])
+    );
+}
+
+#[test]
+fn changing_case_keeps_every_characters_marks_and_a_line_height_comes_and_goes() {
+    let body = json!({"type": "doc", "content": [para(vec![
+        plain("quiet "),
+        text("loud", json!([{"type": "bold"}, {"type": "highlight", "attrs": {"color": "#ffff00"}}])),
+    ])]});
+    let doc = QuillDoc::empty();
+    seed(&doc, &body);
+    let seg = &segments(&doc)[0];
+    let outcome = {
+        let mut txn = doc.doc().transact_mut();
+        flow::map_chars(&mut txn, doc.fragment(), seg, &flow::whole(seg), |t| t.to_uppercase())
+    };
+    assert_eq!(outcome, Outcome::Rebuilt);
+    assert_eq!(
+        content(&doc)[0]["content"],
+        json!([
+            plain("QUIET "),
+            text("LOUD", json!([{"type": "bold"}, {"type": "highlight", "attrs": {"color": "#ffff00"}}]))
+        ])
+    );
+
+    let seg = &segments(&doc)[0];
+    {
+        let mut txn = doc.doc().transact_mut();
+        flow::set_node_attr(&mut txn, doc.fragment(), seg, &[0], "lineHeight", &json!("1.5"));
+    }
+    assert_eq!(content(&doc)[0]["attrs"], json!({"lineHeight": "1.5"}));
+    let seg = &segments(&doc)[0];
+    {
+        let mut txn = doc.doc().transact_mut();
+        flow::set_node_attr(&mut txn, doc.fragment(), seg, &[0], "lineHeight", &Value::Null);
+    }
+    assert!(content(&doc)[0].get("attrs").is_none(), "the default line height stores nothing");
 }

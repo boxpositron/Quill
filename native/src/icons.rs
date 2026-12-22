@@ -8,6 +8,58 @@ mod generated {
 }
 pub use generated::*;
 
+/// The formatting toolbar's glyphs, drawn on the same grid.
+macro_rules! glyph {
+    ($name:ident, $id:literal, $paths:literal) => {
+        pub static $name: rune::Icon = rune::Icon::svg(
+            concat!("kahku:", $id),
+            concat!(
+                r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">"#,
+                $paths,
+                "</svg>"
+            ),
+        );
+    };
+}
+
+glyph!(ALIGN_LEFT, "align-left", r#"<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>"#);
+glyph!(ALIGN_CENTER, "align-center", r#"<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>"#);
+glyph!(ALIGN_RIGHT, "align-right", r#"<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>"#);
+glyph!(ALIGN_JUSTIFY, "align-justify", r#"<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>"#);
+glyph!(
+    SUPERSCRIPT,
+    "superscript",
+    r#"<path d="M4 9l8 10M12 9l-8 10"/><path d="M15.5 4.8a1.9 1.9 0 1 1 3.3 1.3L15.5 10h4"/>"#
+);
+glyph!(
+    SUBSCRIPT,
+    "subscript",
+    r#"<path d="M4 5l8 10M12 5l-8 10"/><path d="M15.5 14.8a1.9 1.9 0 1 1 3.3 1.3L15.5 20h4"/>"#
+);
+glyph!(
+    ERASER,
+    "eraser",
+    r#"<path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H7.6l-3-3a1 1 0 0 1 0-.6z"/><path d="M9 11l5 5M12 19h8"/>"#
+);
+glyph!(
+    PAINTER,
+    "painter",
+    r#"<rect x="4.5" y="3.5" width="12" height="5" rx="1.5"/><path d="M16.5 6H19v5H11.5v3"/><rect x="9.5" y="14" width="4" height="6.5" rx="1"/>"#
+);
+glyph!(HIGHLIGHTER, "highlighter", r#"<path d="m14 4.5 5.5 5.5-8 8H6v-5.5z"/><path d="M4 21h8"/>"#);
+glyph!(
+    LIST_NUMBERS,
+    "list-numbers",
+    r#"<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4.5 5.2 6 4v4.2M4 11.2h2.4L4 14.4h2.6M4 16.4h2.5v1.4H4.8M4.8 17.8h1.7v2.2H4"/>"#
+);
+glyph!(INDENT, "indent", r#"<path d="M4 6h16M11 10h9M11 14h9M4 18h16"/><path d="M4 9.5l3.2 2.5L4 14.5z"/>"#);
+glyph!(OUTDENT, "outdent", r#"<path d="M4 6h16M11 10h9M11 14h9M4 18h16"/><path d="M7.2 9.5 4 12l3.2 2.5z"/>"#);
+glyph!(
+    LINE_SPACING,
+    "line-spacing",
+    r#"<path d="M10 6h10M10 12h10M10 18h10"/><path d="M5 4.5v15M2.8 7 5 4.5 7.2 7M2.8 17 5 19.5 7.2 17"/>"#
+);
+
 pub static GLOBE: rune::Icon = rune::Icon::svg(
     "kahku:globe",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3C9.5 5.7 8.2 8.7 8.2 12s1.3 6.3 3.8 9"/></svg>"#,
