@@ -9,14 +9,14 @@ use quill_core::connectors_dropbox::{self as dropbox, DropboxStatus};
 use quill_core::connectors_orcid::{self as orcid, ConnectorStatus};
 use quill_core::connectors_zotero::{self as zotero, ZoteroStatus};
 use quill_core::error::AppResult;
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{El, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, TextInput};
 use sqlx::SqlitePool;
 
 use crate::app::App;
 use crate::backend::Outbox;
-use crate::theme::{Theme, css};
-use crate::ui;
+use crate::theme::Theme;
+use crate::ui::{self, Pressable};
 
 /// `LIBRARY_CONNECTOR_COUNT`: Google Drive, Dropbox, Zotero and ORCID.
 const AVAILABLE: usize = 4;
@@ -59,6 +59,8 @@ pub struct Connectors {
     pub openrouter_testing: bool,
     pub openrouter_result: Option<(bool, String)>,
     pub openrouter_confirm: bool,
+    /// The service being connected in the guided modal, and its step.
+    pub flow: Option<(Which, usize)>,
 }
 
 /// The saved provider with an OpenRouter endpoint and whether its key is stored.
@@ -118,11 +120,11 @@ fn disconnect_openrouter(app: &mut App) {
 
 /// `setupPuter`: the saved Puter provider made active, else the row the web creates; then Assistant.
 fn setup_puter(app: &mut App) {
+    app.settings.tab = crate::settings::Tab::Assistant;
     match puter(app).map(|(p, _)| p.id.clone()) {
         Some(id) => crate::settings::activate(app, id),
-        None => crate::settings::choose_preset(app, "puter"),
+        None => crate::provider_setup::start(app, "puter"),
     }
-    app.settings.tab = crate::settings::Tab::Assistant;
 }
 
 fn openrouter_card(app: &App) -> El {
@@ -136,8 +138,6 @@ fn openrouter_card(app: &App) -> El {
             Head {
                 key: "connector-openrouter",
                 name: "OpenRouter",
-                mark: "OR",
-                color: "#6467f2",
                 description: t!("connectors.use_your_own_openrouter_account"),
                 pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
                 link: Some((t!("connectors.account_settings"), "https://openrouter.ai/keys".into())),
@@ -252,8 +252,6 @@ fn puter_card(app: &App) -> El {
             Head {
                 key: "connector-puter",
                 name: "Puter",
-                mark: "P",
-                color: "#6d5dfc",
                 description: t!("connectors.use_500_models_through_your"),
                 pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
                 link: Some((t!("connectors.userpays_model"), "https://docs.puter.com/user-pays-model/".into())),
@@ -305,13 +303,7 @@ fn puter_card(app: &App) -> El {
     )
 }
 
-impl Connectors {
-    pub fn connected(&self) -> usize {
-        usize::from(self.dropbox.status.as_ref().is_some_and(|s| s.connected))
-            + usize::from(self.orcid.status.as_ref().is_some_and(|s| s.connected))
-            + usize::from(self.zotero.status.as_ref().is_some_and(|s| s.connected))
-    }
-}
+impl Connectors {}
 
 /// Runs `work` on the backend runtime, not its worker: a sign-in waits on the browser.
 pub(crate) fn spawn<F, T>(
@@ -601,8 +593,6 @@ fn open(app: &mut App, tx: &mut Tx, url: &str) {
 struct Head<'a> {
     key: &'a str,
     name: &'a str,
-    mark: &'a str,
-    color: &'a str,
     description: &'a str,
     pill: (&'a str, bool),
     link: Option<(&'a str, String)>,
@@ -617,16 +607,7 @@ fn header(t: &Theme, h: Head) -> El {
         .w_full()
         .gap(12.0)
         .center_y()
-        .child(
-            col()
-                .w(36.0)
-                .h(36.0)
-                .radius(8.0)
-                .center()
-                .fill(css(h.color).unwrap_or(t.accent))
-                .child(text(h.mark.to_string()).font(ui::LABEL).color(rune::Color::WHITE))
-                .a11y_hidden(),
-        )
+        .child(crate::brands::mark(t, crate::brands::which(h.key), h.name, 36.0))
         .child(
             col()
                 .grow(1.0)
@@ -729,8 +710,6 @@ fn dropbox_card(t: &Theme, c: &Card<DropboxStatus>) -> El {
             Head {
                 key: "connector-dropbox",
                 name: "Dropbox",
-                mark: "D",
-                color: "#0061fe",
                 description: t!("connectors.back_up_the_library_and"),
                 pill: (
                     if s.connected { t!("connectors.connected") } else { t!("connectors.not_connected") },
@@ -778,8 +757,6 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
             Head {
                 key: "connector-orcid",
                 name: "ORCID",
-                mark: "iD",
-                color: "#6f8f1f",
                 description: t!("connectors.link_your_author_identity_and"),
                 pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
                 link: Some((t!("connectors.orcid_record"), record.clone())),
@@ -833,8 +810,6 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
         Head {
             key: "connector-zotero",
             name: "Zotero",
-            mark: "Z",
-            color: "#cc2936",
             description: t!("connectors.pull_references_and_citations_straight"),
             pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
             link: Some((t!("connectors.create_api_key"), "https://www.zotero.org/settings/keys/new".into())),
@@ -965,72 +940,264 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
         .child(outcome(t, "zotero", card))
 }
 
-fn drive_card(t: &Theme) -> El {
-    shell(t, "connector-drive", false)
-        .child(header(
-            t,
-            Head {
-                key: "connector-drive",
-                name: "Google Drive",
-                mark: "G",
-                color: "#1a73e8",
-                description: t!("connectors.import_and_export_documents_without"),
-                pill: (t!("connectors.drive_available"), false),
-                link: None,
-            },
-        ))
+fn is_connected(app: &App, which: Which) -> bool {
+    let c = &app.connectors;
+    match which {
+        Which::Dropbox => c.dropbox.status.as_ref().is_some_and(|s| s.connected),
+        Which::Orcid => c.orcid.status.as_ref().is_some_and(|s| s.connected),
+        Which::Zotero => c.zotero.status.as_ref().is_some_and(|s| s.connected),
+    }
+}
+
+fn about(which: Which) -> (&'static str, &'static str, &'static str, [&'static str; 3]) {
+    match which {
+        Which::Dropbox => (
+            "Dropbox",
+            "dropbox",
+            "Back up your library to your own Dropbox.",
+            [
+                "kahku asks Dropbox for access to one app folder, nothing else.",
+                "You sign in on Dropbox's own page in your browser.",
+                "The token stays in the system keychain on this computer.",
+            ],
+        ),
+        Which::Orcid => (
+            "ORCID",
+            "orcid",
+            "Link your author identity and cite your own work.",
+            [
+                "kahku reads your public ORCID record: your name, iD and works.",
+                "You sign in on ORCID's page in your browser.",
+                "The token stays in the system keychain on this computer.",
+            ],
+        ),
+        Which::Zotero => (
+            "Zotero",
+            "zotero",
+            "Search your Zotero library and cite from it while you write.",
+            [
+                "kahku reads your library's items and collections. It does not change them.",
+                "You need a Zotero API key, made on zotero.org under Settings, Security.",
+                "The key stays in the system keychain on this computer.",
+            ],
+        ),
+    }
+}
+
+fn open_flow(app: &mut App, which: Which) {
+    let step = if is_connected(app, which) { 2 } else { 0 };
+    app.connectors.flow = Some((which, step));
+}
+
+fn flow_close(app: &mut App) {
+    app.connectors.flow = None;
+}
+
+fn flow_back(app: &mut App) {
+    if let Some((_, step)) = app.connectors.flow.as_mut() {
+        *step = step.saturating_sub(1);
+    }
+}
+
+fn flow_goto(app: &mut App, i: usize) {
+    let Some((which, _)) = app.connectors.flow else { return };
+    let i = if i == 2 && !is_connected(app, which) { 1 } else { i };
+    app.connectors.flow = Some((which, i.min(2)));
+}
+
+fn flow_next(app: &mut App) {
+    let Some((which, step)) = app.connectors.flow else { return };
+    match step {
+        0 => app.connectors.flow = Some((which, 1)),
+        1 if !is_connected(app, which) => app.toast("Connect it first, or press Cancel to leave it for now.", true),
+        1 => app.connectors.flow = Some((which, 2)),
+        _ => app.connectors.flow = None,
+    }
+}
+
+/// Connecting a service, step by step: what it is for, connecting it, then its status.
+pub fn modal(app: &App, k: &Kit) -> Option<El> {
+    let (which, step) = app.connectors.flow?;
+    let t = &app.theme;
+    let c = &app.connectors;
+    let (name, brand, blurb, points) = about(which);
+    let card = || match which {
+        Which::Dropbox => dropbox_card(t, &c.dropbox),
+        Which::Orcid => orcid_card(t, &c.orcid),
+        Which::Zotero => zotero_card(t, k, c),
+    };
+    let body = match step {
+        0 => {
+            let mut list = col().key("connector-flow-about").w_full().gap(10.0);
+            for p in points {
+                list = list.child(
+                    row()
+                        .w_full()
+                        .gap(10.0)
+                        .child(rune::icon(&crate::icons::CHECK, 15.0).color(t.publish).a11y_hidden())
+                        .child(text(p).font(ui::BODY).color(t.text2).wrap().grow(1.0).min_w(0.0)),
+                );
+            }
+            list
+        }
+        1 => card(),
+        _ => col()
+            .w_full()
+            .gap(12.0)
+            .child(
+                row()
+                    .gap(10.0)
+                    .center_y()
+                    .child(rune::icon(&crate::icons::CHECK, 18.0).color(t.publish).a11y_hidden())
+                    .child(text(format!("{name} is connected")).font(ui::LABEL).color(t.text1)),
+            )
+            .child(card()),
+    };
+    Some(crate::guided::view(
+        t,
+        crate::guided::Wizard {
+            key: "connector-flow",
+            title: name.into(),
+            subtitle: blurb.into(),
+            mark: crate::brands::mark(t, Some(brand), name, 44.0),
+            steps: &["About", "Connect", "Done"],
+            at: step,
+            busy: false,
+            finish: "Done",
+            free: is_connected(app, which),
+            width: 600.0,
+        },
+        body,
+        None,
+        crate::guided::Actions { back: flow_back, next: flow_next, close: flow_close, goto: flow_goto },
+    ))
+}
+
+type Service = (Which, &'static str, &'static str, fn(&mut App));
+
+fn add_tile(t: &Theme, key: &str, brand: &'static str, name: &str, note: &str, open: Option<fn(&mut App)>) -> El {
+    let mut tile = row()
+        .key(key.to_string())
+        .role("button")
+        .label(format!("Connect {name}"))
+        .w(232.0)
+        .min_h(64.0)
+        .padding(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(12.0)
+        .fill(t.main)
+        .border(1.0, t.border)
+        .child(crate::brands::mark(t, Some(brand), name, 36.0))
         .child(
-            row()
-                .w_full()
-                .center_y()
-                .justify_between()
-                .child(text(t!("connectors.setup_required")).font(ui::SMALL).color(t.text3))
-                .child(link(t, "drive-open", t!("connectors.open_google_drive"), "https://drive.google.com".into())),
-        )
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .a11y_hidden()
+                .child(text(name.to_string()).font(ui::LABEL).color(t.text1).truncate())
+                .child(text(note.to_string()).font(ui::SMALL).color(t.text3).truncate()),
+        );
+    if let Some(open) = open {
+        tile = tile
+            .focusable(true)
+            .hover_border(t.border_strong)
+            .hover_scale(1.02)
+            .press_scale(0.98)
+            .focus_ring(2.0, 1.0, t.focus)
+            .pressable_app(move |app: &mut App| open(app))
+            .child(rune::icon(&crate::icons::PLUS, 14.0).color(t.text3).a11y_hidden());
+    } else {
+        tile = tile.disabled(true).opacity(0.6);
+    }
+    tile
 }
 
 pub fn tab(app: &App, k: &Kit) -> El {
     let t = &app.theme;
     let c = &app.connectors;
-    col()
-        .key("connectors")
-        .w_full()
-        .gap(16.0)
-        .child(
-            row()
-                .key("connector-summary")
-                .gap(6.0)
-                .child(
-                    text(tp!(
-                        "connectors.connected",
-                        c.connected()
-                            + usize::from(openrouter(app).is_some_and(|(_, k)| k))
-                            + usize::from(puter(app).is_some_and(|(_, k)| k))
-                    ))
-                    .font(ui::LABEL)
-                    .color(t.text1),
-                )
-                .child(text(t!("connectors.available", n = AVAILABLE)).font(ui::SMALL).color(t.text3)),
-        )
-        .child(
-            col()
-                .gap(4.0)
-                .child(text(t!("connectors.model_accounts")).font(ui::LABEL).color(t.text1))
-                .child(text(t!("connectors.accounts_that_carry_your_own")).font(ui::SMALL).color(t.text3)),
-        )
-        .child(openrouter_card(app))
-        .child(puter_card(app))
-        .child(
-            col()
-                .gap(4.0)
-                .child(text(t!("connectors.library_and_research")).font(ui::LABEL).color(t.text1))
-                .child(text(t!("connectors.services_that_provide_data_or")).font(ui::SMALL).color(t.text3)),
-        )
-        .child(drive_card(t))
-        .child(dropbox_card(t, &c.dropbox))
-        .child(zotero_card(t, k, c))
-        .child(orcid_card(t, &c.orcid))
-        .child(el())
+    let openrouter_on = openrouter(app).is_some_and(|(_, k)| k);
+    let puter_on = puter(app).is_some_and(|(_, k)| k);
+    let mut connected = col().key("connectors-connected").w_full().gap(12.0);
+    let mut count = 0;
+    if openrouter_on {
+        connected = connected.child(openrouter_card(app));
+        count += 1;
+    }
+    if puter_on {
+        connected = connected.child(puter_card(app));
+        count += 1;
+    }
+    for which in [Which::Dropbox, Which::Zotero, Which::Orcid] {
+        if is_connected(app, which) {
+            count += 1;
+            connected = connected.child(match which {
+                Which::Dropbox => dropbox_card(t, &c.dropbox),
+                Which::Orcid => orcid_card(t, &c.orcid),
+                Which::Zotero => zotero_card(t, k, c),
+            });
+        }
+    }
+    let mut tiles = row().key("connector-tiles").role("group").label("Add a connector").w_full().gap(10.0).flex_wrap();
+    if !openrouter_on {
+        tiles = tiles.child(add_tile(
+            t,
+            "connector-add-openrouter",
+            "openrouter",
+            "OpenRouter",
+            "Hundreds of models, one account",
+            Some(|app: &mut App| {
+                app.settings.tab = crate::settings::Tab::Assistant;
+                crate::provider_setup::start(app, "openrouter");
+            }),
+        ));
+    }
+    if !puter_on {
+        tiles = tiles.child(add_tile(
+            t,
+            "connector-add-puter",
+            "puter",
+            "Puter",
+            "Models through your Puter account",
+            Some(setup_puter),
+        ));
+    }
+    let services: [Service; 3] = [
+        (Which::Dropbox, "connector-add-dropbox", "Back up your library", |app| open_flow(app, Which::Dropbox)),
+        (Which::Zotero, "connector-add-zotero", "Cite from your library", |app| open_flow(app, Which::Zotero)),
+        (Which::Orcid, "connector-add-orcid", "Your author identity", |app| open_flow(app, Which::Orcid)),
+    ];
+    for (which, key, note, open) in services {
+        if !is_connected(app, which) {
+            let (name, brand, ..) = about(which);
+            tiles = tiles.child(add_tile(t, key, brand, name, note, Some(open)));
+        }
+    }
+    tiles = tiles.child(add_tile(t, "connector-add-drive", "drive", "Google Drive", "Coming soon", None));
+    let mut page = col().key("connectors").w_full().gap(24.0).child(
+        row()
+            .key("connector-summary")
+            .gap(6.0)
+            .child(text(tp!("connectors.connected", count)).font(ui::LABEL).color(t.text1))
+            .child(text(t!("connectors.available", n = AVAILABLE)).font(ui::SMALL).color(t.text3)),
+    );
+    if count > 0 {
+        page = page.child(crate::settings::section(t, "Connected", connected));
+    }
+    page.child(crate::settings::section(
+        t,
+        "Add a connector",
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(
+                text("Each one walks you through connecting it. Keys and tokens stay in the system keychain.")
+                    .font(ui::SMALL)
+                    .color(t.text3)
+                    .wrap(),
+            )
+            .child(tiles),
+    ))
 }
 
 impl App {

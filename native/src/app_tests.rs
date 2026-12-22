@@ -17,6 +17,7 @@ pub(crate) struct Harness {
 
 impl Harness {
     pub(crate) fn new(dir: &std::path::Path, seed: bool) -> Harness {
+        quill_core::secrets::use_memory_store();
         Self::with(App::open(Ok(dir.to_path_buf()), seed, false))
     }
 
@@ -1430,33 +1431,41 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
         let c = &a.connectors;
         c.dropbox.status.is_some() && c.orcid.status.is_some() && c.zotero.status.is_some()
     });
-    assert_eq!(h.rt.state.connectors.connected(), 0, "nothing stored in a new library");
     for key in [
         "connector-summary",
-        "connector-drive",
-        "connector-dropbox",
-        "connector-zotero",
-        "connector-orcid",
-        "zotero-form",
+        "connector-add-openrouter",
+        "connector-add-puter",
+        "connector-add-dropbox",
+        "connector-add-zotero",
+        "connector-add-orcid",
+        "connector-add-drive",
     ] {
         assert!(h.rt.find(key).is_some(), "{key}");
     }
+    assert!(h.rt.find("connector-dropbox").is_none(), "nothing connected, so no status cards");
 
-    h.rt.update(|_, tx| tx.scroll_into_view("dropbox-connect"));
-    h.step(1.0 / 60.0);
+    h.click("connector-add-dropbox");
+    assert_eq!(h.rt.state.connectors.flow.map(|f| f.1), Some(0), "the setup starts with what it is for");
+    h.click("connector-flow-next");
     h.click("dropbox-connect");
     h.until("Dropbox to refuse", |a| a.connectors.dropbox.error.is_some() && a.connectors.dropbox.busy.is_none());
-    h.rt.update(|_, tx| tx.scroll_into_view("orcid-connect"));
-    h.step(1.0 / 60.0);
-    h.click("orcid-connect");
-    h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
-    assert!(h.rt.find("dropbox-error").is_some() && h.rt.find("orcid-error").is_some());
+    assert!(h.rt.find("dropbox-error").is_some());
     let dropbox = h.rt.state.connectors.dropbox.error.clone().unwrap_or_default();
     assert!(dropbox.contains("QUILL_DROPBOX_APP_KEY"), "the configuration it needs: {dropbox}");
-    assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
+    h.click("connector-flow-next");
+    assert_eq!(h.rt.state.connectors.flow.map(|f| f.1), Some(1), "it cannot finish before it is connected");
+    h.click("connector-flow-close");
 
-    h.rt.update(|_, tx| tx.scroll_into_view("zotero-connect"));
-    h.step(1.0 / 60.0);
+    h.click("connector-add-orcid");
+    h.click("connector-flow-next");
+    h.click("orcid-connect");
+    h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
+    assert!(h.rt.find("orcid-error").is_some());
+    assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
+    h.click("connector-flow-close");
+
+    h.click("connector-add-zotero");
+    h.click("connector-flow-next");
     h.click("zotero-connect");
     assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("Enter your Zotero API key."));
     h.click("zotero-group");
@@ -1465,11 +1474,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
     h.click("zotero-connect");
     assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some(t!("connectors.a_zotero_group_library_needs")));
     assert!(h.rt.find("zotero-group-id").is_some());
-
-    h.rt.update(|_, tx| tx.scroll_into_view("drive-open"));
-    h.step(1.0 / 60.0);
-    h.click("drive-open");
-    assert_eq!(h.rt.take_url_requests(), vec!["https://drive.google.com".to_string()]);
+    h.click("connector-flow-close");
     drop(dir);
 }
 
@@ -2271,8 +2276,10 @@ fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
     h.type_text("gpt-4o");
     finish_setup(&mut h);
     h.until("my OpenAI row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai"));
-    h.click("activate-groq");
-    h.until("Groq active again", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    assert!(
+        h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active),
+        "a server saved without a key does not take over"
+    );
     h.click("preset-openai");
     finish_setup(&mut h);
     h.until("my OpenAI to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai" && p.is_active));
@@ -2462,12 +2469,12 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
     let label = |h: &Harness, key: &str| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label)
     };
-    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
-    assert_eq!(pill(&h, "connector-puter-pill").as_deref(), Some("Not connected"));
-    assert_eq!(label(&h, "openrouter-connect-cta").as_deref(), Some(t!("connectors.connect_with_openrouter")));
-    assert_eq!(label(&h, "puter-setup").as_deref(), Some("Set up Puter"));
+    assert_eq!(label(&h, "connector-add-openrouter").as_deref(), Some("Connect OpenRouter"));
+    assert_eq!(label(&h, "connector-add-puter").as_deref(), Some("Connect Puter"));
 
-    h.click("puter-setup");
+    h.click("connector-add-puter");
+    assert!(h.rt.state.settings.flow.is_some(), "Set up Puter opens its guided setup");
+    finish_setup(&mut h);
     h.until("Puter to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
     assert_eq!(h.rt.state.settings.tab, crate::settings::Tab::Assistant, "Set up Puter opens Assistant");
     h.click("settings-tab-connectors");
@@ -2503,7 +2510,8 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
     h.until("OpenRouter to read as disconnected", |a| {
         a.settings.providers.iter().any(|(p, key)| p.id == "openrouter" && !key)
     });
-    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("connector-add-openrouter").is_some(), "back to a tile to connect again");
     assert!(h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "openrouter"), "the row stays for a reconnect");
     drop(dir);
 }
@@ -2842,6 +2850,8 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     let (name, tokens) = draft(&h).expect("an editor");
     assert_eq!(name, "Dark copy", "Dark is copied, never edited in place");
     assert_eq!(tokens["--text-3"], "#9ca3af");
+    assert!(h.rt.find("theme-base-night").is_some(), "the first step picks where to start");
+    h.click("theme-flow-next");
     let shown = |h: &Harness| h.rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>();
     assert!(shown(&h).iter().any(|t| t == t!("theme.contrast.ok")));
 
@@ -2856,20 +2866,21 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     let lines = shown(&h);
     assert!(lines.iter().any(|t| t == "Not readable yet"), "{lines:?}");
     assert!(lines.iter().any(|t| t == "--text-3 on --main is 1.79:1, needs 4.5:1"), "the web's sentence: {lines:?}");
-    h.click("theme-save");
+    h.click("theme-flow-next");
     h.step(1.0 / 60.0);
     assert!(
-        draft(&h).is_some() && h.rt.state.settings.themes.iter().all(|t| t.theme_id != "dark-copy"),
-        "an unreadable theme is not saved"
+        h.rt.state.settings.theme_editor.draft.as_ref().is_some_and(|d| d.step == 1),
+        "an unreadable theme cannot go on to be named and saved"
     );
 
     h.click("knob-hex-5");
     h.primary('a');
     h.type_text("#bfbfbf");
+    h.click("theme-flow-next");
     h.click("theme-name");
     h.primary('a');
     h.type_text("Quiet ink");
-    h.click("theme-save");
+    h.click("theme-flow-next");
     h.until("the theme to be saved and chosen", |a| {
         a.settings.settings.as_ref().is_some_and(|s| s.theme == "quiet-ink") && a.settings.theme_editor.draft.is_none()
     });
@@ -4301,9 +4312,10 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::Card), "Add card opens the card modal");
     h.click("card-title");
     h.type_text("Draft the ending");
+    h.click("card-color-2e8a55");
+    h.click("card-dialog-next");
     h.click("card-note");
     h.type_text("Close on the tide turning.");
-    h.click("card-color-2e8a55");
     let png = dir.path().join("tide.png");
     std::fs::write(&png, PIXEL_PNG).expect("picture");
     h.click("card-picture-empty");
@@ -4311,7 +4323,7 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     h.until("the picture in the form", |a| {
         a.card_form.as_ref().and_then(|f| f.image.as_deref()).is_some_and(|s| s.starts_with("data:image/png;base64,"))
     });
-    h.click("card-save");
+    h.click("card-dialog-next");
     let card = |a: &App| {
         a.board
             .as_ref()
@@ -4325,7 +4337,8 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     h.click("card-title");
     h.primary('a');
     h.type_text("Draft the last scene");
-    h.click("card-save");
+    h.click("card-dialog-next");
+    h.click("card-dialog-next");
     h.until("the card renamed in place", |a| {
         a.board.as_ref().is_some_and(|b| {
             b.board.columns[0].cards.iter().any(|k| k.id == made.id && k.title == "Draft the last scene")
@@ -4338,22 +4351,33 @@ fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
     });
 
     h.click("doc-view-notes");
-    h.click("note-title");
+    h.click("note-add");
+    h.click("form-kind-quote");
+    h.click("form-title");
     h.type_text("Moonlit flats");
-    h.click("note-save");
-    h.until("the entry", |a| a.collect.knowledge.iter().any(|k| k.title == "Moonlit flats"));
-    h.click("link-url");
-    h.type_text("https://example.org/tides");
-    h.click("link-save");
+    h.click("note-form-next");
+    h.click("note-form-next");
+    h.until("the entry", |a| a.collect.knowledge.iter().any(|k| k.title == "Moonlit flats" && k.kind == "quote"));
+    h.click("link-add");
+    h.click("form-url");
+    h.type_text("example.org/tides");
+    h.click("link-form-next");
+    h.click("form-body");
+    h.type_text("March numbers");
+    h.click("link-form-next");
+    h.click("link-form-next");
     h.until("the link", |a| a.collect.links.iter().any(|l| l.url == "https://example.org/tides"));
 
     h.click("doc-view-map");
     h.click("map-create-doc");
+    h.click("new-map-next");
+    h.click("new-map-next");
     h.until("the map", |a| a.map_editor.as_ref().is_some_and(|m| !m.map.id.is_empty()));
     h.click("map-add");
     h.click("card-title");
     h.type_text("Low water");
-    h.click("card-save");
+    h.click("card-dialog-next");
+    h.click("card-dialog-next");
     h.until("a second idea", |a| a.collect.maps.iter().any(|m| m.nodes.len() == 2 && m.nodes[1].text == "Low water"));
     drop(h);
 
@@ -4523,12 +4547,16 @@ fn a_writing_style_is_found_from_samples_tuned_and_put_to_use() {
         h.rt.state.styles.draft.as_ref().is_some_and(|d| d.samples.len() == 1 && d.traits["formality"].is_number()),
         "the sample was measured"
     );
+    h.click("style-flow-next");
+    assert!(h.rt.find("style-voice").is_some(), "the voice step shows what was measured");
+    h.click("style-flow-next");
     h.click("style-rule");
     h.type_text("Open with the finding");
     h.key(Key::Enter, Mods::default());
+    h.click("style-flow-next");
     h.click("style-name");
     h.type_text("Plain field notes");
-    h.click("style-save-use");
+    h.click("style-flow-next");
     h.until("the style in the list", |a| a.styles.list.iter().any(|s| s.name == "Plain field notes" && s.active));
     drop(h);
 
@@ -4660,6 +4688,16 @@ fn the_sidebar_folds_to_icons_remembers_it_and_folds_itself_when_narrow() {
 
 /// Presses Continue until the guided provider setup finishes and closes.
 fn finish_setup(h: &mut Harness) {
+    let needs_key =
+        h.rt.state
+            .settings
+            .flow
+            .as_ref()
+            .is_some_and(|f| f.key.text.is_empty() && !crate::settings::local(&f.url.text) && !f.url.text.is_empty());
+    if needs_key && h.rt.find("provider-flow-key").is_some() {
+        h.click("provider-flow-key");
+        h.type_text("sk-synthetic-test");
+    }
     for _ in 0..3 {
         if h.rt.state.settings.flow.as_ref().is_some_and(|f| !f.busy) {
             h.click("provider-flow-next");
@@ -4738,5 +4776,176 @@ fn the_guided_setup_asks_for_what_it_needs_and_steps_back() {
         "saved with its model, not made active"
     );
     assert!(h.rt.state.settings.flow.is_none(), "finishing closes the setup");
+    drop(dir);
+}
+
+#[test]
+fn a_provider_without_a_key_is_saved_but_cannot_be_made_active() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-mistral"));
+    h.step(1.0 / 60.0);
+    h.click("preset-mistral");
+    for _ in 0..3 {
+        h.click("provider-flow-next");
+    }
+    h.until("the setup to close", |a| a.settings.flow.is_none());
+    h.until("Mistral saved", |a| a.settings.providers.iter().any(|(p, _)| p.id == "mistral"));
+    assert!(
+        h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "mistral" && !p.is_active),
+        "no key, so not active"
+    );
+    h.rt.update(|_, tx| tx.scroll_into_view("provider-mistral"));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("activate-mistral").is_none(), "no Use this before it is set up");
+    h.click("finish-mistral");
+    assert!(h.rt.state.settings.flow.is_some(), "Finish setup reopens the setup");
+    h.click("provider-flow-key");
+    h.type_text("sk-synthetic-test");
+    for _ in 0..3 {
+        if h.rt.state.settings.flow.is_some() {
+            h.click("provider-flow-next");
+        }
+    }
+    h.until("Mistral active with its key", |a| {
+        a.settings.providers.iter().any(|(p, k)| p.id == "mistral" && *k && p.is_active)
+    });
+    drop(dir);
+}
+
+#[test]
+fn a_library_is_exported_from_settings_and_restored_from_the_zip_it_made() {
+    use quill_core::workspace;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let files = tempfile::tempdir().expect("files dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the library", |a| a.library.loaded && !a.library.docs.is_empty());
+    h.rt.update(|app, _| {
+        app.run(|ctx| {
+            ctx.block(workspace::save_tag(&ctx.pool, "kept", Some("#336699"))).expect("tag");
+            Box::new(|app: &mut App| crate::library::refresh(app))
+        })
+    });
+    h.until("the tag", |a| a.library.tags.iter().any(|t| t.name == "kept"));
+    crate::local::store(dir.path(), "versions", "d1", &["kept version"]).expect("versions file");
+    let ids = |a: &App| {
+        let mut ids: Vec<String> = a.library.docs.iter().map(|d| d.id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    let (docs, tags) = (ids(&h.rt.state), h.rt.state.library.tags.clone());
+    assert!(docs.len() > 1, "the demo library has several documents");
+
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-system");
+    let zip = files.path().join("kahku-backup-test.zip");
+    h.click("backup-export");
+    assert!(h.rt.file_dialog().is_some(), "Export a backup asks where to save");
+    h.rt.resolve_file_dialog(Some(zip.clone())).expect("the save dialog takes the path");
+    h.until("the backup to be written", |a| zip.exists() && !a.settings.backup.busy);
+    let made = quill_core::backup::inspect(&zip).expect("the app's own backup reads back");
+    assert_eq!(made.counts.documents, docs.len() as u64);
+    assert!(
+        h.rt.state.toasts.iter().any(|t| !t.error && t.text.contains("kahku-backup-test.zip")),
+        "the toast names the file"
+    );
+
+    // Change the library: trash a document, add a tag, lose a file.
+    let doomed = docs[0].clone();
+    h.rt.update(|app, _| crate::library::trash(app, doomed.clone()));
+    h.rt.update(|app, _| {
+        app.run(|ctx| {
+            ctx.block(workspace::save_tag(&ctx.pool, "extra", None)).expect("tag");
+            Box::new(|app: &mut App| crate::library::refresh(app))
+        })
+    });
+    h.until("the changes", |a| a.library.trashed.len() == 1 && a.library.tags.iter().any(|t| t.name == "extra"));
+    std::fs::remove_file(dir.path().join("versions").join("d1.json")).expect("remove");
+
+    h.click("backup-restore");
+    assert!(h.rt.file_dialog().is_some(), "Restore asks for a backup");
+    h.rt.resolve_file_dialog(Some(zip.clone())).expect("the open dialog takes the path");
+    h.until("the backup to be read", |a| a.settings.backup.pending.is_some());
+    assert!(h.rt.find("backup-restore-confirm").is_some(), "restoring asks first");
+    assert_eq!(ids(&h.rt.state).len(), docs.len() - 1, "reading a backup changes nothing");
+    h.click("backup-restore-confirm");
+    h.until("the library to come back", |a| {
+        !a.settings.backup.busy && ids(a) == docs && a.library.trashed.is_empty() && a.library.tags == tags
+    });
+    assert!(
+        h.rt.state.toasts.iter().any(|t| !t.error && t.text.starts_with("Restored ")),
+        "{:?}",
+        describe(&h.rt.state)
+    );
+    assert!(dir.path().join("versions").join("d1.json").exists(), "the files come back too");
+    let saved: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
+        .expect("backups folder")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    let before = quill_core::backup::inspect(&saved[0]).expect("the safety backup reads back");
+    assert_eq!(before.counts.documents, docs.len() as u64 - 1, "it holds the library as it was before the restore");
+    drop(dir);
+}
+
+#[test]
+fn a_map_is_made_step_by_step_previewed_and_deleted_after_asking() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("nav-maps");
+    h.click("map-new");
+    h.click("new-map-next");
+    assert_eq!(h.rt.state.collect.new_map.as_ref().map(|n| n.step), Some(0), "a map needs a name");
+    h.click("new-map-name");
+    h.type_text("Tidal light");
+    h.click("new-map-next");
+    h.click("new-map-branches");
+    h.type_text("Timing");
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Birds");
+    h.click("new-map-next");
+    h.until("the map saved with its ideas", |a| {
+        a.collect.maps.iter().any(|m| m.title == "Tidal light" && m.nodes.len() == 3)
+    });
+    h.click("map-back");
+    let id = h.rt.state.collect.maps[0].id.clone();
+    h.click(&format!("map-{id}"));
+    assert!(
+        matches!(&h.rt.state.dialog, crate::dialogs::Dialog::MapPreview { id: shown, .. } if *shown == id),
+        "a click previews"
+    );
+    assert!(h.rt.find("map-preview-ideas").is_some());
+    h.click("map-delete");
+    assert!(h.rt.find("map-delete-confirm").is_some(), "deleting asks first");
+    h.click("map-delete-cancel");
+    assert!(h.rt.state.collect.maps.iter().any(|m| m.id == id));
+    h.click("map-delete");
+    h.click("map-delete-yes");
+    h.until("the map gone", |a| a.collect.loaded && a.collect.maps.is_empty());
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
+    drop(dir);
+}
+
+#[test]
+fn a_link_needs_an_address_and_gains_a_scheme() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("nav-links");
+    h.click("link-add");
+    h.click("link-form-next");
+    assert_eq!(h.rt.state.collect.form.as_ref().map(|f| f.step), Some(0), "no address, no next step");
+    h.click("form-url");
+    h.type_text("example.org/tides");
+    h.click("link-form-next");
+    h.click("link-form-next");
+    assert!(h.rt.find("form-review").is_some(), "a review before saving");
+    h.click("link-form-next");
+    h.until("the link saved", |a| a.collect.links.iter().any(|l| l.url == "https://example.org/tides"));
+    let id = h.rt.state.collect.links[0].id.clone();
+    h.click(&format!("link-edit-{id}"));
+    assert_eq!(h.rt.state.collect.form.as_ref().and_then(|f| f.editing.clone()), Some(id), "edit opens the same modal");
     drop(dir);
 }

@@ -1,5 +1,5 @@
-//! Model providers' own logos, from Lobe Icons (MIT, see assets/brands), each on a tile in
-//! the provider's colour. Puter has no logo in that set, so it keeps a lettered tile.
+//! Providers' and services' own logos (credited in assets/brands), each on a tile in the
+//! brand's colour. Puter has no published logo there, so it keeps a lettered tile.
 
 use rune::{Color, El, row, text};
 
@@ -12,6 +12,10 @@ pub static DEEPSEEK: rune::Icon = rune::Icon::svg("brand:deepseek", include_str!
 pub static MISTRAL: rune::Icon = rune::Icon::svg("brand:mistral", include_str!("../assets/brands/mistral.svg"));
 pub static OPENROUTER: rune::Icon =
     rune::Icon::svg("brand:openrouter", include_str!("../assets/brands/openrouter.svg"));
+pub static DROPBOX: rune::Icon = rune::Icon::svg("brand:dropbox", include_str!("../assets/brands/dropbox.svg"));
+pub static ZOTERO: rune::Icon = rune::Icon::svg("brand:zotero", include_str!("../assets/brands/zotero.svg"));
+pub static ORCID: rune::Icon = rune::Icon::svg("brand:orcid", include_str!("../assets/brands/orcid.svg"));
+pub static DRIVE: rune::Icon = rune::Icon::svg("brand:drive", include_str!("../assets/brands/googledrive.svg"));
 pub static OLLAMA: rune::Icon = rune::Icon::svg("brand:ollama", include_str!("../assets/brands/ollama.svg"));
 
 /// The provider a preset key, a provider id or an address belongs to.
@@ -26,6 +30,10 @@ pub fn which(hint: &str) -> Option<&'static str> {
         ("puter", "puter"),
         ("ollama", "ollama"),
         ("11434", "ollama"),
+        ("dropbox", "dropbox"),
+        ("zotero", "zotero"),
+        ("orcid", "orcid"),
+        ("drive", "drive"),
     ]
     .into_iter()
     .find(|(needle, _)| h.contains(needle))
@@ -51,6 +59,10 @@ pub fn mark(t: &Theme, brand: Option<&str>, name: &str, size: f32) -> El {
             Some(if t.dark { hex("#111111") } else { Color::WHITE }),
         ),
         Some("puter") => (hex("#3b54d6"), None, None),
+        Some("dropbox") => (hex("#0061fe"), Some(&DROPBOX), Some(Color::WHITE)),
+        Some("zotero") => (hex("#cc2936"), Some(&ZOTERO), Some(Color::WHITE)),
+        Some("orcid") => (hex("#a6ce39"), Some(&ORCID), Some(Color::WHITE)),
+        Some("drive") => (hex("#1fa463"), Some(&DRIVE), Some(Color::WHITE)),
         _ => (hex("#6d4ee6"), None, None),
     };
     let face = match logo {

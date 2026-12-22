@@ -211,14 +211,7 @@ fn column_view(app: &App, column: &workspace::Column, c: usize, last: usize) -> 
                         .px(8.0)
                         .radius(9.0)
                         .fill(t.main),
-                )
-                .child(ui::icon_button(
-                    t,
-                    &format!("board-add-{c}"),
-                    &crate::icons::PLUS,
-                    &format!("Add a card to {}", column.title),
-                    move |app, _| crate::cards::new_card(app, c),
-                )),
+                ),
         )
         .child(cards)
         .child(

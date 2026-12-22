@@ -48,7 +48,12 @@ pub struct SecretStatus {
 /// happened to hand over, and the app then fails to authenticate against a
 /// vendor using a string like `sk-from-env`. The in-memory store keeps the
 /// value inside the entry that wrote it, so nothing reaches the platform.
-#[cfg(test)]
+/// The same in-memory store, for the test suites of apps built on this crate.
+#[doc(hidden)]
+pub fn use_memory_store() {
+    use_mock_credential_store();
+}
+
 fn use_mock_credential_store() {
     static INSTALL: std::sync::Once = std::sync::Once::new();
     INSTALL.call_once(|| {

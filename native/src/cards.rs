@@ -2,7 +2,7 @@
 //! notes, link, colour and a picture. Pictures are read into data URLs, as pictures in a
 //! document are, so a board or map carries them with it.
 
-use rune::{Color, El, FileDialogOptions, FileDialogResult, TextEdit, Tx, col, el, row, text};
+use rune::{El, FileDialogOptions, FileDialogResult, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Kit, TextArea, TextInput};
 
 use crate::app::App;
@@ -25,6 +25,7 @@ pub enum Target {
 
 pub struct Form {
     pub target: Target,
+    pub step: usize,
     pub title: TextEdit,
     pub note: TextEdit,
     pub url: TextEdit,
@@ -36,6 +37,7 @@ impl Form {
     fn new(target: Target) -> Form {
         Form {
             target,
+            step: 0,
             title: TextEdit::new(""),
             note: TextEdit::new(""),
             url: TextEdit::new(""),
@@ -63,6 +65,7 @@ pub fn edit_card(app: &mut App, id: &str) {
     };
     app.card_form = Some(Form {
         target: Target::Card { column, id: Some(card.id) },
+        step: 0,
         title: TextEdit::new(&card.title),
         note: TextEdit::new(&card.note),
         url: TextEdit::new(&card.url),
@@ -83,6 +86,7 @@ pub fn edit_idea(app: &mut App, id: &str) {
     };
     app.card_form = Some(Form {
         target: Target::Idea { id: Some(node.id), parent: node.parent },
+        step: 0,
         title: TextEdit::new(&node.text),
         note: TextEdit::new(&node.note),
         url: TextEdit::new(""),
@@ -275,6 +279,31 @@ fn picture_field(app: &App, form: &Form) -> El {
     }
 }
 
+fn step_next(app: &mut App) {
+    let Some(f) = app.card_form.as_mut() else { return };
+    if f.step == 0 {
+        if f.title.text.trim().is_empty() {
+            app.toast("Give it a title first", true);
+            return;
+        }
+        f.step = 1;
+        return;
+    }
+    save(app);
+}
+
+fn step_back(app: &mut App) {
+    if let Some(f) = app.card_form.as_mut() {
+        f.step = 0;
+    }
+}
+
+fn step_goto(app: &mut App, i: usize) {
+    if let Some(f) = app.card_form.as_mut() {
+        f.step = i.min(1);
+    }
+}
+
 pub fn view(app: &App) -> Option<El> {
     let form = app.card_form.as_ref()?;
     let t = &app.theme;
@@ -283,27 +312,44 @@ pub fn view(app: &App) -> Option<El> {
         Target::Card { id, .. } => (true, id.is_some()),
         Target::Idea { id, .. } => (false, id.is_some()),
     };
-    let heading = match (card, editing) {
-        (true, false) => "New card",
-        (true, true) => "Card",
-        (false, false) => "New idea",
-        (false, true) => "Idea",
+    let named = form.title.text.trim().to_string();
+    let heading = match (card, editing, named.is_empty()) {
+        (_, _, false) => named,
+        (true, false, true) => "New card".into(),
+        (true, true, true) => "Card".into(),
+        (false, false, true) => "New idea".into(),
+        (false, true, true) => "Idea".into(),
     };
     let accent = form.color.as_deref().and_then(crate::theme::css).unwrap_or(t.accent);
-    let mut body = col()
-        .key("card-form")
-        .w_full()
-        .gap(14.0)
-        .child(
-            TextInput::new(&form.title)
-                .placeholder(if card { "What is this card about?" } else { "The idea, in a few words" })
-                .label("Title")
-                .on_edit(|app: &mut App| &mut app.card_form.as_mut().expect("form").title)
-                .on_submit(|app: &mut App, _| save(app))
-                .build(&k)
-                .key("card-title"),
-        )
-        .child(
+    let body = if form.step == 0 {
+        col()
+            .key("card-form")
+            .w_full()
+            .gap(16.0)
+            .child(crate::guided::labelled(
+                t,
+                "Title",
+                None,
+                TextInput::new(&form.title)
+                    .placeholder(if card { "What is this card about?" } else { "The idea, in a few words" })
+                    .label("Title")
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.card_form.as_mut().expect("form").title)
+                    .on_submit(|app: &mut App, _| step_next(app))
+                    .build(&k)
+                    .key("card-title"),
+            ))
+            .child(crate::guided::labelled(
+                t,
+                "Colour",
+                Some("Helps it stand out at a glance."),
+                swatches(t, form.color.as_deref()),
+            ))
+    } else {
+        let mut b = col().key("card-form").w_full().gap(16.0).child(crate::guided::labelled(
+            t,
+            "Notes",
+            None,
             TextArea::new(&form.note)
                 .placeholder("Notes, a quote, what to look into")
                 .label("Notes")
@@ -312,81 +358,52 @@ pub fn view(app: &App) -> Option<El> {
                 .on_edit(|app: &mut App| &mut app.card_form.as_mut().expect("form").note)
                 .build(&k)
                 .key("card-note"),
-        );
-    if card {
-        body = body.child(
-            TextInput::new(&form.url)
-                .placeholder("https:// (optional)")
-                .label("Link")
-                .on_edit(|app: &mut App| &mut app.card_form.as_mut().expect("form").url)
-                .build(&k)
-                .key("card-url"),
-        );
-    }
-    body = body
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .child(text("Colour").font(ui::SMALL).color(t.text2).w(56.0))
-                .child(swatches(t, form.color.as_deref())),
-        )
-        .child(picture_field(app, form))
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .pt(4.0)
-                .children(editing.then(|| {
-                    ui::button(t, "card-remove", if card { "Remove card" } else { "Remove idea" }, |app, _| remove(app))
-                }))
-                .child(el().grow(1.0))
-                .child(ui::button(t, "card-cancel", "Cancel", |app, _| close(app)))
-                .child(ui::primary(
-                    t,
-                    "card-save",
-                    if editing {
-                        "Save"
-                    } else if card {
-                        "Add card"
-                    } else {
-                        "Add idea"
-                    },
-                    |app, _| save(app),
-                )),
-        );
-    let panel = col()
-        .key("card-dialog")
-        .role("dialog")
-        .label(heading)
-        .w(540.0)
-        .max_h(760.0)
-        .radius(14.0)
-        .fill(t.main)
-        .border(1.0, t.border_strong)
-        .shadow(8.0, 32.0, Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
-        .clip_rounded(14.0)
-        .modal(true, close_on_escape)
-        .child(el().w_full().h(6.0).fill(accent).a11y_hidden())
-        .child(
-            col()
-                .w_full()
-                .padding(24.0)
-                .gap(16.0)
-                .scroll(rune::ScrollSpec { stick_bottom: false })
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(text(heading).font(ui::HEADING).color(t.text1).grow(1.0))
-                        .child(ui::icon_button(t, "card-close", &crate::icons::X, "Close", |app, _| close(app))),
-                )
-                .child(body),
-        );
-    Some(col().key("card-scrim").absolute(0.0, 0.0).w_full().h_full().center().fill(t.scrim).child(panel))
-}
-
-fn close_on_escape(app: &mut App) {
-    close(app);
+        ));
+        if card {
+            b = b.child(crate::guided::labelled(
+                t,
+                "Link",
+                None,
+                TextInput::new(&form.url)
+                    .placeholder("https:// (optional)")
+                    .label("Link")
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.card_form.as_mut().expect("form").url)
+                    .build(&k)
+                    .key("card-url"),
+            ));
+        }
+        b.child(crate::guided::labelled(
+            t,
+            "Picture",
+            Some("A mood board shot, a sketch, a screenshot."),
+            picture_field(app, form),
+        ))
+    };
+    let remove = editing
+        .then(|| ui::button(t, "card-remove", if card { "Remove card" } else { "Remove idea" }, |app, _| remove(app)));
+    Some(crate::guided::view(
+        t,
+        crate::guided::Wizard {
+            key: "card-dialog",
+            title: heading,
+            subtitle: if card { "A card on this document's board.".into() } else { "An idea on the map.".into() },
+            mark: crate::guided::icon_mark(t, if card { &crate::icons::BOARD } else { &crate::icons::MAP }, accent),
+            steps: &[if card { "Card" } else { "Idea" }, "Details"],
+            at: form.step,
+            busy: false,
+            finish: if editing {
+                "Save"
+            } else if card {
+                "Add card"
+            } else {
+                "Add idea"
+            },
+            free: editing,
+            width: 540.0,
+        },
+        body,
+        remove,
+        crate::guided::Actions { back: step_back, next: step_next, close, goto: step_goto },
+    ))
 }

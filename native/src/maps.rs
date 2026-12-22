@@ -4,9 +4,10 @@
 
 use quill_core::workspace::{self, MindMap};
 use rune::{El, TextEdit, col, el, row, text};
-use rune_kit::{Kit, TextInput};
+use rune_kit::{Kit, TextArea, TextInput};
 
 use crate::app::App;
+use crate::dialogs::Dialog;
 use crate::theme::Theme;
 use crate::ui::{self, Pressable};
 
@@ -53,12 +54,293 @@ pub fn open(app: &mut App, map: MindMap) {
 
 /// Starts a new map, for `document` when one is given, and opens it.
 pub fn create(app: &mut App, document: Option<String>) {
+    start_new(app, document);
+}
+
+pub struct NewMap {
+    pub step: usize,
+    pub document: Option<String>,
+    pub title: TextEdit,
+    pub center: TextEdit,
+    pub branches: TextEdit,
+}
+
+fn start_new(app: &mut App, document: Option<String>) {
     let title = match &document {
         Some(id) => app.library.docs.iter().find(|d| &d.id == id).map(|d| d.title.clone()).unwrap_or_default(),
-        None => "Untitled map".into(),
+        None => String::new(),
     };
-    open(app, MindMap::starter(&title, document));
+    app.collect.new_map = Some(NewMap {
+        step: 0,
+        document,
+        center: TextEdit::new(&title),
+        title: TextEdit::new(&title),
+        branches: TextEdit::new(""),
+    });
+}
+
+fn new_close(app: &mut App) {
+    app.collect.new_map = None;
+}
+
+fn new_back(app: &mut App) {
+    if let Some(n) = app.collect.new_map.as_mut() {
+        n.step = n.step.saturating_sub(1);
+    }
+}
+
+fn new_goto(_: &mut App, _: usize) {}
+
+fn new_next(app: &mut App) {
+    let Some(n) = app.collect.new_map.as_mut() else { return };
+    if n.step == 0 {
+        if n.title.text.trim().is_empty() {
+            app.toast("Give the map a name first", true);
+            return;
+        }
+        if n.center.text.trim().is_empty() {
+            n.center = TextEdit::new(n.title.text.trim());
+        }
+        n.step = 1;
+        return;
+    }
+    let Some(n) = app.collect.new_map.take() else { return };
+    let mut map = MindMap::starter(n.center.text.trim(), n.document);
+    map.title = n.title.text.trim().to_string();
+    let root = map.nodes[0].id.clone();
+    for idea in n.branches.text.lines().map(str::trim).filter(|l| !l.is_empty()).take(12) {
+        map.branch(&root, idea);
+    }
+    open(app, map);
     save(app);
+}
+
+pub fn new_view(app: &App) -> Option<El> {
+    let n = app.collect.new_map.as_ref()?;
+    let t = &app.theme;
+    let k = Kit::neutral(t.dark).with_fill_fields(true);
+    let body = if n.step == 0 {
+        col()
+            .w_full()
+            .gap(16.0)
+            .child(crate::guided::labelled(
+                t,
+                "Name",
+                Some("What the map is about."),
+                TextInput::new(&n.title)
+                    .label("Name")
+                    .placeholder("e.g. Tidal light")
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.collect.new_map.as_mut().expect("new map").title)
+                    .on_submit(|app: &mut App, _| new_next(app))
+                    .build(&k)
+                    .key("new-map-name"),
+            ))
+            .child(crate::guided::labelled(
+                t,
+                "Central idea",
+                Some("The idea in the middle. The name is used if you leave it empty."),
+                TextInput::new(&n.center)
+                    .label("Central idea")
+                    .placeholder("The heart of it")
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.collect.new_map.as_mut().expect("new map").center)
+                    .build(&k)
+                    .key("new-map-center"),
+            ))
+    } else {
+        col().w_full().gap(16.0).child(crate::guided::labelled(
+            t,
+            "First ideas",
+            Some("One per line. They branch from the central idea. You can skip this and add them on the map."),
+            TextArea::new(&n.branches)
+                .label("First ideas")
+                .placeholder("Timing\nWhere the light falls\nWhat the birds do")
+                .rows(6)
+                .return_inserts_newline(true)
+                .on_edit(|app: &mut App| &mut app.collect.new_map.as_mut().expect("new map").branches)
+                .build(&k)
+                .key("new-map-branches"),
+        ))
+    };
+    Some(crate::guided::view(
+        t,
+        crate::guided::Wizard {
+            key: "new-map",
+            title: if n.title.text.trim().is_empty() { "New map".into() } else { n.title.text.trim().to_string() },
+            subtitle: "A canvas for arranging ideas around one central thought.".into(),
+            mark: crate::guided::icon_mark(t, &crate::icons::MAP, crate::theme::css("#6d4ee6").unwrap_or(t.accent)),
+            steps: &["Name", "First ideas"],
+            at: n.step,
+            busy: false,
+            finish: "Create map",
+            free: false,
+            width: 520.0,
+        },
+        body,
+        None,
+        crate::guided::Actions { back: new_back, next: new_next, close: new_close, goto: new_goto },
+    ))
+}
+
+pub fn delete(app: &mut App, id: String) {
+    app.dialog = Dialog::None;
+    if app.map_editor.as_ref().is_some_and(|ed| ed.map.id == id) {
+        app.map_editor = None;
+    }
+    let title = app.collect.maps.iter().find(|m| m.id == id).map(|m| m.title.clone()).unwrap_or_default();
+    app.collect.maps.retain(|m| m.id != id);
+    app.run(move |ctx| {
+        let done = ctx.block(workspace::delete_map(&ctx.pool, &id)).map_err(|e| e.to_string());
+        Box::new(move |app: &mut App| {
+            match done {
+                Ok(()) => app.toast(format!("“{title}” is deleted"), false),
+                Err(e) => app.toast(format!("Could not delete the map: {e}"), true),
+            }
+            crate::collect::reload(app);
+        })
+    });
+}
+
+/// A map before it is opened: drawn large, with its ideas, and Open or Delete.
+pub fn preview(app: &App, id: &str, confirm: bool) -> Option<El> {
+    let t = &app.theme;
+    let m = app.collect.maps.iter().find(|m| m.id == id)?;
+    let doc =
+        m.document_id.as_ref().and_then(|d| app.library.docs.iter().find(|x| &x.id == d)).map(|d| d.title.clone());
+    let ideas = m.nodes.len();
+    let notes = m.nodes.iter().filter(|n| !n.note.trim().is_empty()).count();
+    let pictures = m.nodes.iter().filter(|n| n.image.is_some()).count();
+    let mut meta = vec![if ideas == 1 { "1 idea".to_string() } else { format!("{ideas} ideas") }];
+    if notes > 0 {
+        meta.push(if notes == 1 { "1 note".into() } else { format!("{notes} notes") });
+    }
+    if pictures > 0 {
+        meta.push(if pictures == 1 { "1 picture".into() } else { format!("{pictures} pictures") });
+    }
+    if let Some(d) = doc {
+        meta.push(format!("for “{d}”"));
+    }
+    let mut chips = row().key("map-preview-ideas").w_full().gap(6.0).flex_wrap();
+    for n in m.nodes.iter().take(14) {
+        let c = n.color.as_deref().and_then(crate::theme::css).unwrap_or(t.text3);
+        chips = chips.child(
+            row()
+                .gap(6.0)
+                .center_y()
+                .h(28.0)
+                .px(10.0)
+                .radius(14.0)
+                .fill(t.hover)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(c).a11y_hidden())
+                .child(text(n.text.clone()).font(ui::SMALL).color(t.text1).truncate().max_w(200.0)),
+        );
+    }
+    if ideas > 14 {
+        chips = chips.child(text(format!("and {} more", ideas - 14)).font(ui::SMALL).color(t.text3));
+    }
+    let (open_id, del_id) = (m.id.clone(), m.id.clone());
+    let confirm_id = m.id.clone();
+    let footer = if confirm {
+        row()
+            .key("map-delete-confirm")
+            .role("alert")
+            .w_full()
+            .gap(10.0)
+            .padding(12.0)
+            .center_y()
+            .flex_wrap()
+            .radius(8.0)
+            .fill(t.danger.alpha(0.08))
+            .child(
+                text("Delete this map? Its ideas, notes and pictures go with it.")
+                    .font(ui::SMALL)
+                    .color(t.text1)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(200.0),
+            )
+            .child(ui::button(t, "map-delete-cancel", "Cancel", move |app, _| {
+                app.dialog = Dialog::MapPreview { id: confirm_id.clone(), confirm: false }
+            }))
+            .child(ui::danger(t, "map-delete-yes", "Delete", move |app, _| delete(app, del_id.clone())))
+    } else {
+        let ask = m.id.clone();
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(ui::button(t, "map-delete", "Delete", move |app, _| {
+                app.dialog = Dialog::MapPreview { id: ask.clone(), confirm: true }
+            }))
+            .child(el().grow(1.0))
+            .child(ui::primary(t, "map-open", "Open map", move |app, _| {
+                let found = app.collect.maps.iter().find(|m| m.id == open_id).cloned();
+                app.dialog = Dialog::None;
+                if let Some(m) = found {
+                    app.library.nav = crate::library::Nav::Maps;
+                    open(app, m);
+                }
+            }))
+    };
+    let panel = col()
+        .key("map-preview")
+        .role("dialog")
+        .label(m.title.clone())
+        .w_full()
+        .max_w(680.0)
+        .max_h(720.0)
+        .radius(14.0)
+        .fill(t.main)
+        .border(1.0, t.border_strong)
+        .shadow(8.0, 32.0, rune::Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
+        .clip_rounded(14.0)
+        .modal(true, |app: &mut App| app.dialog = Dialog::None)
+        .child(col().w_full().child(miniature(app, m, 680.0, 280.0)))
+        .child(
+            col()
+                .w_full()
+                .padding(24.0)
+                .gap(14.0)
+                .scroll(rune::ScrollSpec { stick_bottom: false })
+                .child(
+                    row()
+                        .w_full()
+                        .gap(12.0)
+                        .center_y()
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .gap(2.0)
+                                .child(
+                                    text(m.title.clone())
+                                        .key("map-preview-title")
+                                        .role("heading")
+                                        .font(ui::HEADING)
+                                        .color(t.text1)
+                                        .truncate(),
+                                )
+                                .child(text(meta.join(" · ")).font(ui::SMALL).color(t.text3).wrap()),
+                        )
+                        .child(ui::icon_button(t, "map-preview-close", &crate::icons::X, "Close", |app, _| {
+                            app.dialog = Dialog::None
+                        })),
+                )
+                .child(chips)
+                .child(footer),
+        );
+    Some(
+        col()
+            .key("map-preview-scrim")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .padding(16.0)
+            .center()
+            .fill(t.scrim)
+            .child(panel),
+    )
 }
 
 fn select(app: &mut App, id: &str) {
@@ -315,6 +597,12 @@ pub fn editor(app: &App, back: Option<El>) -> El {
         } else {
             el()
         })
+        .children((!ed.map.id.is_empty()).then(|| {
+            let id = ed.map.id.clone();
+            ui::icon_button(t, "map-editor-delete", &crate::icons::TRASH, "Delete this map", move |app, _| {
+                app.dialog = Dialog::MapPreview { id: id.clone(), confirm: true }
+            })
+        }))
         .child(ui::icon_button(t, "map-centre", &crate::icons::ARROWS_OUT, "Centre the map", |app, _| {
             if let Some(ed) = &mut app.map_editor {
                 ed.pan = (0.0, 0.0);
@@ -336,9 +624,8 @@ pub fn editor(app: &App, back: Option<El>) -> El {
 
 /// A map card's cover: its first picture, or the map drawn small, ideas as dots in their
 /// colours joined as on the canvas.
-fn miniature(app: &App, m: &MindMap) -> El {
+fn miniature(app: &App, m: &MindMap, w: f32, h: f32) -> El {
     let t = &app.theme;
-    let (w, h) = (260.0, 110.0);
     if let Some(cover) =
         m.nodes.iter().find_map(|n| n.image.as_deref()).and_then(|src| crate::cards::picture(app, src, None, h, 0.0))
     {
@@ -390,7 +677,7 @@ pub fn page(app: &App) -> El {
             .hover(t.hover)
             .press_scale(0.98)
             .focus_ring(2.0, 1.0, t.focus)
-            .pressable_app(|app: &mut App| create(app, None))
+            .pressable_app(|app: &mut App| start_new(app, None))
             .child(rune::icon(&crate::icons::PLUS, 20.0).color(t.text2).a11y_hidden())
             .child(text("New map").font(ui::LABEL).color(t.text1).a11y_hidden()),
     );
@@ -415,8 +702,10 @@ pub fn page(app: &App) -> El {
                 .hover_scale(1.015)
                 .press_scale(0.98)
                 .focus_ring(2.0, 1.0, t.focus)
-                .pressable_app(move |app: &mut App| open(app, open_map.clone()))
-                .child(miniature(app, m))
+                .pressable_app(move |app: &mut App| {
+                    app.dialog = Dialog::MapPreview { id: open_map.id.clone(), confirm: false }
+                })
+                .child(miniature(app, m, 260.0, 110.0))
                 .child(
                     col()
                         .w_full()

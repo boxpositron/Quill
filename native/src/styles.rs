@@ -30,6 +30,8 @@ pub struct Draft {
     pub avoid_field: TextEdit,
     pub stats: Value,
     pub traits: Value,
+    pub step: usize,
+    pub use_it: bool,
 }
 
 impl Draft {
@@ -49,6 +51,7 @@ impl Draft {
             avoid: list("avoid"),
             stats: s.profile["stats"].clone(),
             traits: s.profile["traits"].clone(),
+            step: 1,
             ..Default::default()
         }
     }
@@ -225,29 +228,97 @@ fn item_list(t: &Theme, key: &str, items: &[String], avoid: bool) -> El {
     list
 }
 
-fn editor(app: &App, d: &Draft) -> El {
+fn flow_close(app: &mut App) {
+    app.styles.draft = None;
+}
+
+fn flow_back(app: &mut App) {
+    if let Some(d) = draft(app) {
+        d.step = d.step.saturating_sub(1);
+    }
+}
+
+fn flow_goto(app: &mut App, i: usize) {
+    if let Some(d) = draft(app) {
+        d.step = i.min(3);
+    }
+}
+
+fn measured(d: &Draft) -> bool {
+    d.traits.as_object().is_some_and(|o| !o.is_empty())
+}
+
+fn flow_next(app: &mut App) {
+    let Some(d) = draft(app) else { return };
+    if d.step == 0 && !d.sample.text.trim().is_empty() {
+        add_sample(app);
+    }
+    let Some(d) = draft(app) else { return };
+    match d.step {
+        0 if !measured(d) => app.toast("Add a sample or learn from your documents first", true),
+        3 => {
+            let use_it = d.use_it;
+            save(app, use_it)
+        }
+        _ => d.step += 1,
+    }
+}
+
+fn samples_step(app: &App, d: &Draft, k: &Kit) -> El {
     let t = &app.theme;
-    let k = Kit::neutral(t.dark).with_fill_fields(true);
-    let measured = d.traits.as_object().is_some_and(|o| !o.is_empty());
     let words = d.stats["words"].as_u64().unwrap_or(0);
-    let mut card =
-        col().key("style-draft").w_full().padding(18.0).gap(14.0).radius(10.0).border(1.0, t.border).fill(t.main);
-    card = card
-        .child(text("1. Show it how you write").font(ui::LABEL).color(t.text1))
-        .child(text("Paste a few paragraphs you wrote, or learn from your published documents. Everything is measured on this computer.").font(ui::SMALL).color(t.text3).wrap())
+    let mut list = col().key("style-samples").w_full().gap(6.0);
+    for (i, s) in d.samples.iter().enumerate() {
+        let excerpt: String = s.chars().take(110).collect();
+        list = list.child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .padding(10.0)
+                .center_y()
+                .radius(8.0)
+                .fill(t.hover)
+                .child(text(format!("{excerpt}…")).font(ui::SMALL).color(t.text2).truncate().grow(1.0).min_w(0.0))
+                .child(ui::icon_button(
+                    t,
+                    &format!("style-sample-remove-{i}"),
+                    &crate::icons::X,
+                    "Remove this sample",
+                    move |app, _| {
+                        if let Some(d) = draft(app) {
+                            if i < d.samples.len() {
+                                d.samples.remove(i);
+                            }
+                            if d.samples.is_empty() {
+                                d.traits = Value::Null;
+                                d.stats = Value::Null;
+                            } else {
+                                measure(app);
+                            }
+                        }
+                    },
+                )),
+        );
+    }
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(text("Paste a few paragraphs you wrote, or learn from your published documents. Everything is measured on this computer, with no AI.").font(ui::BODY).color(t.text2).wrap())
         .child(
             TextArea::new(&d.sample)
                 .placeholder("Paste something you wrote")
                 .label("Writing sample")
-                .rows(4)
+                .rows(5)
                 .return_inserts_newline(true)
                 .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").sample)
-                .build(&k)
+                .build(k)
                 .key("style-sample"),
         )
         .child(
             row()
                 .gap(8.0)
+                .center_y()
+                .flex_wrap()
                 .child(ui::button(t, "style-add-sample", "Add sample", |app, _| add_sample(app)))
                 .child(ui::button(t, "style-use-docs", "Learn from my documents", |app, _| use_documents(app)))
                 .child(
@@ -260,60 +331,161 @@ fn editor(app: &App, d: &Draft) -> El {
                     .color(t.text3)
                     .pl(4.0),
                 ),
-        );
-    if measured {
-        card = card
-            .child(text("2. What it sounds like").font(ui::LABEL).color(t.text1).pt(6.0))
-            .child(trait_bars(t, &d.traits))
-            .child(
-                TextArea::new(&d.voice)
-                    .label("Voice")
-                    .rows(2)
-                    .return_inserts_newline(true)
-                    .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").voice)
-                    .build(&k)
-                    .key("style-voice"),
-            )
-            .child(text("Rules").font(ui::SMALL).color(t.text2))
-            .child(item_list(t, "style-rules", &d.rules, false))
-            .child(
+        )
+        .children((!d.samples.is_empty()).then_some(list))
+}
+
+fn voice_step(app: &App, d: &Draft, k: &Kit) -> El {
+    let t = &app.theme;
+    let quote: String = d.samples.first().map(|s| s.chars().take(220).collect()).unwrap_or_default();
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(crate::guided::labelled(
+            t,
+            "What it sounds like",
+            Some("Measured from your samples."),
+            trait_bars(t, &d.traits),
+        ))
+        .child(crate::guided::labelled(
+            t,
+            "Voice",
+            Some("How the assistant should describe your writing to itself. Edit it freely."),
+            TextArea::new(&d.voice)
+                .label("Voice")
+                .rows(3)
+                .return_inserts_newline(true)
+                .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").voice)
+                .build(k)
+                .key("style-voice"),
+        ))
+        .children((!quote.is_empty()).then(|| {
+            col()
+                .key("style-quote")
+                .w_full()
+                .gap(6.0)
+                .padding(14.0)
+                .radius(10.0)
+                .fill(t.hover)
+                .border_sides([0.0, 0.0, 0.0, 3.0], t.accent)
+                .child(text("From your writing").font(ui::SMALL).color(t.text3))
+                .child(text(format!("“{quote}…”")).font(ui::prose(app.writing.reading)).color(t.text1).wrap())
+        }))
+}
+
+fn rules_step(app: &App, d: &Draft, k: &Kit) -> El {
+    let t = &app.theme;
+    col()
+        .w_full()
+        .gap(16.0)
+        .child(crate::guided::labelled(
+            t,
+            "Rules",
+            Some("What the assistant should do when it writes as you."),
+            col().w_full().gap(8.0).child(item_list(t, "style-rules", &d.rules, false)).child(
                 TextInput::new(&d.rule)
                     .placeholder("Add a rule, then press Enter")
                     .label("Add a rule")
+                    .width(None)
                     .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").rule)
                     .on_submit(|app: &mut App, _| push_item(app, false))
-                    .build(&k)
+                    .build(k)
                     .key("style-rule"),
-            )
-            .child(text("Avoid").font(ui::SMALL).color(t.text2))
-            .child(item_list(t, "style-avoid", &d.avoid, true))
-            .child(
+            ),
+        ))
+        .child(crate::guided::labelled(
+            t,
+            "Avoid",
+            Some("Words and habits it should never reach for."),
+            col().w_full().gap(8.0).child(item_list(t, "style-avoid", &d.avoid, true)).child(
                 TextInput::new(&d.avoid_field)
                     .placeholder("Add something to avoid, then press Enter")
                     .label("Add something to avoid")
+                    .width(None)
                     .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").avoid_field)
                     .on_submit(|app: &mut App, _| push_item(app, true))
-                    .build(&k)
+                    .build(k)
                     .key("style-avoid-field"),
-            )
-            .child(text("3. Name it").font(ui::LABEL).color(t.text1).pt(6.0))
-            .child(
-                TextInput::new(&d.name)
-                    .placeholder("My essay voice")
-                    .label("Style name")
-                    .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").name)
-                    .build(&k)
-                    .key("style-name"),
-            );
-    }
-    card.child(
-        row()
-            .gap(8.0)
-            .child(ui::button(t, "style-cancel", "Cancel", |app, _| app.styles.draft = None))
-            .child(el().grow(1.0))
-            .children(measured.then(|| ui::button(t, "style-save", "Save", |app, _| save(app, false))))
-            .children(measured.then(|| ui::primary(t, "style-save-use", "Save and use", |app, _| save(app, true)))),
-    )
+            ),
+        ))
+}
+
+fn name_step(app: &App, d: &Draft, k: &Kit) -> El {
+    let t = &app.theme;
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(crate::guided::labelled(
+            t,
+            "Name",
+            None,
+            TextInput::new(&d.name)
+                .placeholder("My essay voice")
+                .label("Style name")
+                .width(None)
+                .on_edit(|app: &mut App| &mut app.styles.draft.as_mut().expect("draft").name)
+                .on_submit(|app: &mut App, _| flow_next(app))
+                .build(k)
+                .key("style-name"),
+        ))
+        .child(
+            col()
+                .w_full()
+                .gap(2.0)
+                .child(crate::guided::summary(t, "Samples", format!("{}", d.samples.len())))
+                .child(crate::guided::summary(t, "Voice", d.voice.text.trim().to_string()))
+                .child(crate::guided::summary(t, "Rules", format!("{}", d.rules.len())))
+                .child(crate::guided::summary(t, "Avoid", format!("{}", d.avoid.len()))),
+        )
+        .child(
+            row()
+                .key("style-use")
+                .role("switch")
+                .label("Write in this style")
+                .checked(d.use_it)
+                .focusable(true)
+                .gap(10.0)
+                .center_y()
+                .pressable_app(|app: &mut App| {
+                    if let Some(d) = draft(app) {
+                        d.use_it = !d.use_it;
+                    }
+                })
+                .child(ui::switch(t, d.use_it))
+                .child(text("Write in this style").font(ui::LABEL).color(t.text1)),
+        )
+}
+
+/// Finding or tuning a writing style, step by step.
+pub fn modal(app: &App) -> Option<El> {
+    let d = app.styles.draft.as_ref()?;
+    let t = &app.theme;
+    let k = Kit::neutral(t.dark).with_fill_fields(true);
+    let body = match d.step {
+        0 => samples_step(app, d, &k),
+        1 => voice_step(app, d, &k),
+        2 => rules_step(app, d, &k),
+        _ => name_step(app, d, &k),
+    };
+    let name = d.name.text.trim();
+    Some(crate::guided::view(
+        t,
+        crate::guided::Wizard {
+            key: "style-flow",
+            title: if name.is_empty() { "Find my style".into() } else { name.to_string() },
+            subtitle: "How you write, measured from your own words.".into(),
+            mark: crate::guided::icon_mark(t, &crate::icons::PEN, t.accent),
+            steps: &["Samples", "Voice", "Rules", "Name"],
+            at: d.step,
+            busy: false,
+            finish: "Save style",
+            free: !d.id.is_empty() || measured(d),
+            width: 620.0,
+        },
+        body,
+        None,
+        crate::guided::Actions { back: flow_back, next: flow_next, close: flow_close, goto: flow_goto },
+    ))
 }
 
 fn style_row(app: &App, s: &WritingStyle) -> El {
@@ -392,7 +564,7 @@ fn style_row(app: &App, s: &WritingStyle) -> El {
 
 pub fn section(app: &App) -> El {
     let t = &app.theme;
-    let mut body = col().key("writing-styles").w_full().gap(12.0).child(
+    let body = col().key("writing-styles").w_full().gap(12.0).child(
         row()
             .w_full()
             .center_y()
@@ -406,12 +578,9 @@ pub fn section(app: &App) -> El {
                     .child(text("The style in use shapes everything the assistant writes. Agents connected over MCP can read and tune these too.").font(ui::SMALL).color(t.text3).wrap()),
             )
             .children(app.styles.draft.is_none().then(|| {
-                ui::primary(t, "style-new", "Find my style", |app, _: &mut Tx| app.styles.draft = Some(Draft::default()))
+                ui::primary(t, "style-new", "Find my style", |app, _: &mut Tx| app.styles.draft = Some(Draft { use_it: true, ..Default::default() }))
             })),
     );
-    if let Some(d) = &app.styles.draft {
-        body = body.child(editor(app, d));
-    }
     let mut list = col()
         .key("style-list")
         .role("list")

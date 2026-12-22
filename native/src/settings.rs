@@ -1,8 +1,8 @@
 use crate::ui::Pressable;
 use quill_core::account::{self, CustomTheme};
-use quill_core::providers::{self, NewProvider, Protocol, Provider, ProviderPatch, Vendor};
+use quill_core::providers::{self, Protocol, Provider, ProviderPatch};
+use quill_core::secrets;
 use quill_core::settings::{self, Settings, SettingsPatch};
-use quill_core::{documents, secrets};
 use rune::{Cx, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Kit, TextInput};
 
@@ -102,6 +102,7 @@ pub struct SettingsView {
     pub usage: Option<serde_json::Value>,
     pub usage_history: bool,
     pub system: SystemCheck,
+    pub backup: crate::backup::Backup,
     pub study: crate::profile::Study,
     pub study_running: bool,
     /// The key saved in this session (`sessionApiKey`): never read back from the vault.
@@ -175,7 +176,10 @@ pub(crate) fn reload(app: &App) {
             let mut with_keys = Vec::new();
             for p in list {
                 let has = p.protocol != Protocol::Cli
-                    && ctx.block(secrets::status(&ctx.pool, &p.id)).map(|s| s.has_credential).unwrap_or(false);
+                    && ctx
+                        .block(secrets::status(&ctx.pool, &p.id))
+                        .map(|s| s.has_credential || s.updated_at.is_some())
+                        .unwrap_or(false);
                 with_keys.push((p, has));
             }
             let themes = ctx.block(account::list_themes(&ctx.pool)).map_err(|e| e.to_string())?;
@@ -240,7 +244,25 @@ pub fn set_appearance(app: &mut App, appearance: Appearance) {
     patch(app, SettingsPatch { appearance: Some(appearance.id().to_string()), ..Default::default() });
 }
 
+/// Whether the provider can answer: a command-line tool, a stored key, or a server on
+/// this machine, which needs none.
+pub(crate) fn ready(p: &Provider, has_key: bool) -> bool {
+    p.protocol == Protocol::Cli || has_key || local(&p.base_url)
+}
+
+pub(crate) fn local(url: &str) -> bool {
+    let host = url.split_once("://").map_or(url, |(_, r)| r).split(['/', ':']).next().unwrap_or_default();
+    matches!(host, "localhost" | "127.0.0.1" | "0.0.0.0" | "[" | "::1") || url.contains("://[::1]")
+}
+
 pub(crate) fn activate(app: &mut App, id: String) {
+    if let Some((p, has)) = app.settings.providers.iter().find(|(p, _)| p.id == id)
+        && !ready(p, *has)
+    {
+        app.toast(format!("Finish setting up {} first: it needs a key.", p.label), true);
+        crate::provider_setup::edit(app, &id);
+        return;
+    }
     app.run(move |ctx| {
         let done = ctx.block(providers::set_active(&ctx.pool, &id)).map_err(|e| e.to_string());
         Box::new(move |app: &mut App| match done {
@@ -289,43 +311,6 @@ const PUTER_MODELS: [&str; 7] = [
     "grok-4",
     "moonshotai/kimi-k3",
 ];
-
-/// Choosing a preset in the web's Provider select: the saved provider with the same
-/// endpoint (trailing slashes aside) if there is one, else a new row as the web
-/// creates it; either way it becomes the active provider.
-pub(crate) fn choose_preset(app: &mut App, key: &'static str) {
-    let Some(&(_, label, base_url, model, models)) = PRESETS.iter().find(|p| p.0 == key) else { return };
-    app.run(move |ctx| {
-        let done = (|| -> Result<_, String> {
-            let list = ctx.block(providers::list(&ctx.pool)).map_err(|e| e.to_string())?;
-            let same = |url: &str| url.trim_end_matches('/') == base_url.trim_end_matches('/');
-            let id = match list.iter().find(|p| same(&p.base_url)) {
-                Some(existing) => existing.id.clone(),
-                None => {
-                    let input = NewProvider {
-                        id: documents::slugify(label),
-                        label: Some(label.to_string()),
-                        vendor: Some(Vendor::Compatible),
-                        protocol: Some(Protocol::OpenaiChat),
-                        base_url: Some(base_url.to_string()),
-                        default_model: Some(model.to_string()),
-                        models: Some(models.iter().map(|m| m.to_string()).collect()),
-                        ..Default::default()
-                    };
-                    ctx.block(providers::create(&ctx.pool, input)).map_err(|e| e.to_string())?.id
-                }
-            };
-            ctx.block(providers::set_active(&ctx.pool, &id)).map_err(|e| e.to_string())
-        })();
-        Box::new(move |app: &mut App| match done {
-            Ok(p) => {
-                app.assistant.provider = Some(p);
-                reload(app);
-            }
-            Err(e) => app.toast(t!("error.preset", name = label, error = e), true),
-        })
-    });
-}
 
 /// `onSaveProvider` / `onSelectModel` on the active provider: the patch written
 /// through `providers::update`, the page and the assistant's provider refreshed.
@@ -404,7 +389,7 @@ fn model_select(
         .build(&rune_kit::Kit::neutral(dark), layer)
 }
 
-fn settings_row(t: &Theme, label: &str, description: &str, control: El) -> El {
+pub(crate) fn settings_row(t: &Theme, label: &str, description: &str, control: El) -> El {
     row()
         .w_full()
         .gap(16.0)
@@ -423,7 +408,7 @@ fn settings_row(t: &Theme, label: &str, description: &str, control: El) -> El {
 }
 
 /// Rows in one bordered card, a hairline between each two, as the web's `SettingsGroup`.
-fn card(t: &Theme, key: &str, rows: impl IntoIterator<Item = El>) -> El {
+pub(crate) fn card(t: &Theme, key: &str, rows: impl IntoIterator<Item = El>) -> El {
     let mut card = col().key(key).w_full().radius(8.0).border(1.0, t.border).clip_rounded(8.0);
     for (i, r) in rows.into_iter().enumerate() {
         if i > 0 {
@@ -751,17 +736,24 @@ fn provider_card(app: &App, p: &Provider, has_key: bool) -> El {
         (t!("assistant.provider.cli").to_string(), Some(true))
     } else if has_key {
         (t!("assistant.provider.key").to_string(), Some(true))
+    } else if local(&p.base_url) {
+        ("On this machine".to_string(), Some(true))
     } else {
-        (t!("assistant.provider.nokey").to_string(), None)
+        ("Needs a key".to_string(), Some(false))
     };
     let confirming = s.removing.as_deref() == Some(p.id.as_str());
     let (use_id, edit_id, rm_id, yes_id) = (id.clone(), id.clone(), id.clone(), id.clone());
     let mut actions = row().gap(6.0).center_y();
+    let usable = ready(p, has_key);
     actions = if p.is_active {
         actions.child(ui::pill(t, &format!("active-{id}"), t!("assistant.provider.active"), Some(true)))
-    } else {
+    } else if usable {
         actions.child(ui::button(t, &format!("activate-{id}"), t!("assistant.provider.use"), move |app, _| {
             activate(app, use_id.clone())
+        }))
+    } else {
+        actions.child(ui::primary(t, &format!("finish-{id}"), "Finish setup", move |app, _| {
+            crate::provider_setup::edit(app, &use_id)
         }))
     };
     if !cli {
@@ -942,7 +934,7 @@ fn appearance_tab(app: &App, k: &Kit) -> El {
         .w_full()
         .gap(28.0)
         .child(col().w_full().fill(t.main).pb(4.0).sticky_top(0.0).child(appearance_preview(app)))
-        .child(crate::theme_editor::view(app, k))
+        .child(crate::theme_editor::view(app))
         .child(section(t, t!("appearance.font"), fonts))
         .child(section(t, t!("appearance.density"), density_cards(app)))
         .child(section(t, t!("appearance.background"), crate::backgrounds::picker(app, k)))
@@ -1550,6 +1542,7 @@ fn system_tab(app: &App) -> El {
         ))
         .child(section(t, "Agents", card(t, "system-agents", crate::agents::rows(app))))
         .child(section(t, t!("system.updates"), card(t, "system-updates", [updates_row(app)])))
+        .child(section(t, "Backup", crate::backup::panel(app)))
         .child(section(
             t,
             t!("system.records"),
@@ -1682,9 +1675,13 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .fill(t.main)
         .border(1.0, t.border_strong)
         .clip_rounded(10.0)
-        .modal(true, |app: &mut App| app.settings.open = false)
         .child(nav)
         .child(panel);
+    let flow = crate::provider_setup::view(app)
+        .or_else(|| crate::theme_editor::modal(app, &k))
+        .or_else(|| crate::styles::modal(app))
+        .or_else(|| crate::connectors::modal(app, &k));
+    let sheet = if flow.is_some() { sheet } else { sheet.modal(true, |app: &mut App| app.settings.open = false) };
     let scrim = col()
         .key("settings-scrim")
         .absolute(0.0, 0.0)
@@ -1694,7 +1691,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
         .center()
         .fill(t.scrim)
         .child(sheet);
-    match crate::provider_setup::view(app) {
+    match flow {
         Some(flow) => scrim.child(flow),
         None => scrim,
     }

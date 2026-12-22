@@ -5,7 +5,7 @@
 
 use quill_core::providers::{self, NewProvider, Protocol, ProviderPatch, Vendor};
 use quill_core::{documents, secrets};
-use rune::{Color, El, TextEdit, Tx, col, el, row, text};
+use rune::{Color, El, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, TextInput};
 
 use crate::app::App;
@@ -231,7 +231,12 @@ fn finish(app: &mut App) {
                     .err()
                     .map(|e| e.to_string())
             };
-            if use_it {
+            let has = !key.is_empty() && key_error.is_none()
+                || ctx
+                    .block(secrets::status(&ctx.pool, &id))
+                    .map(|s| s.has_credential || s.updated_at.is_some())
+                    .unwrap_or(false);
+            if use_it && (has || crate::settings::local(&provider.base_url)) {
                 provider = ctx.block(providers::set_active(&ctx.pool, &id)).map_err(|e| e.to_string())?;
             }
             Ok((provider, key_error))
@@ -247,7 +252,8 @@ fn finish(app: &mut App) {
                         Some(e) => {
                             app.toast(format!("{} is set up, but its key could not be saved: {e}", p.label), true)
                         }
-                        None => app.toast(format!("{} is ready", p.label), false),
+                        None if p.is_active => app.toast(format!("{} is ready", p.label), false),
+                        None => app.toast(format!("{} is saved. Add its key to start using it.", p.label), false),
                     }
                 }
                 Err(e) => {
@@ -289,7 +295,14 @@ pub fn remove(app: &mut App, id: String) {
                 return Ok(None);
             }
             let rest = ctx.block(providers::list(&ctx.pool)).map_err(|e| e.to_string())?;
-            match rest.first() {
+            let usable = rest.into_iter().find(|p| {
+                let has = ctx
+                    .block(secrets::status(&ctx.pool, &p.id))
+                    .map(|s| s.has_credential || s.updated_at.is_some())
+                    .unwrap_or(false);
+                crate::settings::ready(p, has)
+            });
+            match usable.as_ref() {
                 Some(p) => ctx.block(providers::set_active(&ctx.pool, &p.id)).map(Some).map_err(|e| e.to_string()),
                 None => Ok(None),
             }
@@ -313,51 +326,6 @@ pub fn remove(app: &mut App, id: String) {
             crate::settings::reload(app);
         })
     });
-}
-
-fn steps(t: &Theme, at: Step) -> El {
-    let mut bar = row().key("provider-flow-steps").role("list").label("Steps").w_full().gap(8.0).center_y();
-    let index = STEPS.iter().position(|(s, _)| *s == at).unwrap_or(0);
-    for (i, (_, name)) in STEPS.iter().enumerate() {
-        let (done, now) = (i < index, i == index);
-        if i > 0 {
-            bar = bar.child(
-                el().grow(1.0).h(2.0).radius(1.0).fill(if i <= index { t.accent } else { t.border }).a11y_hidden(),
-            );
-        }
-        bar = bar.child(
-            row()
-                .role("listitem")
-                .label(format!(
-                    "Step {} of 3: {name}{}",
-                    i + 1,
-                    if now {
-                        ", current"
-                    } else if done {
-                        ", done"
-                    } else {
-                        ""
-                    }
-                ))
-                .gap(8.0)
-                .center_y()
-                .child(
-                    row()
-                        .size(24.0, 24.0)
-                        .center()
-                        .radius(12.0)
-                        .fill(if done || now { t.accent } else { t.hover })
-                        .a11y_hidden()
-                        .child(if done {
-                            rune::icon(&crate::icons::CHECK, 13.0).color(t.on_accent)
-                        } else {
-                            text((i + 1).to_string()).font(ui::SMALL).color(if now { t.on_accent } else { t.text3 })
-                        }),
-                )
-                .child(text(*name).font(ui::LABEL).color(if now { t.text1 } else { t.text3 }).a11y_hidden()),
-        );
-    }
-    bar
 }
 
 fn field(
@@ -643,82 +611,33 @@ pub fn view(app: &App) -> Option<El> {
         Step::Model => model_step(app, f, &k),
         Step::Review => review_step(app, f),
     };
-    let last = f.step == Step::Review;
-    let footer = row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .pt(8.0)
-        .children((f.step != Step::Connect).then(|| ui::button(t, "provider-flow-back", "Back", |app, _| back(app))))
-        .child(el().grow(1.0))
-        .child(ui::button(t, "provider-flow-cancel", "Cancel", |app, _| close(app)))
-        .child(if f.busy {
-            ui::button(t, "provider-flow-next", "Saving…", |_, _| {})
-        } else {
-            ui::primary(t, "provider-flow-next", if last { "Finish" } else { "Continue" }, |app, _| next(app))
-        });
-    let panel = col()
-        .key("provider-flow")
-        .role("dialog")
-        .label(format!("Set up {name}"))
-        .w_full()
-        .max_w(560.0)
-        .max_h(700.0)
-        .radius(14.0)
-        .fill(t.main)
-        .border(1.0, t.border_strong)
-        .shadow(8.0, 32.0, Color::BLACK.alpha(if t.dark { 0.5 } else { 0.18 }))
-        .clip_rounded(14.0)
-        .modal(true, close)
-        .child(
-            col()
-                .w_full()
-                .padding(24.0)
-                .gap(18.0)
-                .scroll(rune::ScrollSpec { stick_bottom: false })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(14.0)
-                        .center_y()
-                        .child(crate::brands::mark(
-                            t,
-                            preset.or_else(|| crate::brands::which(&f.url.text)),
-                            &name,
-                            44.0,
-                        ))
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .gap(2.0)
-                                .child(
-                                    text(name.clone())
-                                        .key("provider-flow-title")
-                                        .role("heading")
-                                        .font(ui::HEADING)
-                                        .color(t.text1)
-                                        .truncate(),
-                                )
-                                .child(text(subtitle).font(ui::SMALL).color(t.text3).wrap()),
-                        )
-                        .child(ui::icon_button(t, "provider-flow-close", &crate::icons::X, "Close", |app, _| {
-                            close(app)
-                        })),
-                )
-                .child(steps(t, f.step))
-                .child(body)
-                .child(footer),
-        );
-    Some(
-        col()
-            .key("provider-flow-scrim")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .padding(16.0)
-            .center()
-            .fill(t.scrim)
-            .child(panel),
-    )
+    let at = STEPS.iter().position(|(s, _)| *s == f.step).unwrap_or(0);
+    let names: Vec<&str> = STEPS.iter().map(|(_, n)| *n).collect();
+    let mark = crate::brands::mark(t, preset.or_else(|| crate::brands::which(&f.url.text)), &name, 44.0);
+    Some(crate::guided::view(
+        t,
+        crate::guided::Wizard {
+            key: "provider-flow",
+            title: name,
+            subtitle,
+            mark,
+            steps: &names,
+            at,
+            busy: f.busy,
+            finish: "Finish",
+            free: matches!(f.source, Source::Existing(_)),
+            width: 560.0,
+        },
+        body,
+        None,
+        crate::guided::Actions { back, next, close, goto },
+    ))
+}
+
+fn goto(app: &mut App, i: usize) {
+    if let Some(f) = app.settings.flow.as_mut()
+        && let Some((step, _)) = STEPS.get(i)
+    {
+        f.step = *step;
+    }
 }

@@ -37,6 +37,11 @@ pub enum Dialog {
     Tags,
     /// A board card or mind map idea; its form is `App::card_form`.
     Card,
+    /// A mind map before it is opened, and whether deleting it is being confirmed.
+    MapPreview {
+        id: String,
+        confirm: bool,
+    },
     Details {
         id: String,
         title: Box<TextEdit>,
@@ -589,12 +594,16 @@ fn share_copy(app: &mut App, id: &'static str, value: String, tx: &mut Tx) {
 }
 
 pub fn view(app: &App) -> Option<El> {
+    if let Some(form) = crate::maps::new_view(app).or_else(|| crate::forms::view(app)) {
+        return Some(form);
+    }
     let k = Kit::neutral(app.theme.dark);
     match &app.dialog {
         Dialog::None => None,
         Dialog::Templates => Some(templates_view(app)),
         Dialog::Tags => Some(sheet(&app.theme, "tags", "Tags", 640.0, crate::tags::view(app))),
         Dialog::Card => crate::cards::view(app),
+        Dialog::MapPreview { id, confirm } => crate::maps::preview(app, id, *confirm),
         Dialog::Preview { id, copied, body } => crate::preview::view(app, id, *copied, body.as_deref()),
         Dialog::Formula { latex, .. } => {
             Some(sheet(&app.theme, "formula", "Formula", 420.0, formula_view(app, &k, latex)))

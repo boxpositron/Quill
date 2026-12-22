@@ -226,14 +226,14 @@ fn save_key(app: &mut App) {
                     let row = ctx
                         .block(quill_core::providers::create(&ctx.pool, input))
                         .map_err(|_| "Could not create that provider. Try another one.".to_string())?;
-                    let _ = ctx.block(quill_core::providers::set_active(&ctx.pool, &row.id));
                     row.id
                 }
                 None => choice.clone(),
             };
             let stored = ctx
                 .block(quill_core::secrets::set(&ctx.pool, &id, &secret))
-                .and_then(|_| ctx.block(quill_core::providers::mark_key_user_owned(&ctx.pool, &id)));
+                .and_then(|_| ctx.block(quill_core::providers::mark_key_user_owned(&ctx.pool, &id)))
+                .and_then(|_| ctx.block(quill_core::providers::set_active(&ctx.pool, &id)).map(|_| ()));
             stored.map_err(|_| "That key was not accepted. Check it and try again.".to_string())
         })();
         Box::new(move |app: &mut App| {

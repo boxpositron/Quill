@@ -4,7 +4,7 @@
 
 use quill_core::workspace::{self, Knowledge, Link, MindMap, Scope};
 use rune::{El, TextEdit, Tx, col, row, text};
-use rune_kit::{Kit, TextArea, TextInput};
+use rune_kit::{Kit, TextInput};
 
 use crate::app::App;
 use crate::theme::Theme;
@@ -24,23 +24,12 @@ pub struct Collect {
     pub knowledge: Vec<Knowledge>,
     pub maps: Vec<MindMap>,
     pub loaded: bool,
-    pub link_url: TextEdit,
-    pub link_title: TextEdit,
-    pub link_note: TextEdit,
-    pub link_tags: TextEdit,
     pub link_query: TextEdit,
-    /// The saved link the form is editing, when it is.
-    pub link_editing: Option<String>,
-    pub note_kind: &'static str,
-    pub note_title: TextEdit,
-    pub note_body: TextEdit,
-    pub note_source: TextEdit,
-    pub note_tags: TextEdit,
     pub note_query: TextEdit,
-    pub note_editing: Option<String>,
-    /// Whether a new entry written for a document goes to the shared pool too.
-    pub note_shared: bool,
     pub filter: Filter,
+    pub new_map: Option<crate::maps::NewMap>,
+    /// The guided link or knowledge form, while it is open.
+    pub form: Option<crate::forms::Form>,
 }
 
 /// Loads every link, knowledge entry and mind map.
@@ -71,24 +60,12 @@ fn change(app: &mut App, job: impl FnOnce(&crate::backend::Ctx) -> Result<(), St
     });
 }
 
-fn tags_of(field: &TextEdit) -> Vec<String> {
-    field.text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect()
-}
-
 fn title_of(app: &App, id: &str) -> String {
     app.library.docs.iter().find(|d| d.id == id).map(|d| d.title.clone()).unwrap_or_else(|| "A document".into())
 }
 
 fn search_field(k: &Kit, key: &str, edit: &TextEdit, placeholder: &str, get: fn(&mut App) -> &mut TextEdit) -> El {
     TextInput::new(edit).placeholder(placeholder).label(placeholder).width(None).on_edit(get).build(k).key(key)
-}
-
-fn field(k: &Kit, key: &str, edit: &TextEdit, placeholder: &str, get: fn(&mut App) -> &mut TextEdit) -> El {
-    col().grow(1.0).min_w(0.0).child(search_field(k, key, edit, placeholder, get))
-}
-
-fn card(t: &Theme) -> El {
-    col().w_full().padding(16.0).gap(10.0).radius(10.0).fill(t.main).border(1.0, t.border)
 }
 
 fn matches(words: &str, hay: &[&str]) -> bool {
@@ -98,78 +75,14 @@ fn matches(words: &str, hay: &[&str]) -> bool {
 
 // Links
 
-fn save_link(app: &mut App, document: Option<String>) {
-    let c = &app.collect;
-    let link = Link {
-        id: c.link_editing.clone().unwrap_or_default(),
-        url: c.link_url.text.trim().to_string(),
-        title: c.link_title.text.trim().to_string(),
-        note: c.link_note.text.trim().to_string(),
-        tags: tags_of(&c.link_tags),
-        document_id: document.or_else(|| {
-            c.link_editing
-                .as_ref()
-                .and_then(|id| c.links.iter().find(|l| &l.id == id))
-                .and_then(|l| l.document_id.clone())
-        }),
-        ..Default::default()
-    };
-    if link.url.is_empty() {
-        app.toast("Add the link's address first", true);
-        return;
-    }
-    clear_link_form(app);
-    change(app, move |ctx| ctx.block(workspace::save_link(&ctx.pool, link)).map(|_| ()).map_err(|e| e.to_string()));
-}
-
-fn clear_link_form(app: &mut App) {
-    let c = &mut app.collect;
-    for f in [&mut c.link_url, &mut c.link_title, &mut c.link_note, &mut c.link_tags] {
-        *f = TextEdit::new("");
-    }
-    c.link_editing = None;
-}
-
-fn edit_link(app: &mut App, id: &str) {
-    let Some(l) = app.collect.links.iter().find(|l| l.id == id).cloned() else { return };
-    let c = &mut app.collect;
-    c.link_url = TextEdit::new(&l.url);
-    c.link_title = TextEdit::new(&l.title);
-    c.link_note = TextEdit::new(&l.note);
-    c.link_tags = TextEdit::new(l.tags.join(", "));
-    c.link_editing = Some(l.id);
-}
-
 /// Saved links with a form to add one: every link, or those saved for `document`.
 pub fn links_panel(app: &App, document: Option<&str>) -> El {
     let t = &app.theme;
     let k = Kit::neutral(t.dark);
     let c = &app.collect;
     let doc = document.map(str::to_string);
-    let editing = c.link_editing.is_some();
-    let form = card(t)
-        .key("link-form")
-        .child(text(if editing { "Edit link" } else { "Save a link" }).font(ui::LABEL).color(t.text1))
-        .child(field(&k, "link-url", &c.link_url, "https://", |a| &mut a.collect.link_url))
-        .child(
-            row()
-                .w_full()
-                .gap(10.0)
-                .child(field(&k, "link-title", &c.link_title, "Title", |a| &mut a.collect.link_title))
-                .child(field(&k, "link-tags", &c.link_tags, "Tags, separated by commas", |a| &mut a.collect.link_tags)),
-        )
-        .child(field(&k, "link-note", &c.link_note, "Why it matters", |a| &mut a.collect.link_note))
-        .child(
-            row()
-                .gap(8.0)
-                .child(ui::primary(
-                    t,
-                    "link-save",
-                    if editing { "Save changes" } else { "Save link" },
-                    move |app, _| save_link(app, doc.clone()),
-                ))
-                .children(editing.then(|| ui::button(t, "link-cancel", "Cancel", |app, _| clear_link_form(app)))),
-        );
+    let add_doc = doc.clone();
+    let add = ui::primary(t, "link-add", "Add link", move |app, _| crate::forms::add_link(app, add_doc.clone()));
     let query = c.link_query.text.trim();
     let shown: Vec<&Link> = c
         .links
@@ -180,10 +93,14 @@ pub fn links_panel(app: &App, document: Option<&str>) -> El {
     let mut list = col().key("link-list").role("list").label("Links").w_full().gap(8.0);
     if shown.is_empty() {
         list = list.child(
-            text(if c.links.is_empty() { "No links yet. Save one above." } else { "No links match." })
-                .font(ui::BODY)
-                .color(t.text3)
-                .py(12.0),
+            text(if c.links.is_empty() {
+                "No links yet. Add one to keep your references together."
+            } else {
+                "No links match."
+            })
+            .font(ui::BODY)
+            .color(t.text3)
+            .py(12.0),
         );
     }
     for l in shown {
@@ -193,8 +110,20 @@ pub fn links_panel(app: &App, document: Option<&str>) -> El {
         .key("links-panel")
         .w_full()
         .gap(16.0)
-        .child(form)
-        .child(search_field(&k, "link-search", &c.link_query, "Search links", |a| &mut a.collect.link_query))
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .center_y()
+                .child(col().grow(1.0).min_w(0.0).child(search_field(
+                    &k,
+                    "link-search",
+                    &c.link_query,
+                    "Search links",
+                    |a| &mut a.collect.link_query,
+                )))
+                .child(add),
+        )
         .child(list)
 }
 
@@ -262,7 +191,7 @@ fn link_row(app: &App, l: &Link, show_document: bool) -> El {
             },
         ))
         .child(ui::icon_button(t, &format!("link-edit-{}", l.id), &crate::icons::PEN, "Edit link", move |app, _| {
-            edit_link(app, &edit)
+            crate::forms::edit_link(app, &edit)
         }))
         .child(ui::icon_button(
             t,
@@ -277,49 +206,6 @@ fn link_row(app: &App, l: &Link, show_document: bool) -> El {
 }
 
 // Knowledge
-
-fn save_note(app: &mut App, document: Option<String>) {
-    let c = &app.collect;
-    let editing = c.note_editing.as_ref().and_then(|id| c.knowledge.iter().find(|k| &k.id == id)).cloned();
-    let entry = Knowledge {
-        id: c.note_editing.clone().unwrap_or_default(),
-        document_id: document.clone().or_else(|| editing.as_ref().and_then(|k| k.document_id.clone())),
-        global: editing.as_ref().map_or(document.is_none() || c.note_shared, |k| k.global),
-        kind: if c.note_kind.is_empty() { "note".into() } else { c.note_kind.into() },
-        title: c.note_title.text.trim().to_string(),
-        body: c.note_body.text.trim().to_string(),
-        source: c.note_source.text.trim().to_string(),
-        tags: tags_of(&c.note_tags),
-        ..Default::default()
-    };
-    if entry.title.is_empty() && entry.body.is_empty() {
-        app.toast("Write a title or some text first", true);
-        return;
-    }
-    clear_note_form(app);
-    change(app, move |ctx| {
-        ctx.block(workspace::save_knowledge(&ctx.pool, entry)).map(|_| ()).map_err(|e| e.to_string())
-    });
-}
-
-fn clear_note_form(app: &mut App) {
-    let c = &mut app.collect;
-    for f in [&mut c.note_title, &mut c.note_body, &mut c.note_source, &mut c.note_tags] {
-        *f = TextEdit::new("");
-    }
-    c.note_editing = None;
-}
-
-fn edit_note(app: &mut App, id: &str) {
-    let Some(k) = app.collect.knowledge.iter().find(|k| k.id == id).cloned() else { return };
-    let c = &mut app.collect;
-    c.note_kind = workspace::KNOWLEDGE_KINDS.into_iter().find(|kind| *kind == k.kind).unwrap_or("note");
-    c.note_title = TextEdit::new(&k.title);
-    c.note_body = TextEdit::new(&k.body);
-    c.note_source = TextEdit::new(&k.source);
-    c.note_tags = TextEdit::new(k.tags.join(", "));
-    c.note_editing = Some(k.id);
-}
 
 fn kind_color(t: &Theme, kind: &str) -> rune::Color {
     let hex = match kind {
@@ -345,70 +231,8 @@ pub fn knowledge_panel(app: &App, document: Option<&str>) -> El {
     let k = Kit::neutral(t.dark);
     let c = &app.collect;
     let doc = document.map(str::to_string);
-    let editing = c.note_editing.is_some();
-    let kind = if c.note_kind.is_empty() { "note" } else { c.note_kind };
-    let kinds = workspace::KNOWLEDGE_KINDS.map(|id| {
-        ui::segment(t, "note-kind", &format!("note-kind-{id}"), kind_name(id), kind == id, move |app, _| {
-            app.collect.note_kind = id
-        })
-    });
-    let mut form = card(t)
-        .key("note-form")
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    text(if editing { "Edit entry" } else { "Add to the knowledge bank" })
-                        .font(ui::LABEL)
-                        .color(t.text1)
-                        .grow(1.0),
-                )
-                .child(ui::segmented(t, "note-kind", "Kind", kinds)),
-        )
-        .child(field(&k, "note-title", &c.note_title, "Title", |a| &mut a.collect.note_title))
-        .child(
-            TextArea::new(&c.note_body)
-                .placeholder("What you want to remember")
-                .label("Text")
-                .rows(3)
-                .return_inserts_newline(true)
-                .on_edit(|app: &mut App| &mut app.collect.note_body)
-                .build(&k.with_fill_fields(true))
-                .key("note-body"),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(10.0)
-                .child(field(&k, "note-source", &c.note_source, "Source: a link, a citation, a page", |a| {
-                    &mut a.collect.note_source
-                }))
-                .child(field(&k, "note-tags", &c.note_tags, "Tags, separated by commas", |a| &mut a.collect.note_tags)),
-        );
-    if document.is_some() && !editing {
-        form = form.child(
-            row()
-                .key("note-shared")
-                .role("switch")
-                .label("Share with every document")
-                .checked(c.note_shared)
-                .focusable(true)
-                .gap(10.0)
-                .center_y()
-                .pressable_app(|app: &mut App| app.collect.note_shared = !app.collect.note_shared)
-                .child(ui::switch(t, c.note_shared))
-                .child(text("Share with every document").font(ui::SMALL).color(t.text2)),
-        );
-    }
-    form = form.child(
-        row()
-            .gap(8.0)
-            .child(ui::primary(t, "note-save", if editing { "Save changes" } else { "Add entry" }, move |app, _| {
-                save_note(app, doc.clone())
-            }))
-            .children(editing.then(|| ui::button(t, "note-cancel", "Cancel", |app, _| clear_note_form(app)))),
-    );
+    let add_doc = doc.clone();
+    let add = ui::primary(t, "note-add", "Add knowledge", move |app, _| crate::forms::add_note(app, add_doc.clone()));
     let query = c.note_query.text.trim();
     let shown: Vec<&Knowledge> = c
         .knowledge
@@ -431,7 +255,7 @@ pub fn knowledge_panel(app: &App, document: Option<&str>) -> El {
     if shown.is_empty() {
         list = list.child(
             text(if c.knowledge.is_empty() {
-                "Nothing here yet. Add a note, a source or a quote above."
+                "Nothing here yet. Add a note, a source or a quote."
             } else {
                 "Nothing matches."
             })
@@ -447,20 +271,21 @@ pub fn knowledge_panel(app: &App, document: Option<&str>) -> El {
         .key("knowledge-panel")
         .w_full()
         .gap(16.0)
-        .child(form)
         .child(
             row()
                 .w_full()
                 .gap(10.0)
                 .center_y()
-                .child(col().grow(1.0).min_w(0.0).child(search_field(
+                .flex_wrap()
+                .child(col().grow(1.0).min_w(200.0).child(search_field(
                     &k,
                     "note-search",
                     &c.note_query,
                     "Search knowledge",
                     |a| &mut a.collect.note_query,
                 )))
-                .child(ui::segmented(t, "note-filter", "Show", filters)),
+                .child(ui::segmented(t, "note-filter", "Show", filters))
+                .child(add),
         )
         .child(list)
 }
@@ -525,7 +350,7 @@ fn note_card(app: &App, e: &Knowledge, document: Option<&str>) -> El {
                     &format!("note-edit-{}", e.id),
                     &crate::icons::PEN,
                     "Edit entry",
-                    move |app, _| edit_note(app, &edit),
+                    move |app, _| crate::forms::edit_note(app, &edit),
                 ))
                 .child(ui::icon_button(
                     t,

@@ -6,6 +6,7 @@
 //! two front ends share one source of truth for every stored byte.
 
 pub mod account;
+pub mod backup;
 pub mod chat;
 pub mod cli_tools;
 pub mod collab;
