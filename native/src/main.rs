@@ -39,6 +39,8 @@ mod profile;
 mod readonly;
 mod reveal;
 mod settings;
+mod source;
+mod styles;
 mod tags;
 mod theme;
 mod theme_editor;

@@ -177,6 +177,10 @@ pub fn open(app: &mut App, id: String) {
     }
     flush(app);
     app.doc_view = DocView::Write;
+    app.source = None;
+    app.linked_file = None;
+    app.linked_file_warned = false;
+    crate::source::load_link(app, &id);
     app.board = None;
     app.map_editor = None;
     let title = app.document(&id).map(|d| d.title.clone()).unwrap_or_default();
@@ -2620,6 +2624,7 @@ fn saved(app: &mut App, id: String, merged: Option<Vec<u8>>, result: Result<(Opt
                 compact(app);
             }
             crate::library::refresh(app);
+            crate::source::write_back(app);
         }
         Err(e) => {
             ed.unsaved.insert(0, merged.unwrap_or_default());
@@ -2674,6 +2679,17 @@ pub fn insert_markdown(app: &mut App, markdown: &str, tx: &mut Tx) {
     let Some(ed) = app.editor.as_mut() else { return };
     let Body::Editable { ydoc, pieces } = &mut ed.body else { return };
     ydoc.insert_body(&body);
+    let old = std::mem::take(pieces);
+    *pieces = project(ydoc, old);
+    ed.words = count_words(ydoc);
+    ed.mark_dirty(tx);
+}
+
+pub fn replace_body(app: &mut App, body: &serde_json::Value, tx: &mut Tx) {
+    record_now(app, true);
+    let Some(ed) = app.editor.as_mut() else { return };
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return };
+    ydoc.replace_body(body);
     let old = std::mem::take(pieces);
     *pieces = project(ydoc, old);
     ed.words = count_words(ydoc);
@@ -3342,6 +3358,7 @@ fn segment_view(
 pub enum DocView {
     #[default]
     Write,
+    Markdown,
     Board,
     Map,
     Notes,
@@ -3353,6 +3370,7 @@ fn show(app: &mut App, view: DocView) {
     match view {
         DocView::Board if app.board.as_ref().is_none_or(|b| b.document != id) => crate::board::load(app, &id),
         DocView::Notes | DocView::Map => crate::collect::reload(app),
+        DocView::Markdown => crate::source::open(app),
         _ => {}
     }
 }
@@ -3361,6 +3379,7 @@ fn view_switch(app: &App) -> El {
     let t = &app.theme;
     let options = [
         (DocView::Write, "write", "Write"),
+        (DocView::Markdown, "markdown", "Markdown"),
         (DocView::Board, "board", "Board"),
         (DocView::Map, "map", "Map"),
         (DocView::Notes, "notes", "Notes"),
@@ -3378,6 +3397,7 @@ fn view_switch(app: &App) -> El {
 fn other_view(app: &App, ed: &Editor) -> El {
     let body = match app.doc_view {
         DocView::Write => return el(),
+        DocView::Markdown => col().w_full().h_full().items_center().child(crate::source::view(app)),
         DocView::Board => crate::board::view(app),
         DocView::Map => col().w_full().h_full().padding(24.0).child(crate::maps::for_document(app, &ed.id)),
         DocView::Notes => row()
@@ -3402,7 +3422,7 @@ fn other_view(app: &App, ed: &Editor) -> El {
                     .child(crate::collect::links_panel(app, Some(&ed.id))),
             ),
     };
-    let scrolls = app.doc_view == DocView::Notes;
+    let scrolls = matches!(app.doc_view, DocView::Notes | DocView::Markdown);
     let holder = col().key("doc-view-body").instant_changes().grow(1.0).min_w(0.0).h_full();
     if scrolls { holder.scroll(rune::ScrollSpec { stick_bottom: false }).child(body) } else { holder.child(body) }
 }

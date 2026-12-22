@@ -66,7 +66,11 @@ CREATE TABLE IF NOT EXISTS workspace_styles (
     created_at   TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
-";
+;
+CREATE TABLE IF NOT EXISTS workspace_files (
+    document_id TEXT PRIMARY KEY NOT NULL,
+    path TEXT NOT NULL
+)";
 
 /// Creates the workspace tables when they are missing. Safe to call on every open.
 pub async fn ensure_schema(pool: &SqlitePool) -> AppResult<()> {
@@ -94,6 +98,36 @@ fn required(value: &str, what: &str) -> AppResult<String> {
         return Err(AppError::Validation(format!("{what} cannot be empty")));
     }
     Ok(value.to_string())
+}
+
+// Files on disk
+
+/// The Markdown file on disk a document is kept in step with, when it has one.
+pub async fn linked_file(pool: &SqlitePool, document_id: &str) -> AppResult<Option<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT path FROM workspace_files WHERE document_id = ?")
+            .bind(document_id)
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
+pub async fn link_file(pool: &SqlitePool, document_id: &str, path: &str) -> AppResult<()> {
+    let path = required(path, "The file path")?;
+    sqlx::query("INSERT INTO workspace_files (document_id, path) VALUES (?, ?) ON CONFLICT(document_id) DO UPDATE SET path = excluded.path")
+        .bind(document_id)
+        .bind(path)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn unlink_file(pool: &SqlitePool, document_id: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM workspace_files WHERE document_id = ?")
+        .bind(document_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 // Tags
@@ -1272,6 +1306,22 @@ mod tests {
         assert_eq!(again.nodes.len(), 4);
         again.prune(&a);
         assert_eq!(again.outline(), "- Tidal light\n  - Birds\n");
+    }
+
+    #[tokio::test]
+    async fn a_document_links_to_one_file_relinks_and_unlinks() {
+        let pool = pool().await;
+        let d = doc(&pool, "Essay", &[]).await;
+        assert_eq!(linked_file(&pool, &d).await.unwrap(), None);
+        link_file(&pool, &d, "/tmp/a.md").await.unwrap();
+        link_file(&pool, &d, "/tmp/b.md").await.unwrap();
+        assert_eq!(
+            linked_file(&pool, &d).await.unwrap().as_deref(),
+            Some("/tmp/b.md")
+        );
+        assert!(link_file(&pool, &d, "  ").await.is_err());
+        unlink_file(&pool, &d).await.unwrap();
+        assert_eq!(linked_file(&pool, &d).await.unwrap(), None);
     }
 
     #[tokio::test]

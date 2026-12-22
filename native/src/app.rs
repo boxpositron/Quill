@@ -119,6 +119,11 @@ pub struct App {
     /// What the open document shows: its page, its board, its map or its notes.
     pub doc_view: crate::editor::DocView,
     pub board: Option<crate::board::State>,
+    pub source: Option<crate::source::Source>,
+    /// The Markdown file the open document is kept in step with.
+    pub linked_file: Option<String>,
+    pub linked_file_warned: bool,
+    pub styles: crate::styles::Studio,
     pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
@@ -206,6 +211,10 @@ impl App {
             map_editor: None,
             doc_view: Default::default(),
             board: None,
+            source: None,
+            linked_file: None,
+            linked_file_warned: false,
+            styles: Default::default(),
             mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
@@ -248,6 +257,7 @@ impl App {
                     .block(quill_core::workspace::list_knowledge(&ctx.pool, quill_core::workspace::Scope::All, ""))
                     .unwrap_or_default();
                 app.collect.maps = ctx.block(quill_core::workspace::list_maps(&ctx.pool, None)).unwrap_or_default();
+                app.styles.list = ctx.block(quill_core::workspace::list_styles(&ctx.pool)).unwrap_or_default();
                 crate::assistant::load_now(&mut app, &ctx);
                 app.backend = Some(Backend::start(ctx));
                 crate::backgrounds::load_tiles(&app);
@@ -341,13 +351,21 @@ impl App {
     }
 
     pub fn create(&mut self, input: documents::NewDocument) {
+        self.create_with_file(input, None);
+    }
+
+    /// Creates a document and opens it, kept in step with `file` when one is given.
+    pub fn create_with_file(&mut self, input: documents::NewDocument, file: Option<String>) {
         self.run(move |ctx| {
             let created = ctx.block(documents::create(&ctx.pool, input));
             Box::new(move |app: &mut App| match created {
                 Ok(doc) => {
                     let id = doc.id.clone();
                     app.library.docs.insert(0, doc);
-                    editor::open(app, id);
+                    editor::open(app, id.clone());
+                    if let Some(path) = file {
+                        crate::source::link(app, id, path);
+                    }
                 }
                 Err(e) => app.toast(format!("Could not create the document: {e}"), true),
             })

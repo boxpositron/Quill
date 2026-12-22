@@ -1256,6 +1256,7 @@ fn writing_tab(app: &App) -> El {
         .child(section(t, t!("writing.group.assistant"), card(t, "writing-assistant", assistant_rows)))
         .child(section(t, t!("writing.group.accessibility"), card(t, "writing-access", toggles(&motion))))
         .child(writing_profile(app, &s.writing_profile))
+        .child(crate::styles::section(app))
 }
 
 /// A language's name in the language the interface is in now.

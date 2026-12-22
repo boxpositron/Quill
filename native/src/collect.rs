@@ -360,6 +360,7 @@ pub fn knowledge_panel(app: &App, document: Option<&str>) -> El {
                 .placeholder("What you want to remember")
                 .label("Text")
                 .rows(3)
+                .return_inserts_newline(true)
                 .on_edit(|app: &mut App| &mut app.collect.note_body)
                 .build(&k.with_fill_fields(true))
                 .key("note-body"),

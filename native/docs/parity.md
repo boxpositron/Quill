@@ -181,4 +181,22 @@ Neither is upstream; nothing was sent to Rune's maintainers.
 - Follow-up found while testing the OpenRouter sign-in: the shared loopback listener (`quill_core::openrouter::wait_for_code`, unchanged from the Tauri app) reads the callback request with a single `read`, so a request that arrives in several TCP segments is answered "That address is not a Quill sign-in" and the attempt keeps waiting. Browsers send the request in one write, so it has not been seen in practice; reading up to the end of the request line would remove the race. Left as it is because it changes the Tauri app's behaviour too. Decision (David, 2026-12-19): fixed separately, in its own isolated branch outside this worktree; the Rune UI changes leave `wait_for_code` alone. Fixed: David approved applying the separately tested patch (`shared-quill-core-openrouter-signin.patch`, SHA-256 checked) in this worktree; `wait_for_code` now reads until the request line ends, with a per-connection timeout, and drops partial or oversized requests. Its 5 tests pass with the shared crate (267 tests).
 
 
+## Beyond the Tauri app
+
+These are new in kahku; the Tauri app has none of them, so they are checked against their own tests rather than against the web UI. All of them live in `workspace_*` tables that `quill_core::workspace::ensure_schema` adds with `CREATE TABLE IF NOT EXISTS`, so the Tauri app opens the same database and ignores them.
+
+| Feature | Status | Evidence |
+| --- | --- | --- |
+| Document preview before editing (status, copy as Markdown, export, details, trash) | Done | `a_tile_previews_its_document_changes_its_status_and_copies_it_as_markdown` |
+| Splash screen | Done | screenshot `splash` |
+| Tag manager (rename or merge, recolour, remove, colours in the sidebar) | Done | `the_tag_manager_renames_recolours_and_removes_a_tag_on_every_document` |
+| Links, Knowledge and Mind maps pages, with quick-start cards on Recent | Done | screenshots `links-page`, `knowledge-page`, `maps-page`, `recent-quick` |
+| Per-document Board, Map and Notes views (knowledge per document, shareable to the global pool) | Done | `a_document_keeps_a_board_notes_links_and_a_map_of_its_own` |
+| Knowledge and the active style in every assistant turn | Done | `guidance_joins_the_profile_the_active_style_and_the_documents_notes` |
+| Markdown view (edit and apply; read-only when the body would not round-trip) | Done | `the_markdown_view_edits_the_body_and_the_change_is_saved`, `markdown_is_read_only_for_a_body_it_cannot_hold` |
+| `.md` files kept in step (opened from disk, or Save as a .md file) | Done | `an_opened_markdown_file_is_kept_in_step_with_its_document` |
+| Writing style discovery (samples or own documents, measured locally, tune, use) | Done | `a_writing_style_is_found_from_samples_tuned_and_put_to_use` |
+| MCP server: stdio (`quill-native mcp`) and token-guarded HTTP on 127.0.0.1, 40 tools, toggle in Settings > System | Done | `mcp::tests`, stdio smoke run, screenshot `system-mcp` |
+| A document open in the window while an agent writes to it over MCP | Partial | the window shows the change the next time the document opens; there is no live merge |
+
 Not ported because the web never shows them (unused components in `gui/src/library/ui`): `PromptBar`, `HoldButton`, `CallChip`, `BranchedMenu`.

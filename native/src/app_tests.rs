@@ -4359,3 +4359,129 @@ fn the_agent_server_starts_from_settings_answers_only_with_its_token_and_stops()
         "nothing answers once it is switched off"
     );
 }
+
+#[test]
+fn the_markdown_view_edits_the_body_and_the_change_is_saved() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the new document to open", editable);
+    h.click("seg-0");
+    h.type_text("Hello");
+
+    h.click("doc-view-markdown");
+    assert!(h.rt.state.source.as_ref().is_some_and(|s| s.lossless), "a plain draft round-trips");
+    h.click("source-text");
+    h.primary('a');
+    h.type_text("# Tides");
+    h.key(Key::Enter, Mods::default());
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Two a **day**.");
+    h.click("source-apply");
+    let expected = json!({"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Tides"}]},
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "Two a "},
+            {"type": "text", "text": "day", "marks": [{"type": "bold"}]},
+            {"type": "text", "text": "."}
+        ]}
+    ]});
+    assert_eq!(h.body(), expected);
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| !e.versions.is_empty()), "the draft before was kept");
+
+    h.click("back-to-library");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    drop(h);
+    let mut again = Harness::new(&path, false);
+    crate::editor::open(&mut again.rt.state, id);
+    again.until("the document to reopen", editable);
+    assert_eq!(again.body(), expected, "the applied Markdown was stored");
+    drop(dir);
+}
+
+#[test]
+fn markdown_is_read_only_for_a_body_it_cannot_hold() {
+    let plain =
+        json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Plain"}]}]});
+    assert!(crate::source::round_trips(&plain));
+    let odd = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before"}]},
+        {"type": "quillWidget", "attrs": {"kind": "chart"}}
+    ]});
+    assert!(!crate::source::round_trips(&odd), "an unknown node keeps the view read-only");
+}
+
+#[test]
+fn an_opened_markdown_file_is_kept_in_step_with_its_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let files = tempfile::tempdir().expect("files dir");
+    let mut h = Harness::new(dir.path(), false);
+    let source = files.path().join("tides.md");
+    std::fs::write(&source, "# Tides\n\nTwo a day.\n").expect("write fixture");
+    h.click("import");
+    h.rt.resolve_file_dialog(Some(source.clone())).expect("the open dialog takes the path");
+    h.until("the imported document to open", editable);
+    let wanted = source.to_string_lossy().into_owned();
+    h.until("the file to be linked", |a| a.linked_file.as_deref() == Some(wanted.as_str()));
+
+    h.click("doc-view-markdown");
+    assert!(text_of_key(&h, "source-file").is_some());
+    h.click("source-text");
+    h.primary('a');
+    h.type_text("# Tides");
+    h.key(Key::Enter, Mods::default());
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Two a day, and **springs** at the full moon.");
+    h.click("source-apply");
+    h.click("back-to-library");
+    h.until("the file to follow the save", |_| {
+        std::fs::read_to_string(&source).is_ok_and(|t| t.contains("**springs** at the full moon"))
+    });
+    assert_eq!(
+        std::fs::read_to_string(&source).expect("file"),
+        "# Tides\n\nTwo a day, and **springs** at the full moon.\n"
+    );
+    drop(dir);
+}
+
+fn text_of_key(h: &Harness, key: &str) -> Option<String> {
+    h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.text.or(e.label).unwrap_or_default())
+}
+
+#[test]
+fn a_writing_style_is_found_from_samples_tuned_and_put_to_use() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-writing");
+    h.click("style-new");
+    h.click("style-sample");
+    h.type_text("I keep it short. You get the point fast. We don't pad sentences, and we cut what drags.");
+    h.click("style-add-sample");
+    assert!(
+        h.rt.state.styles.draft.as_ref().is_some_and(|d| d.samples.len() == 1 && d.traits["formality"].is_number()),
+        "the sample was measured"
+    );
+    h.click("style-rule");
+    h.type_text("Open with the finding");
+    h.key(Key::Enter, Mods::default());
+    h.click("style-name");
+    h.type_text("Plain field notes");
+    h.click("style-save-use");
+    h.until("the style in the list", |a| a.styles.list.iter().any(|s| s.name == "Plain field notes" && s.active));
+    drop(h);
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    let active = rt.block_on(quill_core::workspace::active_style(&pool)).expect("read").expect("an active style");
+    assert_eq!(active.samples.len(), 1);
+    assert!(active.profile["rules"].as_array().is_some_and(|r| r.iter().any(|x| x == "Open with the finding")));
+    let guidance = rt.block_on(quill_core::workspace::guidance(&pool, None, "", ""));
+    assert!(guidance.contains("Open with the finding"), "the assistant is told: {guidance}");
+    drop(dir);
+}
