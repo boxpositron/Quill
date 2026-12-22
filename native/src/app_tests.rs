@@ -3798,7 +3798,7 @@ fn the_toolbar_labels_its_buttons_above_them_as_the_web_does() {
 }
 
 #[test]
-fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
+fn the_library_decodes_in_on_launch_and_shows_a_new_view_at_once() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
     let title = h.rt.state.library.docs.first().expect("the seeded library").title.clone();
@@ -3818,17 +3818,10 @@ fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
     assert_eq!(shades(&h), 0, "every character has landed");
     assert!(readable(&h));
 
-    h.click("layout-list");
-    run(&mut h, 0.2);
-    assert!(shades(&h) > 0, "a new view decodes in again");
-    run(&mut h, crate::reveal::LENGTH);
-    assert_eq!(shades(&h), 0);
-
-    h.rt.state.writing.reduce_motion = true;
-    h.click("layout-grid");
-    for _ in 0..12 {
-        h.step(1.0 / 60.0);
-        assert_eq!(shades(&h), 0, "reduced motion fades the grid in instead");
+    for view in ["layout-list", "layout-grid", "density-compact"] {
+        h.click(view);
+        assert_eq!(shades(&h), 0, "{view}: a new view is shown at once, not decoded again");
+        assert!(readable(&h), "{view}: its titles are there on the next frame");
     }
     drop(dir);
 }

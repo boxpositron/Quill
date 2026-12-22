@@ -635,16 +635,7 @@ fn header(t: &Theme, h: Head) -> El {
                 .child(title)
                 .child(text(h.description.to_string()).font(ui::SMALL).color(t.text2).wrap()),
         )
-        .child(
-            text(h.pill.0.to_string())
-                .key(format!("{}-pill", h.key))
-                .font(ui::SMALL)
-                .color(if h.pill.1 { t.publish } else { t.text3 })
-                .px(8.0)
-                .py(2.0)
-                .radius(10.0)
-                .border(1.0, if h.pill.1 { t.publish } else { t.border }),
-        )
+        .child(ui::pill(t, &format!("{}-pill", h.key), h.pill.0, h.pill.1.then_some(true)))
 }
 
 fn meta(t: &Theme, a: String, b: String) -> El {
@@ -715,10 +706,8 @@ fn footer(
                     disconnect(app, which)
                 }
             }));
-    } else if let Some(cta) = cta {
-        actions = actions.child(cta);
     } else {
-        return None;
+        actions = actions.child(cta?);
     }
     Some(row().w_full().center_y().justify_end().child(actions))
 }

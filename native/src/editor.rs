@@ -1299,6 +1299,7 @@ fn spans(seg: &Segment) -> Vec<Span> {
                     h.get("color").and_then(Value::as_str).and_then(crate::theme::css).unwrap_or(theme.highlight_bg),
                 );
                 s.color = Some(theme.highlight_ink);
+                s.bg_pad = crate::ui::MARK_PAD;
                 out.push(s);
             }
             if let Some(color) = run
@@ -1320,6 +1321,7 @@ fn spans(seg: &Segment) -> Vec<Span> {
             if run.attrs.contains_key("suggestion") {
                 let mut s = Span::new(at, end);
                 s.bg = Some(rune::Color { a: 0.16, ..theme.publish });
+                s.bg_pad = crate::ui::MARK_PAD;
                 s.underline = Some(theme.publish);
                 out.push(s);
             }

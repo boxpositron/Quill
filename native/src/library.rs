@@ -42,8 +42,6 @@ pub struct Library {
     /// When the grid's entrance (`crate::reveal`) started; `None` starts it on the next
     /// frame, as the web's grid remounting on its key does.
     pub reveal_at: Option<f64>,
-    /// The web's remount key: the layout, the density and whether this is the trash.
-    pub reveal_key: (bool, bool, bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,23 +74,17 @@ impl Default for Library {
             selected: BTreeSet::new(),
             menu: None,
             reveal_at: None,
-            reveal_key: (false, false, false),
         }
     }
 }
 
-/// Starts the grid's entrance when the library comes back or its key changes, and
-/// keeps the frames coming while it runs.
+/// Starts the grid's entrance the first time the library shows, and keeps the frames
+/// coming while it runs. Switching views, filters or Trash shows the grid at once.
 pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app.screen != crate::app::Screen::Library {
         return false;
     }
     let lib = &mut app.library;
-    let key = (lib.list_layout, lib.compact, lib.nav == Nav::Trash);
-    if key != lib.reveal_key {
-        lib.reveal_key = key;
-        lib.reveal_at = None;
-    }
     let since = now - *lib.reveal_at.get_or_insert(now);
     if since < reveal::LENGTH {
         tx.wake_at(now + 1.0 / 30.0);
@@ -698,7 +690,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 })),
         );
 
-    let toolbar = row().key("library-toolbar").w_full().h(60.0).px(28.0).pb(16.0).gap(8.0).center_y();
+    let toolbar = row().key("library-toolbar").instant_changes().w_full().h(60.0).px(28.0).pb(16.0).gap(8.0).center_y();
     let toolbar = if lib.selecting {
         toolbar.child(selection_bar(t, lib))
     } else {
@@ -794,6 +786,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(
             col()
                 .key("library-scroll")
+                .instant_changes()
                 .grow(1.0)
                 .min_h(0.0)
                 .w_full()

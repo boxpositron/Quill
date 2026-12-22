@@ -1186,7 +1186,9 @@ fn thoughts(t: &Theme, i: usize, m: &Message) -> El {
             .expanded(open)
             .focusable(true)
             .gap(6.0)
-            .py(2.0)
+            .px(6.0)
+            .py(3.0)
+            .radius(4.0)
             .hover(t.hover)
             .focus_ring(2.0, 1.0, t.focus)
             .pressable_app(move |app: &mut App| {

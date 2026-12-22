@@ -109,7 +109,30 @@ pub fn quiet(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) +
 
 /// The spring selection controls settle on: quick, with a small overshoot, so a choice
 /// lands with a bit of life instead of snapping or drifting.
-pub const SNAP: rune::Spring = rune::Spring::new(0.34, 0.26);
+pub const SNAP: rune::Spring = rune::Spring::new(0.22, 0.18);
+
+/// Padding around a text background (a highlight, a suggestion), so the fill sits
+/// around the letters instead of ending at their edges.
+pub const MARK_PAD: f32 = 2.5;
+
+/// A status label in a rounded outline: green when `tone` is good, red when it is bad,
+/// muted otherwise.
+pub fn pill(t: &Theme, key: &str, label: &str, tone: Option<bool>) -> El {
+    let ink = match tone {
+        Some(true) => t.publish,
+        Some(false) => t.danger,
+        None => t.text3,
+    };
+    text(label.to_string())
+        .key(key)
+        .role("status")
+        .font(SMALL)
+        .color(ink)
+        .px(10.0)
+        .py(4.0)
+        .radius(12.0)
+        .border(1.0, if tone.is_some() { ink } else { t.border })
+}
 
 /// A switch: a track that fills with the "on" colour and a knob that springs across it.
 /// It mirrors in a right-to-left language, as the platform's switches do.
@@ -129,7 +152,9 @@ pub fn switch(t: &Theme, on: bool) -> El {
                 .fill(rune::Color::WHITE)
                 .shadow(1.0, 4.0, rune::Color::BLACK.alpha(0.28))
                 .offset(if on { travel } else { 0.0 }, 0.0)
-                .offset_motion(SNAP),
+                .offset_motion(SNAP)
+                .animated_changes()
+                .transition(rune::Transition::none()),
         )
 }
 
@@ -141,7 +166,15 @@ pub fn radio(t: &Theme, on: bool) -> El {
         .radius(9.0)
         .border(1.5, if on { t.accent } else { t.border_strong })
         .a11y_hidden()
-        .child(el().size(8.0, 8.0).radius(4.0).fill(t.accent).scale(if on { 1.0 } else { 0.0 }).scale_motion(SNAP))
+        .child(
+            el().size(8.0, 8.0)
+                .radius(4.0)
+                .fill(t.accent)
+                .scale(if on { 1.0 } else { 0.0 })
+                .scale_motion(SNAP)
+                .animated_changes()
+                .transition(rune::Transition::none()),
+        )
 }
 
 /// The badge on a chosen tile (a theme, a font, a density): a check in a filled circle
@@ -156,8 +189,17 @@ pub fn check_badge(t: &Theme, on: bool) -> El {
         .opacity(if on { 1.0 } else { 0.0 })
         .scale(if on { 1.0 } else { 0.4 })
         .scale_motion(SNAP)
+        .animated_changes()
+        .transition(rune::Transition::none())
         .a11y_hidden()
         .child(rune::icon(&crate::icons::CHECK, 13.0).color(t.on_accent))
+}
+
+/// Where a group's highlight sits in one option: the highlight on the chosen one, and an
+/// empty placeholder on the rest, so the option's other children keep their places and
+/// nothing in it is remounted when the choice moves.
+pub fn selection_slot(t: &Theme, group: &str, radius: f32, on: bool) -> El {
+    if on { selection(t, group, radius) } else { el().absolute(0.0, 0.0).size(0.0, 0.0).a11y_hidden() }
 }
 
 /// The highlight behind the chosen item of a group, keyed by the group so it glides from
@@ -171,6 +213,8 @@ pub fn selection(t: &Theme, group: &str, radius: f32) -> El {
         .matched(format!("{group}-selection"))
         .matched_in_place()
         .matched_motion(SNAP)
+        .animated_changes()
+        .transition(rune::Transition::none())
         .a11y_hidden()
 }
 
@@ -183,7 +227,7 @@ pub fn segment(
     on: bool,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    let mut option = row()
+    let option = row()
         .key(key)
         .role("radio")
         .label(label)
@@ -197,10 +241,9 @@ pub fn segment(
         .hover(t.hover)
         .focus_ring(2.0, 1.0, t.focus)
         .pressable(press);
-    if on {
-        option = option.child(selection(t, group, 4.0));
-    }
-    option.child(text(label.to_string()).font(LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+    option
+        .child(selection_slot(t, group, 4.0, on))
+        .child(text(label.to_string()).font(LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
 }
 
 /// One choice shown as a group: `toggles` inside a hairline container whose corners

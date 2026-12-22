@@ -316,7 +316,6 @@ impl App {
         tx.instant();
         editor::flush(self);
         self.screen = Screen::Library;
-        self.library.reveal_at = None;
         tx.set_title("kahku");
         library::refresh(self);
     }
@@ -389,10 +388,10 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The pace of layout and colour changes across the app: tokens.css's `--dur-short`
-/// (200 ms), which the web's panels, hovers and resizes use, in place of Rune's 0.3 to
-/// 0.4 s springs.
-const MOTION: rune::Spring = rune::Spring::new(0.2, 0.0);
+/// The pace of layout and colour changes across the app: 140 ms, quicker than the web's
+/// `--dur-short` (200 ms), so panels, hovers and resizes keep up with the hand. Content
+/// that swaps (a Settings page, a library view) does not animate at all.
+const MOTION: rune::Spring = rune::Spring::new(0.14, 0.0);
 
 /// Paints the theme the reader's appearance asks for now, and gives the window's own
 /// chrome (title bar, scroll bars, native menus) the same light or dark.

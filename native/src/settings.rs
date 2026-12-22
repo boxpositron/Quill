@@ -553,7 +553,7 @@ fn active_provider(app: &App, k: &Kit, p: &Provider, layer: &mut Vec<El>) -> El 
                 t,
                 t!("assistant.auth"),
                 t!("assistant.auth.note"),
-                status_chip(
+                ui::pill(
                     t,
                     "provider-auth",
                     if ready { t!("assistant.auth.ready") } else { t!("assistant.auth.login") },
@@ -650,7 +650,7 @@ fn local_tools(app: &App) -> El {
         t,
         t!("assistant.local.here"),
         if found.is_empty() { t!("assistant.local.here.none") } else { t!("assistant.local.here.found") },
-        status_chip(
+        ui::pill(
             t,
             "local-tools-found",
             &if found.is_empty() {
@@ -694,7 +694,7 @@ fn local_tools(app: &App) -> El {
                 move |app, _| crate::onboarding::adopt(app, picked.clone()),
             )
         } else {
-            status_chip(t, &key, t!("assistant.local.unroutable"), None)
+            ui::pill(t, &key, t!("assistant.local.unroutable"), None)
         };
         body = body.child(settings_row(t, &tool.label, &line.join(" · "), control));
     }
@@ -986,14 +986,14 @@ fn appearance_tab(app: &App, k: &Kit) -> El {
                 .pressable_app(move |app: &mut App| {
                     patch(app, SettingsPatch { font: Some(name.to_string()), ..Default::default() })
                 })
-                .children(on.then(|| ui::selection(t, "reading-font", 8.0)))
+                .child(ui::selection_slot(t, "reading-font", 8.0, on))
                 .child(text(name).font(ui::prose(crate::fonts::reading(name))).color(t.text1).a11y_hidden()),
         );
     }
     col()
         .w_full()
         .gap(28.0)
-        .child(appearance_preview(app))
+        .child(col().w_full().fill(t.main).pb(4.0).sticky_top(0.0).child(appearance_preview(app)))
         .child(crate::theme_editor::view(app, k))
         .child(section(t, t!("appearance.font"), fonts))
         .child(section(t, t!("appearance.density"), density_cards(app)))
@@ -1045,6 +1045,7 @@ fn appearance_preview(app: &App) -> El {
             let mut marked = rune::Span::new(mark_at, line.len());
             marked.color = Some(t.highlight_ink);
             marked.bg = Some(t.highlight_bg);
+            marked.bg_pad = ui::MARK_PAD;
             rune::rich(line, vec![linked, marked])
                 .font(rune::TextStyle { size: 12.0, ..ui::prose(w.reading) })
                 .color(t.prose)
@@ -1079,7 +1080,6 @@ fn appearance_preview(app: &App) -> El {
         .fill(t.main)
         .border(1.0, t.border)
         .shadow(6.0, 24.0, rune::Color::BLACK.alpha(if t.dark { 0.35 } else { 0.12 }))
-        .sticky_top(0.0)
         .child(
             col()
                 .w_full()
@@ -1395,24 +1395,6 @@ fn attach(rows: &mut Vec<El>, line: El) {
     }
 }
 
-/// A `.settings-status` chip: green when connected, red when failing, plain otherwise.
-fn status_chip(t: &Theme, key: &str, label: &str, tone: Option<bool>) -> El {
-    let ink = match tone {
-        Some(true) => t.publish,
-        Some(false) => t.danger,
-        None => t.text3,
-    };
-    text(label.to_string())
-        .key(key)
-        .role("status")
-        .font(ui::SMALL)
-        .color(ink)
-        .px(8.0)
-        .py(2.0)
-        .radius(10.0)
-        .border(1.0, ink)
-}
-
 fn detail(t: &Theme, line: String) -> El {
     text(line).font(ui::SMALL).color(t.text3).wrap().selectable(true).px(16.0).pb(12.0)
 }
@@ -1465,7 +1447,7 @@ fn system_tab(app: &App) -> El {
         row()
             .gap(8.0)
             .center_y()
-            .child(status_chip(
+            .child(ui::pill(
                 t,
                 "system-service",
                 if checking {
@@ -1520,7 +1502,7 @@ fn system_tab(app: &App) -> El {
         t,
         t!("system.search"),
         search_text,
-        row().gap(8.0).center_y().child(status_chip(t, "system-search", search_chip, search_tone)).child(if checking {
+        row().gap(8.0).center_y().child(ui::pill(t, "system-search", search_chip, search_tone)).child(if checking {
             ui::button(t, "system-check", t!("system.search.again"), |_, _| {})
         } else {
             ui::button(t, "system-check", t!("system.search.again"), |app, _| load_system(app))
@@ -1549,7 +1531,7 @@ fn system_tab(app: &App) -> El {
         t,
         t!("system.ledger"),
         t!("system.ledger.note"),
-        status_chip(
+        ui::pill(
             t,
             "system-ledger",
             if report.is_none() {
@@ -1580,7 +1562,7 @@ fn system_tab(app: &App) -> El {
         t,
         t!("system.machine"),
         &described,
-        status_chip(
+        ui::pill(
             t,
             "system-machine",
             if checking {
@@ -1662,7 +1644,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
                         load_system(app);
                     }
                 })
-                .children(on.then(|| ui::selection(t, "settings-tabs", 6.0)))
+                .child(ui::selection_slot(t, "settings-tabs", 6.0, on))
                 .child(
                     row()
                         .gap(10.0)
@@ -1707,7 +1689,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     if let Some(e) = &s.error {
         page = page.child(ui::notice_error(t, e));
     }
-    let panel = col().key("settings-body").grow(1.0).min_w(0.0).h_full().child(header).child(
+    let panel = col().key("settings-body").instant_changes().grow(1.0).min_w(0.0).h_full().child(header).child(
         col().grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec { stick_bottom: false }).child(page.child(body)),
     );
     let nav = col()

@@ -261,7 +261,13 @@ fn preview(theme: &Theme) -> El {
                 .child(line(t!("theme.preview.faint"), theme.text3))
                 .child(line(t!("theme.preview.link"), theme.accent))
                 .child(
-                    row().child(line(t!("theme.preview.mark"), theme.highlight_ink).px(4.0).fill(theme.highlight_bg)),
+                    row().child(
+                        line(t!("theme.preview.mark"), theme.highlight_ink)
+                            .px(5.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(theme.highlight_bg),
+                    ),
                 ),
         )
         .child(el().w(40.0).h_full().fill(theme.chat))
@@ -522,7 +528,7 @@ fn appearance(app: &App) -> El {
                 .press_scale(0.97)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| crate::settings::set_appearance(app, choice))
-                .children(on.then(|| ui::selection(t, "appearance", 10.0)))
+                .child(ui::selection_slot(t, "appearance", 10.0, on))
                 .child(
                     col()
                         .gap(6.0)
