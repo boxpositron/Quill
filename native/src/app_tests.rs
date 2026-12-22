@@ -36,7 +36,7 @@ impl Harness {
             setup: Some(app::setup),
             poll: Some(app::poll),
             on_key: Some(app::on_key),
-            ..rune::AppSpec::new("Quill", (1280.0, 840.0), App::boot, app::view)
+            ..rune::AppSpec::new("kahku", (1280.0, 840.0), App::boot, app::view)
         };
         let mut rt = rune::App::new(spec)
             .init(move || {
@@ -3767,7 +3767,7 @@ fn a_panic_shows_the_crash_page_and_reload_brings_quill_back() {
     assert!(text_of(&h, "crash-stack").is_some_and(|s| s.contains("the outline lost its place")), "and opens");
     h.click("crash-reload");
     h.step(1.0 / 60.0);
-    assert!(h.rt.panic_report().is_none(), "Reload Quill brings the app back");
+    assert!(h.rt.panic_report().is_none(), "Reload kahku brings the app back");
     assert_eq!(h.rt.state.screen, Screen::Library, "at the library, as a reload opens it");
     assert!(h.rt.find("new-doc").is_some());
     drop(dir);

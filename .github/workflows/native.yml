@@ -1,4 +1,4 @@
-name: Quill Native Build
+name: kahku Native Build
 
 # The native (Rune) desktop app in native/, built beside the Tauri app for
 # Linux, macOS and Windows, with signed automatic updates.
@@ -58,7 +58,7 @@ jobs:
           sudo apt-get install -y pkg-config libdbus-1-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libasound2-dev \
             libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers xvfb
-      - name: Fetch Rune with Quill's patches
+      - name: Fetch Rune with the native app's patches
         run: bash native/scripts/vendor-rune.sh
       - uses: Swatinem/rust-cache@v2
         with:
@@ -88,7 +88,7 @@ jobs:
             os: ubuntu-22.04
             formats: appimage,deb
           - name: macos-arm64
-            os: macos-14
+            os: macos-latest
             formats: app,dmg
           - name: windows-x64
             os: windows-latest
@@ -120,7 +120,7 @@ jobs:
           echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
           # The runner has no FUSE; appimagetool extracts itself instead.
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
-      - name: Fetch Rune with Quill's patches
+      - name: Fetch Rune with the native app's patches
         run: bash native/scripts/vendor-rune.sh
       - uses: Swatinem/rust-cache@v2
         with:
@@ -170,7 +170,7 @@ jobs:
           native/vendor/rune/target/release/rune bundle \
             --manifest-path native/Cargo.toml \
             --bin-path "$exe" \
-            --name Quill \
+            --name kahku \
             --id app.quill.native \
             --version "$VERSION" \
             --icon gui/src-tauri/icons/icon.png \
@@ -193,7 +193,7 @@ jobs:
             Linux)
               cp dist/*.AppImage "update/quill-native-$VERSION-linux-x64.AppImage" ;;
             macOS)
-              app=$(find dist -maxdepth 2 -name 'Quill.app' -type d | head -1)
+              app=$(find dist -maxdepth 2 -name 'kahku.app' -type d | head -1)
               mkdir -p stage && cp -R "$app" stage/
               "$tool" pack stage "update/quill-native-$VERSION-macos-arm64.app.tar.zst" ;;
             Windows)
@@ -223,7 +223,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.1
-      - name: Fetch Rune with Quill's patches
+      - name: Fetch Rune with the native app's patches
         run: bash native/scripts/vendor-rune.sh
       - uses: Swatinem/rust-cache@v2
         with:
@@ -248,7 +248,7 @@ jobs:
             --version "$version" \
             --sequence "$GITHUB_RUN_NUMBER" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag" \
-            --notes "Quill native build #${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" \
+            --notes "kahku native build #${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" \
             --out quill-native.json \
             --target "linux-x86_64=$linux" --target "linux-x64-appimage=$linux" \
             --target "darwin-aarch64=$mac" --target "macos-arm64=$mac" --target "macos-arm64-zst=$mac" \
@@ -258,7 +258,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          name: "Quill Native Build #${{ github.run_number }}"
+          name: "kahku Native Build #${{ github.run_number }}"
           # The Tauri updater reads `releases/latest`; these never take it.
           make_latest: false
           files: |
@@ -270,7 +270,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: native-latest
-          name: "Quill Native (latest)"
+          name: "kahku Native (latest)"
           prerelease: true
           make_latest: false
           body: "The update manifest installed copies of the native app check. Installers are on the newest native-build release."

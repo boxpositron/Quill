@@ -138,7 +138,7 @@ fn openrouter_card(app: &App) -> El {
                 name: "OpenRouter",
                 mark: "OR",
                 color: "#6467f2",
-                description: "Use your own OpenRouter account and pay for your own model usage. No client registration and no Quill backend.",
+                description: "Use your own OpenRouter account and pay for your own model usage. No client registration and no kahku backend.",
                 pill: (if connected { "Connected" } else { "Not connected" }, connected),
                 link: Some(("Account settings", "https://openrouter.ai/keys".into())),
             },
@@ -247,7 +247,7 @@ fn puter_card(app: &App) -> El {
                 name: "Puter",
                 mark: "P",
                 color: "#6d5dfc",
-                description: "Use 500+ models through your own Puter account. Your account covers the usage; Quill never holds a developer key.",
+                description: "Use 500+ models through your own Puter account. Your account covers the usage; kahku never holds a developer key.",
                 pill: (if connected { "Connected" } else { "Not connected" }, connected),
                 link: Some(("User-pays model", "https://docs.puter.com/user-pays-model/".into())),
             },
@@ -806,7 +806,7 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
                 .gap(6.0)
                 .center_y()
                 .child(
-                    text("Connect your ORCID iD and allow Quill to read your public author record.")
+                    text("Connect your ORCID iD and allow kahku to read your public author record.")
                         .font(ui::SMALL)
                         .color(t.text2)
                         .wrap()
@@ -947,7 +947,7 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
                     row()
                         .gap(6.0)
                         .center_y()
-                        .child(text("Zotero supports OAuth 1.0a only (requiring a registered client key and secret), not OAuth 2.0. Quill connects with a Zotero API key you create on zotero.org.").font(ui::SMALL).color(t.text2).wrap().grow(1.0))
+                        .child(text("Zotero supports OAuth 1.0a only (requiring a registered client key and secret), not OAuth 2.0. kahku connects with a Zotero API key you create on zotero.org.").font(ui::SMALL).color(t.text2).wrap().grow(1.0))
                         .child(link(t, "zotero-create", "Create a Zotero API key", "https://www.zotero.org/settings/keys/new".into())),
                 )
                 .child(grid)

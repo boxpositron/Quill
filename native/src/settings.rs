@@ -438,7 +438,7 @@ fn active_provider(app: &App, k: &Kit, p: &Provider, layer: &mut Vec<El>) -> El 
             t,
             if cli { "Command" } else { "Endpoint" },
             if cli {
-                "The one-shot invocation Quill runs for each turn."
+                "The one-shot invocation kahku runs for each turn."
             } else {
                 "The API base URL requests are sent to."
             },
@@ -461,7 +461,7 @@ fn active_provider(app: &App, k: &Kit, p: &Provider, layer: &mut Vec<El>) -> El 
             settings_row(
                 t,
                 "Authentication",
-                "The command above is the tool's one-shot invocation. Its own login is the credential; no API key is stored in Quill.",
+                "The command above is the tool's one-shot invocation. Its own login is the credential; no API key is stored in kahku.",
                 status_chip(t, "provider-auth", if ready { "CLI ready" } else { "Login required" }, ready.then_some(true)),
             )
         } else {
@@ -600,7 +600,7 @@ fn local_tools(app: &App) -> El {
         "Local tools",
         col()
             .gap(6.0)
-            .child(text("Installed CLIs and servers this machine can lend to Quill.").font(ui::SMALL).color(t.text3))
+            .child(text("Installed CLIs and servers this machine can lend to kahku.").font(ui::SMALL).color(t.text3))
             .child(body),
     )
 }
@@ -669,7 +669,7 @@ fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let mut list = col().key("provider-list").role("list").w_full().gap(8.0);
     if s.providers.is_empty() {
         list = list.child(
-            text("No providers yet. Add one below, or set one up in Quill's onboarding.").font(ui::BODY).color(t.text3),
+            text("No providers yet. Add one below, or set one up in kahku's onboarding.").font(ui::BODY).color(t.text3),
         );
     }
     for (p, has_key) in &s.providers {
@@ -739,7 +739,7 @@ fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
                 col()
                     .gap(6.0)
                     .child(
-                        text("OpenRouter issues keys only to a signed-in account. Connect once and Quill stores the key it receives.")
+                        text("OpenRouter issues keys only to a signed-in account. Connect once and kahku stores the key it receives.")
                             .font(ui::SMALL)
                             .color(t.text3)
                             .wrap(),
@@ -1065,7 +1065,7 @@ fn updates_row(app: &App) -> El {
             (line, ui::primary(t, "updates-restart", "Restart to update", |app, _| crate::updates::restart(app)))
         }
     };
-    settings_row(t, "Quill", &line, action)
+    settings_row(t, "kahku", &line, action)
 }
 
 fn system_tab(app: &App) -> El {
@@ -1096,7 +1096,7 @@ fn system_tab(app: &App) -> El {
         if checking {
             "Checking the local pipeline…"
         } else if ready {
-            "Running here. Quill starts it with the app and stops it on exit."
+            "Running here. kahku starts it with the app and stops it on exit."
         } else {
             "Not answering. Writing, chat and research all need it."
         },

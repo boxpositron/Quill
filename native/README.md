@@ -1,6 +1,6 @@
-# Quill, native (Rune)
+# kahku, native (Rune)
 
-A second Quill desktop app drawn with [Rune](https://github.com/anomalyco/rune)
+A second kahku desktop app drawn with [Rune](https://github.com/anomalyco/rune)
 instead of a WebView, beside the Tauri app in `gui/`. Both share one backend,
 `gui/quill-core`, and one data folder, so a document written in either opens in
 the other. What is done and what is not is tracked in
@@ -12,13 +12,13 @@ Rust 1.99.1 (the version Rune pins). On Linux the build needs
 `libxkbcommon`, `libwayland-client` and `libdbus-1` development files; a window
 needs a Vulkan driver (Mesa's lavapipe works without a GPU).
 
-Rune is built from its official repository at the pinned revision with Quill's
-three patches applied (`patches/`). Fetch it once, before the first build:
+Rune is built from its official repository at the pinned revision with the native
+app's three patches applied (`patches/`). Fetch it once, before the first build:
 
 ```bash
 bash native/scripts/vendor-rune.sh                     # into native/vendor/rune (ignored by git)
 cd native
-RUSTUP_TOOLCHAIN=1.99.1 cargo run                      # opens your real Quill library
+RUSTUP_TOOLCHAIN=1.99.1 cargo run                      # opens your real kahku library
 QUILL_DATA_DIR=/tmp/quill-try cargo run -- --seed-demo # a throwaway library with sample documents
 ```
 
@@ -100,6 +100,6 @@ headless runs (`--snap`, `--script`).
 - `src/updates.rs`: automatic updates through `rune-update`;
   `tools/quill-release` packs and signs the release workflow's update payloads.
 
-Rune is pinned to `4cb7c47f` on its `dev` branch (`Cargo.toml`), with Quill's
-patches for numbered-list starts, paragraph alignment and paragraph spacing in
+Rune is pinned to `4cb7c47f` on its `dev` branch (`Cargo.toml`), with the native
+app's patches for numbered-list starts, paragraph alignment and paragraph spacing in
 `patches/` until they are upstream.

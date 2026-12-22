@@ -68,7 +68,7 @@ pub fn start(app: &mut App, waker: Waker) {
     if !app.automatic || !allowed_here() {
         return;
     }
-    let mut config = UpdaterConfig::new("Quill", env!("CARGO_PKG_VERSION"));
+    let mut config = UpdaterConfig::new("kahku", env!("CARGO_PKG_VERSION"));
     config.build_channel = BuildChannel::Stable;
     config.app_slug = APP.to_string();
     config.bundle_id = "app.quill.native".to_string();
@@ -205,19 +205,19 @@ pub fn status(app: &App) -> Status {
     match &snap.state {
         View::Starting => Status::Line("Looking at this install…".into()),
         View::Disabled => Status::Line(format!(
-            "Quill {current}. This install cannot update itself; get new versions from the releases page."
+            "kahku {current}. This install cannot update itself; get new versions from the releases page."
         )),
-        View::Idle => Status::CanCheck(format!("Quill {current}.")),
-        View::UpToDate => Status::CanCheck(format!("Quill {current} is up to date.")),
+        View::Idle => Status::CanCheck(format!("kahku {current}.")),
+        View::UpToDate => Status::CanCheck(format!("kahku {current} is up to date.")),
         View::Checking => Status::Line("Checking for updates…".into()),
         View::Downloading(v) => Status::Line(match snap.progress {
             Some(p) if p.total > 0 => format!("Downloading {v}… {}%", p.downloaded * 100 / p.total),
             _ => format!("Downloading {v}…"),
         }),
-        View::Ready(v) => Status::Ready(format!("Quill {v} is ready. Restart to finish updating.")),
+        View::Ready(v) => Status::Ready(format!("kahku {v} is ready. Restart to finish updating.")),
         View::Installing(v) => Status::Line(format!("Installing {v}…")),
-        View::Installed(v) => Status::CanCheck(format!("Updated to Quill {v}.")),
-        View::DownloadRequired(v) => Status::CanCheck(format!("Quill {v} is out. Download it from the releases page.")),
+        View::Installed(v) => Status::CanCheck(format!("Updated to kahku {v}.")),
+        View::DownloadRequired(v) => Status::CanCheck(format!("kahku {v} is out. Download it from the releases page.")),
         View::Error(e) => Status::CanCheck(format!("Could not check for updates: {e}")),
     }
 }

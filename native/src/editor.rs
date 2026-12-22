@@ -3117,7 +3117,7 @@ fn page(app: &App, ed: &Editor) -> El {
         }
         Body::ReadOnlyHtml(plain) => {
             column = column
-                .child(readonly::notice(t, "This document was saved by an older Quill and holds formatting the native editor cannot keep yet, so it is shown read-only. Open it once in Quill to convert it."))
+                .child(readonly::notice(t, "This document was saved by an older kahku and holds formatting the native editor cannot keep yet, so it is shown read-only. Open it once in kahku to convert it."))
                 .child(text(plain.clone()).font(prose).color(t.prose).wrap().selectable(true));
         }
         Body::Editable { pieces, .. } => {

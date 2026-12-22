@@ -298,7 +298,7 @@ impl App {
         editor::flush(self);
         self.screen = Screen::Library;
         self.library.reveal_at = None;
-        tx.set_title("Quill");
+        tx.set_title("kahku");
         library::refresh(self);
     }
 
@@ -441,7 +441,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
         .gap(12.0)
         .fill(t.backdrop)
         .role("alert")
-        .child(text("Quill hit an unexpected error").font(ui::HEADING).color(t.text1))
+        .child(text("kahku hit an unexpected error").font(ui::HEADING).color(t.text1))
         .child(
             text(report.message().to_string())
                 .key("crash-message")
@@ -452,7 +452,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
         );
     if report.is_repeat() {
         page = page.child(
-            text("It happened again straight after reloading, so Quill stays here. Quit and start it again.")
+            text("It happened again straight after reloading, so kahku stays here. Quit and start it again.")
                 .font(type_::BODY)
                 .color(t.text2)
                 .wrap()
@@ -478,7 +478,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
                 .selectable(true),
         );
     }
-    page.child(ui::button(&t, "crash-reload", "Reload Quill", |app, tx| {
+    page.child(ui::button(&t, "crash-reload", "Reload kahku", |app, tx| {
         app.crash_detail = false;
         if app.editor.is_some() {
             app.go_library(tx);
@@ -496,10 +496,10 @@ fn boot_failure(t: &Theme, error: &str) -> El {
         .gap(12.0)
         .fill(t.backdrop)
         .role("alert")
-        .child(text("Quill could not open your library").font(ui::HEADING).color(t.text1))
+        .child(text("kahku could not open your library").font(ui::HEADING).color(t.text1))
         .child(text(error.to_string()).font(type_::BODY).color(t.text3).wrap().max_w(520.0))
         .child(el().h(4.0))
-        .child(row().child(text("Check the data folder and start Quill again.").font(type_::BODY).color(t.text2)))
+        .child(row().child(text("Check the data folder and start kahku again.").font(type_::BODY).color(t.text2)))
 }
 
 pub fn debounce() -> Duration {

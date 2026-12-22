@@ -537,7 +537,7 @@ fn tools(app: &App) -> El {
     }
     let mut body = col()
         .gap(16.0)
-        .child(heading(t, "Connect your tools", "Pick a CLI agent or local server Quill can use, or a hosted account."))
+        .child(heading(t, "Connect your tools", "Pick a CLI agent or local server kahku can use, or a hosted account."))
         .child(list)
         .child(hosted(app, &rune_kit::Kit::neutral(true)));
     if let Some(p) = &active {
@@ -643,7 +643,7 @@ pub fn view(app: &App) -> El {
         0 => col()
             .gap(24.0)
             .items_center()
-            .child(text("Quill").font(rune::tok::TextStyle::new(56.0, 650.0)).color(t.text1))
+            .child(text("kahku").font(rune::tok::TextStyle::new(56.0, 650.0)).color(t.text1))
             .child(text("A desktop editor for long-form writing").font(ui::BODY).color(t.text2))
             .child(ui::primary(t, "onboarding-start", "Get Started →", next)),
         1 => look(app),
@@ -653,7 +653,7 @@ pub fn view(app: &App) -> El {
     let mut layer = col()
         .key("onboarding")
         .role("dialog")
-        .label("Welcome to Quill")
+        .label("Welcome to kahku")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

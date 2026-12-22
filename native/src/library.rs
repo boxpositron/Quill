@@ -494,7 +494,7 @@ fn sidebar(app: &App) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
         .gap(8.0)
-        .child(text("Quill").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
+        .child(text("kahku").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
         .child(
             col().key("nav-scroll").grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(items),
         )

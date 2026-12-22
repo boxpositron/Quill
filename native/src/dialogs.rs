@@ -489,7 +489,7 @@ fn share_view(app: &App, title: &str, copied: Option<(&'static str, f64)>) -> El
         .w_full()
         .child(text(format!("“{title}”")).font(ui::SMALL).color(t.text3))
         .child(
-            text("Quill is local-first, so this document has no public link. Copy it or export a file to send it.")
+            text("kahku is local-first, so this document has no public link. Copy it or export a file to send it.")
                 .font(ui::BODY)
                 .color(t.text2)
                 .wrap(),

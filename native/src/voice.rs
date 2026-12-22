@@ -72,7 +72,7 @@ pub fn start(app: &mut App) {
     app.voice.state = match spawn_recorder(&app.voice.recorders, &path) {
         Some(child) => State::Recording { child, path },
         None => State::Error(
-            "No audio recorder was found. Quill records with PipeWire (pw-record), PulseAudio (parecord) or ALSA (arecord).".into(),
+            "No audio recorder was found. kahku records with PipeWire (pw-record), PulseAudio (parecord) or ALSA (arecord).".into(),
         ),
     };
 }

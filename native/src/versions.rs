@@ -118,7 +118,7 @@ pub fn view(t: &Theme, list: &[Version], selected: Option<&str>) -> El {
         .child(ui::button(t, "version-save", "+ Save a version now", |app, _| crate::editor::save_version_now(app)));
     if list.is_empty() {
         items = items.child(
-            text("No versions yet. Quill saves one as you write.")
+            text("No versions yet. kahku saves one as you write.")
                 .key("version-empty")
                 .font(ui::SMALL)
                 .color(t.text3)

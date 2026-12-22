@@ -52,7 +52,7 @@ fn main() {
         setup: Some(app::setup),
         poll: Some(app::poll),
         on_key: Some(app::on_key),
-        ..AppSpec::new("Quill", (1280.0, 840.0), app::App::boot, app::view)
+        ..AppSpec::new("kahku", (1280.0, 840.0), app::App::boot, app::view)
     };
     window_state::apply(rune::App::new(spec), saved)
         .titlebar(rune::Titlebar::new(ui::WINDOW_BAND).own_frame(true))
