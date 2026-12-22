@@ -137,3 +137,25 @@ Settings tab, before (`native/out/native-68` to `-70`), after (`-71` to `-75`), 
 - The French, Spanish, German and Arabic catalogs were drafted by machine translation; they
   need a native speaker's review before release.
 - Spellcheck still follows the system's dictionary, not the interface language.
+
+# Polish pass (2026-12-22, later)
+
+- **Overflow audit** (`src/overflow_tests.rs`): every element must stay inside its parent's
+  settled layout unless the parent scrolls that way or the text truncates on purpose. The
+  full sweep (18 screens: library views, every Settings tab, onboarding, the editor and its
+  dialogs; 1280x840 and 1024x700; English, German and Arabic) runs with `--ignored`; English
+  and German at the narrow size run with every test run. It found the Zotero form (text
+  fields 65pt wider than their columns, the library choices up to 120pt past the card) and
+  the German "Make a theme" caption; both are fixed and the sweep is clean.
+- **Live preview**: Appearance opens with a small kahku drawn from the current theme,
+  reading font, paper texture, wallpaper (panel opacity and dim included) and library
+  density. It stays pinned while the controls scroll under it.
+- **Controls**: switches with a sliding, shadowed knob on a spring (mirrored right to left),
+  radios whose dot springs in, check badges that grow and fade in on chosen tiles, a
+  selection that glides between options in segmented controls, the Mode cards, the reading
+  fonts and the Settings tabs (`El::matched`), and tiles that press in. There are no
+  checkboxes in the app; on/off settings are switches.
+- **Copy**: every Settings message rewritten to the house style (plain labels, nothing said
+  twice, no dashes, calm errors), with the translations brought in line, and the copy
+  outside Settings rewritten the same way. Tests now compare against catalog messages by
+  key, not pinned English.

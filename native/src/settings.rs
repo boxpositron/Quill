@@ -881,7 +881,10 @@ fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         list = list.child(card);
     }
     let field = |edit: &TextEdit, placeholder: &str, label: &str, get: fn(&mut App) -> &mut TextEdit| {
-        TextInput::new(edit).placeholder(placeholder).label(label).width(Some(260.0)).on_edit(get).build(k)
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(TextInput::new(edit).placeholder(placeholder).label(label).width(None).on_edit(get).build(k))
     };
     let add = col()
         .key("add-provider")
@@ -890,15 +893,15 @@ fn assistant_tab(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .padding(16.0)
         .radius(8.0)
         .border(1.0, t.border)
+        .child(field(&s.new_url, "https://api.example.com/v1", t!("assistant.add.url.label"), |a| {
+            &mut a.settings.new_url
+        }))
         .child(
             row()
-                .gap(8.0)
-                .flex_wrap()
+                .w_full()
+                .gap(10.0)
                 .child(field(&s.new_label, t!("assistant.add.name"), t!("assistant.add.name.label"), |a| {
                     &mut a.settings.new_label
-                }))
-                .child(field(&s.new_url, "https://… (OpenAI-compatible)", t!("assistant.add.url.label"), |a| {
-                    &mut a.settings.new_url
                 }))
                 .child(field(&s.new_model, t!("assistant.model"), t!("assistant.add.model.label"), |a| {
                     &mut a.settings.new_model
@@ -975,23 +978,118 @@ fn appearance_tab(app: &App, k: &Kit) -> El {
                 .h(40.0)
                 .px(14.0)
                 .center_y()
-                .radius(3.0)
-                .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
+                .radius(8.0)
+                .border(1.0, if on { t.accent } else { t.border })
+                .press_scale(0.97)
                 .hover(t.hover)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| {
                     patch(app, SettingsPatch { font: Some(name.to_string()), ..Default::default() })
                 })
+                .children(on.then(|| ui::selection(t, "reading-font", 8.0)))
                 .child(text(name).font(ui::prose(crate::fonts::reading(name))).color(t.text1).a11y_hidden()),
         );
     }
     col()
         .w_full()
         .gap(28.0)
+        .child(appearance_preview(app))
         .child(crate::theme_editor::view(app, k))
         .child(section(t, t!("appearance.font"), fonts))
         .child(section(t, t!("appearance.density"), density_cards(app)))
         .child(section(t, t!("appearance.background"), crate::backgrounds::picker(app, k)))
+}
+
+/// A small kahku drawn with everything Appearance sets: the theme, the reading font, the
+/// paper texture, the wallpaper with its panel opacity and dim, and the library density.
+/// It stays at the top of the page while the controls below it scroll, so every change
+/// shows here at once, even while Settings covers the app.
+fn appearance_preview(app: &App) -> El {
+    let t = &app.theme;
+    let w = &app.writing;
+    let bar = |width: f32, colour: rune::Color| el().w(width).h(4.0).radius(2.0).fill(colour);
+    let sidebar = col()
+        .w(128.0)
+        .h_full()
+        .padding(14.0)
+        .gap(10.0)
+        .fill(crate::backgrounds::surface(app, t.sidebar))
+        .child(text("kahku").font(ui::LABEL).color(t.text1))
+        .child(bar(72.0, t.text2))
+        .child(bar(56.0, t.text3))
+        .child(bar(64.0, t.text3));
+    let (per_row, tile_w, tile_h) = if app.library.compact { (6, 28.0, 12.0) } else { (4, 40.0, 16.0) };
+    let mut tiles = row().gap(if app.library.compact { 6.0 } else { 10.0 });
+    for _ in 0..per_row {
+        tiles = tiles.child(el().w(tile_w).h(tile_h).radius(4.0).fill(t.main).border(1.0, t.border));
+    }
+    let page = col()
+        .w_full()
+        .padding(10.0)
+        .gap(4.0)
+        .radius(6.0)
+        .child(
+            text(t!("appearance.preview.title"))
+                .font(rune::TextStyle { size: 15.0, weight: 700.0, ..ui::prose(w.reading) })
+                .color(t.text1),
+        )
+        .child({
+            let (sample, link, mark) =
+                (t!("appearance.preview.sample"), t!("appearance.preview.link"), t!("appearance.preview.mark"));
+            let line = format!("{sample} {link} {mark}");
+            let link_at = sample.len() + 1;
+            let mark_at = link_at + link.len() + 1;
+            let mut linked = rune::Span::new(link_at, link_at + link.len());
+            linked.color = Some(t.accent);
+            linked.underline = Some(t.accent);
+            let mut marked = rune::Span::new(mark_at, line.len());
+            marked.color = Some(t.highlight_ink);
+            marked.bg = Some(t.highlight_bg);
+            rune::rich(line, vec![linked, marked])
+                .font(rune::TextStyle { size: 12.0, ..ui::prose(w.reading) })
+                .color(t.prose)
+                .wrap()
+        });
+    let main = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .padding(12.0)
+        .gap(10.0)
+        .fill(crate::backgrounds::surface(app, t.main))
+        .child(crate::backgrounds::textured(app, page, "preview-texture", None))
+        .child(tiles);
+    let chat = col()
+        .w(110.0)
+        .h_full()
+        .padding(12.0)
+        .gap(8.0)
+        .fill(crate::backgrounds::surface(app, t.chat))
+        .child(el().w(74.0).h(22.0).radius(8.0).fill(t.active))
+        .child(el().w(58.0).h(22.0).radius(8.0).fill(t.hover).self_end());
+    let scene = row().w_full().h(150.0).child(sidebar).child(main).child(chat);
+    col()
+        .key("appearance-preview")
+        .role("img")
+        .label(t!("appearance.preview.label"))
+        .w_full()
+        .gap(8.0)
+        .padding(10.0)
+        .radius(14.0)
+        .fill(t.main)
+        .border(1.0, t.border)
+        .shadow(6.0, 24.0, rune::Color::BLACK.alpha(if t.dark { 0.35 } else { 0.12 }))
+        .sticky_top(0.0)
+        .child(
+            col()
+                .w_full()
+                .radius(8.0)
+                .clip_rounded(8.0)
+                .fill(t.backdrop)
+                .a11y_hidden()
+                .child(crate::backgrounds::over_wallpaper(app, scene, "preview-wallpaper", 0.0)),
+        )
+        .child(text(t!("appearance.preview.note")).font(ui::SMALL).color(t.text3).px(4.0))
 }
 
 /// `DENSITIES`, each drawn as `DensityThumb` draws it: two rows of tiles at the grid's two measures.
@@ -1029,11 +1127,13 @@ fn density_cards(app: &App) -> El {
                 .gap(6.0)
                 .radius(6.0)
                 .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
+                .press_scale(0.97)
                 .hover(t.hover)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| {
                     patch(app, SettingsPatch { density: Some(id.to_string()), ..Default::default() })
                 })
+                .child(ui::check_badge(t, on).absolute(160.0, 18.0))
                 .child(thumb)
                 .child(text(name).font(ui::LABEL).color(t.text1).a11y_hidden())
                 .child(text(note).font(ui::SMALL).color(t.text3).wrap().a11y_hidden()),
@@ -1075,13 +1175,7 @@ fn described_toggle(
         .focus_ring(2.0, -2.0, t.focus)
         .pressable_app(flip)
         .child(words.a11y_hidden())
-        .child(
-            el().size(36.0, 20.0)
-                .radius(10.0)
-                .fill(if on { t.publish } else { t.active })
-                .a11y_hidden()
-                .child(el().size(16.0, 16.0).radius(8.0).fill(t.text1).absolute(if on { 18.0 } else { 2.0 }, 2.0)),
-        )
+        .child(ui::switch(t, on))
 }
 
 type WritingToggle = (&'static str, &'static str, &'static str, bool, fn(bool) -> SettingsPatch);
@@ -1131,9 +1225,14 @@ fn writing_tab(app: &App) -> El {
         } else {
             t!("writing.pause.s", n = crate::i18n::I18N.decimal(delay as f64 / 1000.0, 1))
         };
-        pause.push(ui::toggle(t, &format!("completion-pause-{delay}"), &label, &label, on, move |app, _| {
-            patch(app, SettingsPatch { completion_delay: Some(delay), ..Default::default() })
-        }));
+        pause.push(ui::segment(
+            t,
+            "completion-pause",
+            &format!("completion-pause-{delay}"),
+            &label,
+            on,
+            move |app, _| patch(app, SettingsPatch { completion_delay: Some(delay), ..Default::default() }),
+        ));
     }
     let mut assistant_rows = toggles(&assisting);
     assistant_rows.insert(
@@ -1194,6 +1293,7 @@ fn language_tab(app: &App) -> El {
                 crate::i18n::apply(id);
                 patch(app, SettingsPatch { language: Some(id.to_string()), ..Default::default() });
             })
+            .child(ui::radio(t, on))
             .child(
                 col()
                     .grow(1.0)
@@ -1203,11 +1303,6 @@ fn language_tab(app: &App) -> El {
                     .child(text(label).font(ui::LABEL).color(t.text1))
                     .child(text(note).font(ui::SMALL).color(t.text3)),
             )
-            .child(if on {
-                rune::icon(&icons::CHECK, 16.0).color(t.accent).a11y_hidden()
-            } else {
-                el().size(16.0, 16.0)
-            })
     };
     let mut rows = vec![choice(
         "language-system".into(),
@@ -1553,7 +1648,6 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
                 .gap(10.0)
                 .center_y()
                 .radius(6.0)
-                .fill(if on { t.active } else { rune::Color::TRANSPARENT })
                 .hover(t.hover)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| {
@@ -1568,8 +1662,14 @@ pub fn view(app: &App, _cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
                         load_system(app);
                     }
                 })
-                .child(rune::icon(icon, 16.0).color(if on { t.text1 } else { t.text3 }).a11y_hidden())
-                .child(text(name).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
+                .children(on.then(|| ui::selection(t, "settings-tabs", 6.0)))
+                .child(
+                    row()
+                        .gap(10.0)
+                        .center_y()
+                        .child(rune::icon(icon, 16.0).color(if on { t.text1 } else { t.text3 }).a11y_hidden())
+                        .child(text(name).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
+                ),
         );
     }
     let body = match s.tab {

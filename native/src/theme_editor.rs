@@ -396,18 +396,7 @@ fn grid(app: &App, dark: bool) -> El {
     let card = |id: String, name: String, theme: Theme| {
         let on = chosen == id;
         let pick = id.clone();
-        let badge = if on {
-            row()
-                .absolute(178.0, 18.0)
-                .size(22.0, 22.0)
-                .center()
-                .radius(11.0)
-                .fill(if showing { t.accent } else { t.text3 })
-                .a11y_hidden()
-                .child(rune::icon(&crate::icons::CHECK, 13.0).color(if showing { t.on_accent } else { t.main }))
-        } else {
-            el()
-        };
+        let badge = ui::check_badge(t, on).absolute(178.0, 18.0);
         col()
             .key(format!("theme-{id}"))
             .role("radio")
@@ -483,8 +472,22 @@ fn grid(app: &App, dark: bool) -> El {
                     edit_from(app, tx, &id, dark)
                 })
                 .child(rune::icon(&crate::icons::PLUS, 20.0).color(t.text2).a11y_hidden())
-                .child(text(t!("theme.make")).font(ui::LABEL).color(t.text1).a11y_hidden())
-                .child(text(t!("theme.make.note")).font(ui::SMALL).color(t.text3).a11y_hidden()),
+                .child(
+                    text(t!("theme.make"))
+                        .font(ui::LABEL)
+                        .color(t.text1)
+                        .wrap()
+                        .align(rune::Align::Center)
+                        .a11y_hidden(),
+                )
+                .child(
+                    text(t!("theme.make.note"))
+                        .font(ui::SMALL)
+                        .color(t.text3)
+                        .wrap()
+                        .align(rune::Align::Center)
+                        .a11y_hidden(),
+                ),
         );
     }
     col().w_full().gap(10.0).child(text(label).font(ui::GROUP).color(t.text1)).child(cards)
@@ -515,12 +518,18 @@ fn appearance(app: &App) -> El {
                 .center()
                 .radius(10.0)
                 .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
-                .fill(if on { t.active } else { rune::Color::TRANSPARENT })
                 .hover(t.hover)
+                .press_scale(0.97)
                 .focus_ring(2.0, 1.0, t.focus)
                 .pressable_app(move |app: &mut App| crate::settings::set_appearance(app, choice))
-                .child(rune::icon(icon, 20.0).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
-                .child(text(name).font(ui::SMALL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
+                .children(on.then(|| ui::selection(t, "appearance", 10.0)))
+                .child(
+                    col()
+                        .gap(6.0)
+                        .center()
+                        .child(rune::icon(icon, 20.0).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+                        .child(text(name).font(ui::SMALL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
+                ),
         );
     }
     let note = match app.looks.appearance {

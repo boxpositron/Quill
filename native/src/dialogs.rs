@@ -208,7 +208,7 @@ fn save_details(app: &mut App) {
                 }
                 library::refresh(app);
             }
-            Err(e) => app.toast(format!("The details were not saved: {e}"), true),
+            Err(e) => app.toast(format!("Could not save the details: {e}"), true),
         })
     });
 }
@@ -350,11 +350,10 @@ fn details_view(app: &App, k: &Kit) -> El {
     let body = col()
         .gap(12.0)
         .w_full()
-        .child(text("DOCUMENT SETTINGS").font(ui::SMALL).color(t.text3))
-        .child(field("Document name"))
+        .child(field("Name"))
         .child(
             TextInput::new(title)
-                .label("Document name")
+                .label("Name")
                 .placeholder("Untitled document")
                 .on_edit(|app: &mut App| details_edit(app, DetailsField::Name))
                 .build(k)
@@ -390,7 +389,6 @@ fn details_view(app: &App, k: &Kit) -> El {
         .child(kinds)
         .child(field("Status"))
         .child(statuses)
-        .child(text("A clear name and labels make documents easier to find later.").font(ui::SMALL).color(t.text2))
         .child(
             row()
                 .gap(8.0)
@@ -399,7 +397,7 @@ fn details_view(app: &App, k: &Kit) -> El {
                 .child(ui::button(t, "details-cancel", "Cancel", |app, _| app.dialog = Dialog::None))
                 .child(ui::primary(t, "details-save", "Save changes", |app, _| save_details(app))),
         );
-    sheet(t, "details", "Name and labels", 520.0, body)
+    sheet(t, "details", "Document details", 520.0, body)
 }
 
 fn purge_view(app: &App) -> El {
@@ -489,7 +487,7 @@ fn share_view(app: &App, title: &str, copied: Option<(&'static str, f64)>) -> El
         .w_full()
         .child(text(format!("“{title}”")).font(ui::SMALL).color(t.text3))
         .child(
-            text("kahku is local-first, so this document has no public link. Copy it or export a file to send it.")
+            text("Documents are stored on this computer, so there is no link to share. Copy the text or export a file instead.")
                 .font(ui::BODY)
                 .color(t.text2)
                 .wrap(),
@@ -504,7 +502,7 @@ fn share_view(app: &App, title: &str, copied: Option<(&'static str, f64)>) -> El
         .child(action(
             "text",
             "Copy plain text",
-            "Just the words, ready to paste anywhere.",
+            "Text only, without formatting.",
             state("text"),
             |app, tx| share_copy(app, "text", crate::editor::plain_text(app), tx),
         ))

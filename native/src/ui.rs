@@ -1,5 +1,5 @@
 use rune::tok::{Family, TextStyle};
-use rune::{El, Tx, row, text};
+use rune::{El, Tx, el, row, text};
 
 use crate::app::{App, Toast};
 use crate::theme::Theme;
@@ -107,11 +107,107 @@ pub fn quiet(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) +
         .child(text(label.to_string()).font(SMALL).color(t.text3).a11y_hidden())
 }
 
+/// The spring selection controls settle on: quick, with a small overshoot, so a choice
+/// lands with a bit of life instead of snapping or drifting.
+pub const SNAP: rune::Spring = rune::Spring::new(0.34, 0.26);
+
+/// A switch: a track that fills with the "on" colour and a knob that springs across it.
+/// It mirrors in a right-to-left language, as the platform's switches do.
+pub fn switch(t: &Theme, on: bool) -> El {
+    let travel = if crate::i18n::rtl() { -16.0 } else { 16.0 };
+    row()
+        .size(40.0, 24.0)
+        .padding(2.0)
+        .center_y()
+        .radius(12.0)
+        .fill(if on { t.publish } else { t.active })
+        .border(1.0, if on { t.publish } else { t.border })
+        .a11y_hidden()
+        .child(
+            el().size(18.0, 18.0)
+                .radius(9.0)
+                .fill(rune::Color::WHITE)
+                .shadow(1.0, 4.0, rune::Color::BLACK.alpha(0.28))
+                .offset(if on { travel } else { 0.0 }, 0.0)
+                .offset_motion(SNAP),
+        )
+}
+
+/// A radio button: a ring whose centre dot springs in when it is chosen.
+pub fn radio(t: &Theme, on: bool) -> El {
+    row()
+        .size(18.0, 18.0)
+        .center()
+        .radius(9.0)
+        .border(1.5, if on { t.accent } else { t.border_strong })
+        .a11y_hidden()
+        .child(el().size(8.0, 8.0).radius(4.0).fill(t.accent).scale(if on { 1.0 } else { 0.0 }).scale_motion(SNAP))
+}
+
+/// The badge on a chosen tile (a theme, a font, a density): a check in a filled circle
+/// that grows and fades in rather than popping.
+pub fn check_badge(t: &Theme, on: bool) -> El {
+    row()
+        .size(22.0, 22.0)
+        .center()
+        .radius(11.0)
+        .fill(t.accent)
+        .shadow(1.0, 4.0, rune::Color::BLACK.alpha(0.2))
+        .opacity(if on { 1.0 } else { 0.0 })
+        .scale(if on { 1.0 } else { 0.4 })
+        .scale_motion(SNAP)
+        .a11y_hidden()
+        .child(rune::icon(&crate::icons::CHECK, 13.0).color(t.on_accent))
+}
+
+/// The highlight behind the chosen item of a group, keyed by the group so it glides from
+/// the old choice to the new one instead of jumping.
+pub fn selection(t: &Theme, group: &str, radius: f32) -> El {
+    el().absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(radius)
+        .fill(t.active)
+        .matched(format!("{group}-selection"))
+        .matched_in_place()
+        .matched_motion(SNAP)
+        .a11y_hidden()
+}
+
+/// One option of a segmented control: `toggle`, with the group's highlight gliding to it.
+pub fn segment(
+    t: &Theme,
+    group: &str,
+    key: &str,
+    label: &str,
+    on: bool,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    let mut option = row()
+        .key(key)
+        .role("radio")
+        .label(label)
+        .checked(on)
+        .focusable(true)
+        .h(28.0)
+        .min_w(28.0)
+        .px(10.0)
+        .center()
+        .radius(4.0)
+        .hover(t.hover)
+        .focus_ring(2.0, 1.0, t.focus)
+        .pressable(press);
+    if on {
+        option = option.child(selection(t, group, 4.0));
+    }
+    option.child(text(label.to_string()).font(LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+}
+
 /// One choice shown as a group: `toggles` inside a hairline container whose corners
 /// follow the nested-radius rule (5 outside, 2 padding, the toggles' 3 inside).
 pub fn segmented(t: &Theme, key: &str, label: &str, toggles: impl IntoIterator<Item = El>) -> El {
     toggles.into_iter().fold(
-        row().key(key).role("group").label(label).gap(2.0).padding(2.0).radius(5.0).border(1.0, t.border),
+        row().key(key).role("radiogroup").label(label).gap(2.0).padding(2.0).radius(6.0).fill(t.hover).focus_group(),
         El::child,
     )
 }

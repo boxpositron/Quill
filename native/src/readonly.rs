@@ -163,9 +163,9 @@ pub fn node(t: &Theme, prose: rune::tok::TextStyle, index: usize, node: &Value, 
     };
     let block = col().key(format!("ro-{index}")).role("group").w_full().gap(4.0).child(body);
     if !crate::editor::DELETABLE_BLOCKS.contains(&kind) {
-        return block.label(format!("{}, read-only here", kind_name(kind))).child(
-            text(format!("{} · read-only in the native editor", kind_name(kind))).font(ui::SMALL).color(t.text3),
-        );
+        return block
+            .label(format!("{}, read-only here", kind_name(kind)))
+            .child(text(format!("{} · read-only here", kind_name(kind))).font(ui::SMALL).color(t.text3));
     }
     // A picture, rule or formula block is a stop for the keyboard, as ProseMirror
     // selects one on a click, and Backspace or Delete removes it.

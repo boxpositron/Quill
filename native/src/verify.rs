@@ -194,13 +194,13 @@ pub fn citation_rows(result: &Value) -> Vec<CitationRow> {
                 extra.push(institutions.join("; "));
             }
             if osint["is_retracted"].as_bool() == Some(true) {
-                extra.push("RETRACTED".into());
+                extra.push("Retracted".into());
             }
             if !osint["cited_by"].is_null() && osint.get("cited_by").is_some() {
-                extra.push(format!("{} citations", osint["cited_by"]));
+                extra.push(format!("Cited by {}", osint["cited_by"]));
             }
             let title = s(&base["title"]);
-            let mut work = if title.is_empty() { "—".to_string() } else { title.to_string() };
+            let mut work = if title.is_empty() { "No title".to_string() } else { title.to_string() };
             if !base["year"].is_null() && base.get("year").is_some() {
                 work.push_str(&format!(" · {}", base["year"]));
             }
@@ -208,7 +208,7 @@ pub fn citation_rows(result: &Value) -> Vec<CitationRow> {
                 input: s(&item["input"]).to_string(),
                 status: s(&item["status"]).to_string(),
                 work,
-                osint: if extra.is_empty() { "—".into() } else { extra.join(" · ") },
+                osint: if extra.is_empty() { "None".into() } else { extra.join(" · ") },
             }
         })
         .collect()
@@ -255,7 +255,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
                     .child(note(
                         t,
                         "verify-loading-note",
-                        "Crossref, OpenAlex, ORCID, Wikidata and Wikipedia. This can take a minute.".into(),
+                        "Searching Crossref, OpenAlex, ORCID, Wikidata and Wikipedia. This can take a minute.".into(),
                     )),
             );
         }
@@ -284,7 +284,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
             .w_full()
             .gap(8.0)
             .child(tile(t, "verify-resolved", "DOIs resolved", resolved, false))
-            .child(tile(t, "verify-fake", "Fabricated / missing", sum.fake.to_string(), sum.fake > 0))
+            .child(tile(t, "verify-fake", "Not found", sum.fake.to_string(), sum.fake > 0))
             .child(tile(
                 t,
                 "verify-flagged",
@@ -300,8 +300,12 @@ pub fn view(t: &Theme, check: &Check) -> El {
             t,
             "verify-dangling",
             format!(
-                "{n} inline citation{} point at a number the reference list does not carry: {}.",
-                if n == 1 { "" } else { "s" },
+                "{}: {}.",
+                if n == 1 {
+                    "1 inline citation refers to a number missing from the reference list".to_string()
+                } else {
+                    format!("{n} inline citations refer to numbers missing from the reference list")
+                },
                 sum.dangling.join(", ")
             ),
         ));
@@ -313,7 +317,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
             body.child(note(t, "verify-audit-pending", "Checking claims against the stored sources…".into()))
         }
         Load::Failed(_) => {
-            body.child(note(t, "verify-audit-error", "The claim audit could not be completed for this draft.".into()))
+            body.child(note(t, "verify-audit-error", "Could not check the claims in this draft.".into()))
         }
         Load::Ready(audit) if num(&audit["summary"]["claims"]) == 0.0 => {
             body.child(note(t, "verify-no-claims", "No claims could be checked.".into()))
@@ -345,8 +349,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
     body = body.child(heading(t, "Citations"));
     let rows = citation_rows(result);
     if rows.is_empty() {
-        body =
-            body.child(note(t, "verify-no-citations", "No DOI or reference-like line was found in this draft.".into()));
+        body = body.child(note(t, "verify-no-citations", "No DOIs or references found in this draft.".into()));
     }
     for (i, c) in rows.into_iter().enumerate() {
         body = body.child(
@@ -358,7 +361,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
                 .py(4.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
                 .child(col().grow(0.3).min_w(0.0).child(text(c.input).font(ui::SMALL).color(t.text2).truncate()))
-                .child(text(c.status.clone()).font(ui::SMALL).color(status_color(t, &c.status)))
+                .child(text(c.status.replace('_', " ")).font(ui::SMALL).color(status_color(t, &c.status)))
                 .child(col().grow(0.4).min_w(0.0).child(text(c.work).font(ui::SMALL).color(t.text1).wrap()))
                 .child(col().grow(0.3).min_w(0.0).child(text(c.osint).font(ui::SMALL).color(t.text3).wrap())),
         );
@@ -388,12 +391,12 @@ pub fn view(t: &Theme, check: &Check) -> El {
 
     body = body.child(heading(t, "Copied passages"));
     if sum.checked == 0.0 {
-        body = body.child(note(t, "verify-no-passages", "No sentence was long enough to search.".into()));
+        body = body.child(note(t, "verify-no-passages", "No sentences were long enough to search.".into()));
     }
     for (i, m) in list(&result["plagiarism"]["matches"]).iter().enumerate().filter(|_| sum.checked > 0.0) {
         let flagged = m["flagged"].as_bool() == Some(true);
         let mut line = format!(
-            "{} · best scholarly overlap {}%",
+            "{} · {}% overlap with published work",
             if flagged { "Flagged" } else { "Clear" },
             (num(&m["best_similarity"]) * 100.0).round()
         );
@@ -422,7 +425,7 @@ pub fn view(t: &Theme, check: &Check) -> El {
     body.child(note(
         t,
         "verify-footnote",
-        "A detector or a missing DOI is not proof of misconduct. OpenAlex and Wikipedia cover different corpora; a clear result means “not found in these indexes”.".into(),
+        "A flag or a missing DOI is not proof of misconduct. A clear result means nothing matched in OpenAlex or Wikipedia, which cover different sources.".into(),
     ))
 }
 
@@ -472,12 +475,12 @@ mod tests {
                 input: "10.1000/tides".into(),
                 status: "verified".into(),
                 work: "Tidal bands · 2021".into(),
-                osint: "Uni A; Uni B · 12 citations".into()
+                osint: "Uni A; Uni B · Cited by 12".into()
             }
         );
-        assert_eq!(rows[1].work, "—");
-        assert_eq!(rows[1].osint, "—");
-        assert_eq!(rows[2].osint, "RETRACTED");
+        assert_eq!(rows[1].work, "No title");
+        assert_eq!(rows[1].osint, "None");
+        assert_eq!(rows[2].osint, "Retracted");
     }
 
     #[test]

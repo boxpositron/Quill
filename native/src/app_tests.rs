@@ -9,18 +9,18 @@ use serde_json::{Value, json};
 use crate::app::{self, App, Screen};
 use crate::editor::Body;
 
-struct Harness {
-    rt: Runtime<App>,
+pub(crate) struct Harness {
+    pub(crate) rt: Runtime<App>,
     woken: Receiver<()>,
     clock: f64,
 }
 
 impl Harness {
-    fn new(dir: &std::path::Path, seed: bool) -> Harness {
+    pub(crate) fn new(dir: &std::path::Path, seed: bool) -> Harness {
         Self::with(App::open(Ok(dir.to_path_buf()), seed, false))
     }
 
-    fn first_launch(dir: &std::path::Path) -> Harness {
+    pub(crate) fn first_launch(dir: &std::path::Path) -> Harness {
         let app = App::open(Ok(dir.to_path_buf()), false, false);
         let open = app.onboarding.open;
         let mut h = Self::with(app);
@@ -30,7 +30,7 @@ impl Harness {
 
     /// The app as `main` builds its window, with panic recovery and the crash page, over
     /// `dir`'s data: the runtime from `App::headless_runtime`.
-    fn recovering(dir: &std::path::Path) -> Harness {
+    pub(crate) fn recovering(dir: &std::path::Path) -> Harness {
         let dir = dir.to_path_buf();
         let spec = rune::AppSpec {
             setup: Some(app::setup),
@@ -51,7 +51,7 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
-    fn with(mut app: App) -> Harness {
+    pub(crate) fn with(mut app: App) -> Harness {
         app.onboarding.open = false;
         let (tx, woken) = mpsc::channel();
         app::setup(
@@ -66,7 +66,7 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
-    fn step(&mut self, dt: f64) {
+    pub(crate) fn step(&mut self, dt: f64) {
         self.clock += dt;
         let now = self.clock;
         self.rt.update(|s, tx| {
@@ -77,7 +77,7 @@ impl Harness {
 
     /// Steps frames until `done` holds, waking on the backend's signal
     /// rather than sleeping; fails after five seconds.
-    fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
+    pub(crate) fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.step(1.0 / 60.0);
@@ -93,7 +93,7 @@ impl Harness {
     /// Presses the element's centre once it has stopped moving (entrances
     /// animate), so the press lands where the element rests; scrolled into view
     /// first, as a reader scrolls to a control below the fold.
-    fn click(&mut self, key: &str) {
+    pub(crate) fn click(&mut self, key: &str) {
         let target = key.to_string();
         self.rt.update(|_, tx| tx.scroll_into_view(target.clone()));
         let mut at = self.rt.find(key);
@@ -112,12 +112,12 @@ impl Harness {
     }
 
     /// Opens the menu bar's `menu` and chooses `item` from it.
-    fn menu(&mut self, menu: &str, item: &str) {
+    pub(crate) fn menu(&mut self, menu: &str, item: &str) {
         self.click(&format!("{menu}-trigger"));
         self.click(item);
     }
 
-    fn right_click(&mut self, key: &str) {
+    pub(crate) fn right_click(&mut self, key: &str) {
         self.step(1.0 / 60.0);
         let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element keyed {key}"));
         self.rt.secondary_down(x, y);
@@ -125,22 +125,22 @@ impl Harness {
         self.step(1.0 / 60.0);
     }
 
-    fn key(&mut self, key: Key, mods: Mods) {
+    pub(crate) fn key(&mut self, key: Key, mods: Mods) {
         self.rt.key(KeyEvent { key, mods });
         self.step(1.0 / 60.0);
     }
 
-    fn type_text(&mut self, s: &str) {
+    pub(crate) fn type_text(&mut self, s: &str) {
         for c in s.chars() {
             self.key(Key::Text(c.to_string()), Mods::default());
         }
     }
 
-    fn primary(&mut self, c: char) {
+    pub(crate) fn primary(&mut self, c: char) {
         self.key(Key::Command(c), Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     }
 
-    fn body(&self) -> Value {
+    pub(crate) fn body(&self) -> Value {
         match self.rt.state.editor.as_ref().map(|e| &e.body) {
             Some(Body::Editable { ydoc, .. }) => ydoc.to_prosemirror(),
             _ => Value::Null,
@@ -1446,7 +1446,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
     h.click("zotero-key");
     h.type_text("abc");
     h.click("zotero-connect");
-    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("A Zotero group library needs a numeric group ID."));
+    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some(t!("connectors.a_zotero_group_library_needs")));
     assert!(h.rt.find("zotero-group-id").is_some());
 
     h.rt.update(|_, tx| tx.scroll_into_view("drive-open"));
@@ -2361,7 +2361,7 @@ fn openrouter_sign_in_opens_the_browser_and_a_cancelled_sign_in_can_be_retried()
     let label = |h: &Harness| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("openrouter-connect")).and_then(|e| e.label)
     };
-    assert_eq!(label(&h).as_deref(), Some("Connect to OpenRouter"));
+    assert_eq!(label(&h).as_deref(), Some(t!("assistant.openrouter.connect")));
 
     h.click("openrouter-connect");
     assert_eq!(h.rt.state.settings.openrouter, crate::settings::SignIn::Waiting);
@@ -2415,7 +2415,7 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
     };
     assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
     assert_eq!(pill(&h, "connector-puter-pill").as_deref(), Some("Not connected"));
-    assert_eq!(label(&h, "openrouter-connect-cta").as_deref(), Some("Connect with OpenRouter"));
+    assert_eq!(label(&h, "openrouter-connect-cta").as_deref(), Some(t!("connectors.connect_with_openrouter")));
     assert_eq!(label(&h, "puter-setup").as_deref(), Some("Set up Puter"));
 
     h.click("puter-setup");
@@ -2541,7 +2541,7 @@ fn onboarding_sets_up_a_hosted_account_with_a_key_or_openrouter() {
             .into_iter()
             .find(|e| e.key.as_deref() == Some("onboarding-openrouter-signin"))
             .and_then(|e| e.label);
-    assert_eq!(label.as_deref(), Some("Connect with OpenRouter"));
+    assert_eq!(label.as_deref(), Some(t!("connectors.connect_with_openrouter")));
     drop(dir);
 }
 
@@ -2753,12 +2753,12 @@ fn the_provider_page_lists_local_tools_and_shows_the_session_key_masked() {
     h.step(1.0 / 60.0);
     assert_eq!(text_of(&h, "local-tool-opencode").as_deref(), Some("Refresh models"));
     assert_eq!(text_of(&h, "provider-auth").as_deref(), Some("Login required"), "a CLI's own login is its credential");
-    assert!(!shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"), "no key card for a CLI");
+    assert!(!shown(&h).iter().any(|t| t == t!("assistant.note.vault")), "no key card for a CLI");
 
     press(&mut h, "preset-groq");
     h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     h.step(1.0 / 60.0);
-    assert!(shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"));
+    assert!(shown(&h).iter().any(|t| t == t!("assistant.note.vault")));
     let mask = "sk-".to_string() + &"\u{2022}".repeat(12);
     assert_eq!(text_of(&h, "stored-key"), Some(mask), "nothing saved this session");
     assert!(h.rt.find("stored-key-copy").is_none());
@@ -2792,7 +2792,7 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     assert_eq!(name, "Dark copy", "Dark is copied, never edited in place");
     assert_eq!(tokens["--text-3"], "#9ca3af");
     let shown = |h: &Harness| h.rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>();
-    assert!(shown(&h).iter().any(|t| t == "Every text and indicator pair clears its threshold."));
+    assert!(shown(&h).iter().any(|t| t == t!("theme.contrast.ok")));
 
     h.click("knob-0");
     assert!(h.rt.find("knob-picker-0").is_some(), "the swatch opens a colour picker");
@@ -2826,7 +2826,7 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     assert_eq!(saved.tokens["--text-3"], "#bfbfbf");
     assert_eq!(h.rt.state.theme.text3, crate::theme::css("#bfbfbf").expect("colour"), "applied at once");
     h.step(1.0 / 60.0);
-    assert!(shown(&h).iter().any(|t| t == "Quiet ink is yours, so it can be changed or removed."));
+    assert!(shown(&h).iter().any(|t| *t == t!("theme.yours", name = "Quiet ink")));
     h.click("theme-delete");
     h.until("the theme to be deleted", |a| a.settings.themes.iter().all(|t| t.theme_id != "quiet-ink"));
     h.until("Dark to come back", |a| a.settings.settings.as_ref().is_some_and(|s| s.theme == "night"));

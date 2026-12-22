@@ -1068,7 +1068,7 @@ fn insert_blocks(app: &mut App, tx: &mut Tx, target: Option<Target>, nodes: Vec<
     use crate::doc::table;
     let index = match target {
         Some(Target::Flow(i)) => i,
-        Some(Target::Cell(..)) => return app.toast("A table cannot hold this block in the native editor yet", true),
+        Some(Target::Cell(..)) => return app.toast("This block cannot go inside a table yet", true),
         None => return,
     };
     let Some(ed) = app.editor.as_mut() else { return };
@@ -1105,7 +1105,7 @@ fn insert_blocks(app: &mut App, tx: &mut Tx, target: Option<Target>, nodes: Vec<
     let lone_block = matches!(kind, Some(Kind::Paragraph | Kind::Heading(_) | Kind::Quote))
         && top.as_ref().is_none_or(|(_, lines)| lines.len() == 1);
     if !lone_block {
-        app.toast("Put the caret in a paragraph or heading to insert this here", true);
+        app.toast("Put the cursor in a paragraph or heading to insert this", true);
         return;
     }
     let (at, replace) = match top {
@@ -2664,7 +2664,7 @@ pub fn markdown(app: &App) -> String {
 pub fn insert_markdown(app: &mut App, markdown: &str, tx: &mut Tx) {
     let html = crate::import::markdown_to_html(markdown);
     let Some(body) = html::to_prosemirror(&html) else {
-        app.toast("This reply has formulas or formatting the native editor cannot insert yet; copy it instead", true);
+        app.toast("This reply has formulas or formatting that cannot be inserted yet. Copy it instead.", true);
         return;
     };
     // The draft before the assistant writes into it is always a version.
@@ -2764,7 +2764,7 @@ pub fn add_comment(app: &mut App, tx: &mut Tx) {
         flow::format_hidden(&mut txn, &holder, seg, &anchor.ranges, "comment", Some(&serde_json::json!({ "id": id })))
     };
     if outcome == Outcome::Unchanged {
-        app.toast("This selection cannot hold a comment in the native editor yet", true);
+        app.toast("Comments cannot be added to this selection yet", true);
         return;
     }
     let old = std::mem::take(pieces);
@@ -2801,7 +2801,10 @@ pub fn restore_version(app: &mut App, index: usize, tx: &mut Tx) {
     let body = match version.doc.or_else(|| html::to_prosemirror(&version.html)) {
         Some(body) => body,
         None => {
-            app.toast("This version has content the native editor cannot restore exactly; it was left as it is", true);
+            app.toast(
+                "This version has content that cannot be restored exactly, so the document was not changed",
+                true,
+            );
             return;
         }
     };
@@ -2817,7 +2820,7 @@ pub fn restore_version(app: &mut App, index: usize, tx: &mut Tx) {
 
 fn save_label(ed: &Editor) -> (&'static str, bool) {
     if ed.save_error.is_some() {
-        ("Couldn't save · retrying", true)
+        ("Could not save, retrying…", true)
     } else if ed.saving {
         ("Saving…", false)
     } else if ed.dirty {
@@ -2929,7 +2932,7 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
         )
         .child(
             rune_kit::TextInput::new(&ed.colour)
-                .label("Text colour (hex), Enter applies it to the selection")
+                .label("Text colour (hex), press Enter to apply")
                 .placeholder("#1A1A1A")
                 .width(Some(92.0))
                 .on_edit(|app: &mut App| match app.editor.as_mut() {
@@ -2986,7 +2989,7 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
                 .center_y()
                 .child(text("Rows").font(ui::SMALL).color(t.text2))
                 .child(size_select(ed, app.theme.dark, "rows", rows, cols, layer))
-                .child(text("Cols").font(ui::SMALL).color(t.text2))
+                .child(text("Columns").font(ui::SMALL).color(t.text2))
                 .child(size_select(ed, app.theme.dark, "cols", cols, rows, layer)),
         ),
         None => tools,
@@ -3017,17 +3020,10 @@ fn topbar(app: &App, ed: &Editor) -> El {
         } else {
             el()
         })
-        .child(ui::toggle(
-            t,
-            "toggle-zen",
-            "Zen",
-            "Toggle Zen mode (Escape leaves it)",
-            app.zen.is_some(),
-            |app, tx| {
-                app.toggle_zen();
-                tx.blur();
-            },
-        ))
+        .child(ui::toggle(t, "toggle-zen", "Zen", "Zen mode (press Escape to leave)", app.zen.is_some(), |app, tx| {
+            app.toggle_zen();
+            tx.blur();
+        }))
         .child(ui::toggle(t, "toggle-sections", "Sections", "Show sections (Ctrl+\\)", app.show_sections, |app, _| {
             app.set_panel(true, !app.show_sections)
         }))
@@ -3092,7 +3088,7 @@ fn sections(app: &App, ed: &Editor) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
         .gap(8.0)
-        .child(text("SECTIONS").font(ui::SMALL).color(t.text3).px(8.0))
+        .child(text("Sections").font(ui::SMALL).color(t.text3).px(8.0))
         .child(col().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(list))
 }
 
@@ -3118,7 +3114,7 @@ fn page(app: &App, ed: &Editor) -> El {
         }
         Body::ReadOnlyHtml(plain) => {
             column = column
-                .child(readonly::notice(t, "This document was saved by an older kahku and holds formatting the native editor cannot keep yet, so it is shown read-only. Open it once in kahku to convert it."))
+                .child(readonly::notice(t, "This document was saved by an older version of kahku and has formatting that cannot be edited here yet, so it is read-only. Open it once in the original kahku app to convert it."))
                 .child(text(plain.clone()).font(prose).color(t.prose).wrap().selectable(true));
         }
         Body::Editable { pieces, .. } => {
@@ -3312,7 +3308,7 @@ fn segment_view(
         rune::PillStyle::new().bg(bg).fg(ink)
     });
     if only_empty {
-        field = field.placeholder("Start writing…", t.text3);
+        field = field.placeholder("Start writing", t.text3);
     }
     let mut piece = col().key(format!("piece-{index}")).w_full().child(rune::auto_grow(field, 1, 100_000));
     if let Some(m) = mention {

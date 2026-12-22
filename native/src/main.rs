@@ -27,6 +27,8 @@ mod math;
 mod mention;
 mod onboarding;
 mod orb;
+#[cfg(test)]
+mod overflow_tests;
 mod profile;
 mod readonly;
 mod reveal;

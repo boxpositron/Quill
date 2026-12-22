@@ -203,9 +203,9 @@ pub fn status(app: &App) -> Status {
     let snap = service.snapshot();
     let current = &snap.version;
     match &snap.state {
-        View::Starting => Status::Line("Looking at this install…".into()),
+        View::Starting => Status::Line("Checking this installation…".into()),
         View::Disabled => Status::Line(format!(
-            "kahku {current}. This install cannot update itself; get new versions from the releases page."
+            "kahku {current}. This installation cannot update itself. Download new versions from the releases page."
         )),
         View::Idle => Status::CanCheck(format!("kahku {current}.")),
         View::UpToDate => Status::CanCheck(format!("kahku {current} is up to date.")),
@@ -217,7 +217,9 @@ pub fn status(app: &App) -> Status {
         View::Ready(v) => Status::Ready(format!("kahku {v} is ready. Restart to finish updating.")),
         View::Installing(v) => Status::Line(format!("Installing {v}…")),
         View::Installed(v) => Status::CanCheck(format!("Updated to kahku {v}.")),
-        View::DownloadRequired(v) => Status::CanCheck(format!("kahku {v} is out. Download it from the releases page.")),
+        View::DownloadRequired(v) => {
+            Status::CanCheck(format!("kahku {v} is available. Download it from the releases page."))
+        }
         View::Error(e) => Status::CanCheck(format!("Could not check for updates: {e}")),
     }
 }

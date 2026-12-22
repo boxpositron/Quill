@@ -340,7 +340,7 @@ fn hosted(app: &App, k: &rune_kit::Kit) -> El {
         } else if ob.key_saved || connected {
             "OpenRouter connected"
         } else {
-            "Connect with OpenRouter"
+            t!("connectors.connect_with_openrouter")
         };
         form = form
             .child(row().child(if waiting || ob.key_saved || connected {
@@ -438,12 +438,14 @@ fn choice(t: &Theme, key: String, title: String, note: String, on: bool, press: 
         .px(14.0)
         .py(10.0)
         .gap(12.0)
-        .radius(3.0)
+        .center_y()
+        .radius(8.0)
         .border(1.0, if on { t.accent } else { t.border })
         .hover(t.hover)
-        .press(t.active)
+        .press_scale(0.985)
         .focus_ring(2.0, 1.0, t.focus)
         .pressable_app(press)
+        .child(ui::radio(t, on))
         .child(
             col()
                 .gap(2.0)

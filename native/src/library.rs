@@ -656,11 +656,11 @@ fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
 
 fn empty(t: &Theme, lib: &Library, wave: Wave) -> El {
     let (title, hint) = if lib.nav == Nav::Trash {
-        ("Trash is empty", "Documents you delete wait here until you delete them forever.")
+        ("Trash is empty", "Documents you move to Trash stay here until you delete them forever.")
     } else if !lib.search.text.trim().is_empty() {
         ("Nothing matches", "Try another word, or clear the search.")
     } else {
-        ("Nothing here yet", "Documents with this status or label will appear here.")
+        ("Nothing here yet", "Documents with this status or label appear here.")
     };
     col()
         .key("empty")
@@ -725,10 +725,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 "layout-toggle",
                 "Layout",
                 [
-                    ui::toggle(t, "layout-grid", "Grid", "Grid layout", !lib.list_layout, |app, _| {
+                    ui::segment(t, "layout-toggle", "layout-grid", "Grid", !lib.list_layout, |app, _| {
                         app.library.list_layout = false
                     }),
-                    ui::toggle(t, "layout-list", "List", "List layout", lib.list_layout, |app, _| {
+                    ui::segment(t, "layout-toggle", "layout-list", "List", lib.list_layout, |app, _| {
                         app.library.list_layout = true
                     }),
                 ],
@@ -742,10 +742,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                     "density-toggle",
                     "Grid density",
                     [
-                        ui::toggle(t, "density-comfortable", "Comfortable", "Comfortable", !lib.compact, |app, _| {
-                            app.library.compact = false
-                        }),
-                        ui::toggle(t, "density-compact", "Compact", "Compact", lib.compact, |app, _| {
+                        ui::segment(
+                            t,
+                            "density-toggle",
+                            "density-comfortable",
+                            "Comfortable",
+                            !lib.compact,
+                            |app, _| app.library.compact = false,
+                        ),
+                        ui::segment(t, "density-toggle", "density-compact", "Compact", lib.compact, |app, _| {
                             app.library.compact = true
                         }),
                     ],

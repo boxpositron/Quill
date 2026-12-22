@@ -59,13 +59,13 @@ pub fn view(t: &Theme, k: &Kit, quote: &str, draft: &TextEdit, list: &[Comment])
         )
     } else {
         form.child(
-            text("Select text first to anchor a new comment.").key("comment-hint").font(ui::SMALL).color(t.text3),
+            text("Select text in the document to comment on it.").key("comment-hint").font(ui::SMALL).color(t.text3),
         )
     };
     form = form
         .child(
             TextArea::new(draft)
-                .placeholder("Write a comment…")
+                .placeholder("Write a comment")
                 .label("Comment")
                 .rows(3)
                 .disabled(!anchored)
@@ -118,7 +118,7 @@ pub fn view(t: &Theme, k: &Kit, quote: &str, draft: &TextEdit, list: &[Comment])
         .gap(14.0)
         .child(form)
         .child(threads)
-        .child(text("Comments are stored on this machine.").font(ui::SMALL).color(t.text3))
+        .child(text("Comments are stored on this computer.").font(ui::SMALL).color(t.text3))
 }
 
 #[cfg(test)]

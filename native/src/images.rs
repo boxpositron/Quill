@@ -46,7 +46,7 @@ impl Images {
             return Picture::Unavailable(if src.starts_with("data:") {
                 "This picture's data could not be read"
             } else {
-                "Linked picture, not loaded by the native editor"
+                "Linked pictures are not shown here"
             });
         };
         let mut loaded = self.loaded.borrow_mut();

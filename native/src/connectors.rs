@@ -693,7 +693,7 @@ fn footer(
     which: Which,
     extra: Option<El>,
     cta: Option<El>,
-) -> El {
+) -> Option<El> {
     let mut actions = row().gap(6.0);
     if connected {
         actions = actions.child(ui::button(
@@ -717,17 +717,10 @@ fn footer(
             }));
     } else if let Some(cta) = cta {
         actions = actions.child(cta);
+    } else {
+        return None;
     }
-    row()
-        .w_full()
-        .center_y()
-        .justify_between()
-        .child(
-            text(if connected { t!("connectors.enabled") } else { t!("connectors.not_connected") })
-                .font(ui::SMALL)
-                .color(t.text3),
-        )
-        .child(actions)
+    Some(row().w_full().center_y().justify_end().child(actions))
 }
 
 fn cta(t: &Theme, key: &str, busy: Option<&str>, label: &str, which: Which) -> El {
@@ -774,7 +767,7 @@ fn dropbox_card(t: &Theme, c: &Card<DropboxStatus>) -> El {
                 t!("connectors.needs_quilldropboxappkey").into()
             },
         ))
-        .child(footer(
+        .children(footer(
             t,
             "dropbox",
             s.connected,
@@ -831,7 +824,7 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
         );
     }
     let extra = ui::button(t, "orcid-open", t!("connectors.open_record"), move |app, tx| open(app, tx, &record));
-    card.child(footer(
+    card.children(footer(
         t,
         "orcid",
         connected,
@@ -886,14 +879,70 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
                 .key(key.to_string())
                 .gap(4.0)
                 .grow(1.0)
-                .min_w(180.0)
+                .min_w(0.0)
                 .child(text(label.to_string()).font(ui::SMALL).color(t.text2))
                 .child(input)
         };
-        let mut grid = row()
+        let library = ui::segmented(
+            t,
+            "zotero-library",
+            t!("connectors.library"),
+            [
+                ui::segment(
+                    t,
+                    "zotero-library",
+                    "zotero-personal",
+                    t!("connectors.personal_library"),
+                    !c.zotero_group,
+                    |app, _| app.connectors.zotero_group = false,
+                ),
+                ui::segment(
+                    t,
+                    "zotero-library",
+                    "zotero-group",
+                    t!("connectors.group_library_choice"),
+                    c.zotero_group,
+                    |app, _| app.connectors.zotero_group = true,
+                ),
+            ],
+        );
+        let mut second = row()
             .w_full()
             .gap(10.0)
-            .flex_wrap()
+            .child(field(
+                "zotero-user-field",
+                t!("connectors.user_id_optional"),
+                TextInput::new(&c.zotero_user)
+                    .placeholder(t!("connectors.detected_from_the_key"))
+                    .label(t!("connectors.user_id_optional"))
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.connectors.zotero_user)
+                    .build(k)
+                    .key("zotero-user"),
+            ))
+            .child(
+                col()
+                    .key("zotero-library-field")
+                    .gap(4.0)
+                    .child(text(t!("connectors.library")).font(ui::SMALL).color(t.text2))
+                    .child(library),
+            );
+        if c.zotero_group {
+            second = second.child(field(
+                "zotero-group-field",
+                t!("connectors.group_id"),
+                TextInput::new(&c.zotero_group_id)
+                    .placeholder(t!("connectors.numeric_group_id"))
+                    .label(t!("connectors.group_id"))
+                    .width(None)
+                    .on_edit(|app: &mut App| &mut app.connectors.zotero_group_id)
+                    .build(k)
+                    .key("zotero-group-id"),
+            ));
+        }
+        let grid = col()
+            .w_full()
+            .gap(10.0)
             .child(field(
                 "zotero-key-field",
                 t!("connectors.zotero_api_key"),
@@ -901,96 +950,30 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
                     .secure()
                     .placeholder(t!("connectors.paste_your_zotero_api_key"))
                     .label(t!("connectors.zotero_api_key"))
+                    .width(None)
                     .on_edit(|app: &mut App| &mut app.connectors.zotero_key)
                     .on_submit(|app: &mut App, _| connect_zotero(app))
                     .build(k)
                     .key("zotero-key"),
             ))
-            .child(field(
-                "zotero-user-field",
-                t!("connectors.user_id_optional"),
-                TextInput::new(&c.zotero_user)
-                    .placeholder(t!("connectors.detected_from_the_key"))
-                    .label(t!("connectors.user_id_optional"))
-                    .on_edit(|app: &mut App| &mut app.connectors.zotero_user)
-                    .build(k)
-                    .key("zotero-user"),
-            ))
-            .child(field(
-                "zotero-library-field",
-                t!("connectors.library"),
-                row()
-                    .key("zotero-library")
-                    .role("radiogroup")
-                    .label(t!("connectors.library"))
-                    .gap(4.0)
-                    .child(
-                        ui::button(t, "zotero-personal", t!("connectors.personal_library"), |app, _| {
-                            app.connectors.zotero_group = false
-                        })
-                        .checked(!c.zotero_group),
-                    )
-                    .child(
-                        ui::button(t, "zotero-group", t!("connectors.group_library"), |app, _| {
-                            app.connectors.zotero_group = true
-                        })
-                        .checked(c.zotero_group),
-                    ),
-            ));
-        if c.zotero_group {
-            grid = grid.child(field(
-                "zotero-group-field",
-                t!("connectors.group_id"),
-                TextInput::new(&c.zotero_group_id)
-                    .placeholder(t!("connectors.numeric_group_id"))
-                    .label(t!("connectors.group_id"))
-                    .on_edit(|app: &mut App| &mut app.connectors.zotero_group_id)
-                    .build(k)
-                    .key("zotero-group-id"),
-            ));
-        }
-        el = el.child(
-            col()
-                .key("zotero-form")
-                .w_full()
-                .gap(10.0)
-                .child(
-                    row()
-                        .gap(6.0)
-                        .center_y()
-                        .child(
-                            text(t!("connectors.zotero_supports_oauth_10a_only"))
-                                .font(ui::SMALL)
-                                .color(t.text2)
-                                .wrap()
-                                .grow(1.0),
-                        )
-                        .child(link(
-                            t,
-                            "zotero-create",
-                            t!("connectors.create_a_zotero_api_key"),
-                            "https://www.zotero.org/settings/keys/new".into(),
-                        )),
-                )
-                .child(grid)
-                .child(row().child(ui::primary(
-                    t,
-                    "zotero-connect",
-                    if card.busy == Some("connecting") {
-                        t!("connectors.checking_key")
-                    } else {
-                        t!("connectors.connect_zotero")
-                    },
-                    |app, _| {
-                        if app.connectors.zotero.busy.is_none() {
-                            connect_zotero(app)
-                        }
-                    },
-                ))),
-        );
+            .child(second);
+        el = el.child(col().key("zotero-form").w_full().gap(10.0).child(grid).child(row().child(ui::primary(
+            t,
+            "zotero-connect",
+            if card.busy == Some("connecting") {
+                t!("connectors.checking_key")
+            } else {
+                t!("connectors.connect_zotero")
+            },
+            |app, _| {
+                if app.connectors.zotero.busy.is_none() {
+                    connect_zotero(app)
+                }
+            },
+        ))));
     }
     let extra = link(t, "zotero-manage", t!("connectors.manage_keys"), "https://www.zotero.org/settings/keys".into());
-    el.child(footer(t, "zotero", connected, card.busy, Which::Zotero, Some(extra), None))
+    el.children(footer(t, "zotero", connected, card.busy, Which::Zotero, Some(extra), None))
         .child(outcome(t, "zotero", card))
 }
 
@@ -1004,7 +987,7 @@ fn drive_card(t: &Theme) -> El {
                 mark: "G",
                 color: "#1a73e8",
                 description: t!("connectors.import_and_export_documents_without"),
-                pill: (t!("connectors.available"), false),
+                pill: (t!("connectors.drive_available"), false),
                 link: None,
             },
         ))
@@ -1088,7 +1071,7 @@ mod tests {
         assert_eq!(zotero_input("abc", " 42 ", false, ""), Ok(("abc".into(), Some(42), None)));
         assert_eq!(zotero_input("abc", "4x", false, ""), Err("The Zotero user ID must be a positive number.".into()));
         assert_eq!(zotero_input("abc", "0", false, ""), Err("The Zotero user ID must be a positive number.".into()));
-        assert_eq!(zotero_input("abc", "", true, ""), Err("A Zotero group library needs a numeric group ID.".into()));
+        assert_eq!(zotero_input("abc", "", true, ""), Err(t!("connectors.a_zotero_group_library_needs").into()));
         assert_eq!(zotero_input("abc", "", true, "7"), Ok(("abc".into(), None, Some(7))));
     }
 
