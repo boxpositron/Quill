@@ -1,3 +1,5 @@
+#[macro_use]
+mod i18n;
 mod app;
 #[cfg(test)]
 mod app_tests;
@@ -15,6 +17,7 @@ mod dialogs;
 mod doc;
 mod editor;
 mod fonts;
+mod icons;
 mod images;
 mod import;
 mod interview;

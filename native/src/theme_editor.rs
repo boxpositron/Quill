@@ -14,29 +14,38 @@ use crate::theme::Theme;
 use crate::ui::{self, Pressable};
 
 /// `KNOBS`: the tokens the editor exposes, with their names and hints.
-pub const KNOBS: [(&str, &str, &str); 8] = [
-    ("--main", "Page", "The writing surface"),
-    ("--sidebar", "Sidebar", "Sections and documents"),
-    ("--chat", "Assistant", "The Conclave panel"),
-    ("--text-1", "Body text", "What you read most"),
-    ("--text-2", "Secondary text", "Labels and metadata"),
-    ("--text-3", "Faint text", "Timestamps, hints"),
-    ("--accent", "Accent", "Links and the focus ring"),
-    ("--highlight-bg", "Highlight", "Marked-up passages"),
-];
+pub fn knobs() -> [(&'static str, &'static str, &'static str); 8] {
+    [
+        ("--main", t!("theme.knob.main"), t!("theme.knob.main.note")),
+        ("--sidebar", t!("theme.knob.sidebar"), t!("theme.knob.sidebar.note")),
+        ("--chat", t!("theme.knob.chat"), t!("theme.knob.chat.note")),
+        ("--text-1", t!("theme.knob.text1"), t!("theme.knob.text1.note")),
+        ("--text-2", t!("theme.knob.text2"), t!("theme.knob.text2.note")),
+        ("--text-3", t!("theme.knob.text3"), t!("theme.knob.text3.note")),
+        ("--accent", t!("theme.knob.accent"), t!("theme.knob.accent.note")),
+        ("--highlight-bg", t!("theme.knob.highlight"), t!("theme.knob.highlight.note")),
+    ]
+}
 
 /// `THEME_NOTES`, and `noteFor` for a theme of the reader's own.
 fn note_for(id: &str) -> &'static str {
     match id {
-        "night" => "Four dark greys, which keeps the panels apart.",
-        "midnight" => "Deep blue-black with a cool ink.",
-        "nord" => "Arctic greys and a frost-blue accent.",
-        "dracula" => "Purple night, high-contrast ink.",
-        "rose-pine" => "Muted plum and rose, soft on the eyes.",
-        "catppuccin-mocha" => "Aubergine dark with pastel ink.",
-        "tokyo-night" => "City-night blues and neon accents.",
-        "gruvbox-dark" => "Retro warm dark with amber ink.",
-        _ => "Your own dark palette.",
+        "night" => t!("theme.note.night"),
+        "midnight" => t!("theme.note.midnight"),
+        "nord" => t!("theme.note.nord"),
+        "dracula" => t!("theme.note.dracula"),
+        "rose-pine" => t!("theme.note.rose_pine"),
+        "catppuccin-mocha" => t!("theme.note.catppuccin_mocha"),
+        "tokyo-night" => t!("theme.note.tokyo_night"),
+        "gruvbox-dark" => t!("theme.note.gruvbox_dark"),
+        "light" => t!("theme.note.light"),
+        "paper" => t!("theme.note.paper"),
+        "sepia" => t!("theme.note.sepia"),
+        "solar" => t!("theme.note.solar"),
+        "catppuccin-latte" => t!("theme.note.catppuccin_latte"),
+        "rose-pine-dawn" => t!("theme.note.rose_pine_dawn"),
+        "everforest-light" => t!("theme.note.everforest_light"),
+        _ => t!("theme.note.own"),
     }
 }
 
@@ -50,6 +59,8 @@ pub struct Draft {
     pub original: Option<String>,
     /// The knob whose colour picker is open.
     pub picking: Option<usize>,
+    /// A dark theme, checked over Dark's tokens, or a light one over Light's.
+    pub dark: bool,
 }
 
 #[derive(Default)]
@@ -59,15 +70,34 @@ pub struct Editor {
     pub problem: Option<String>,
 }
 
-fn current(app: &App) -> String {
-    app.settings.settings.as_ref().map(|s| s.theme.clone()).unwrap_or_else(|| "night".into())
+/// The theme chosen on one side: the dark `theme` or the `light_theme`.
+fn current(app: &App, dark: bool) -> String {
+    let s = app.settings.settings.as_ref();
+    if dark {
+        s.map(|s| s.theme.clone()).unwrap_or_else(|| "night".into())
+    } else {
+        s.map(|s| s.light_theme.clone()).unwrap_or_else(|| "light".into())
+    }
+}
+
+fn mode(dark: bool) -> &'static str {
+    if dark { "dark" } else { "light" }
 }
 
 /// A theme's resolved tokens (`resolveTheme(...).tokens`): a saved dark theme over
 /// Dark, or Dark itself.
-pub fn theme_tokens(app: &App, id: &str) -> Tokens {
-    let saved = app.settings.themes.iter().find(|t| t.theme_id == id && t.mode == "dark");
-    contrast::resolve(&saved.map(|t| tokens_of(&t.tokens)).unwrap_or_default())
+pub fn theme_tokens(app: &App, id: &str, dark: bool) -> Tokens {
+    let built_in: Option<&[(&str, &str)]> = match id {
+        "paper" if !dark => Some(&contrast::PAPER),
+        _ => None,
+    };
+    let saved = app.settings.themes.iter().find(|t| t.theme_id == id && t.mode == mode(dark));
+    let draft = match (built_in, saved) {
+        (Some(set), _) => set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        (None, Some(t)) => tokens_of(&t.tokens),
+        (None, None) => Tokens::default(),
+    };
+    contrast::resolve(&draft, dark)
 }
 
 fn tokens_of(value: &Value) -> Tokens {
@@ -79,28 +109,29 @@ fn tokens_of(value: &Value) -> Tokens {
 
 /// `editFrom`: Dark starts as a copy, never an edit in place; a saved theme is edited.
 /// The name field takes focus, as the web's `nameRef` does, which brings the editor into view.
-pub fn edit_from(app: &mut App, tx: &mut rune::Tx, id: &str) {
-    let saved = app.settings.themes.iter().find(|t| t.theme_id == id && t.mode == "dark");
+pub fn edit_from(app: &mut App, tx: &mut rune::Tx, id: &str, dark: bool) {
+    let saved = app.settings.themes.iter().find(|t| t.theme_id == id && t.mode == mode(dark));
     let (name, original) = match saved {
         Some(t) => (t.name.clone(), Some(t.theme_id.clone())),
-        None => ("Dark copy".to_string(), None),
+        None => (t!("theme.copy_name").to_string(), None),
     };
-    let source = theme_tokens(app, id);
-    let tokens: Tokens = KNOBS
+    let source = theme_tokens(app, id, dark);
+    let tokens: Tokens = knobs()
         .iter()
         .map(|(token, ..)| {
             (token.to_string(), contrast::to_hex(source.get(*token).map_or("", String::as_str), "#888888"))
         })
         .collect();
-    let hex = KNOBS.iter().map(|(token, ..)| TextEdit::new(&tokens[*token])).collect();
-    app.settings.theme_editor.draft = Some(Draft { name: TextEdit::new(&name), tokens, hex, original, picking: None });
+    let hex = knobs().iter().map(|(token, ..)| TextEdit::new(&tokens[*token])).collect();
+    app.settings.theme_editor.draft =
+        Some(Draft { name: TextEdit::new(&name), tokens, hex, original, picking: None, dark });
     app.settings.theme_editor.problem = None;
     tx.focus("theme-name", true);
 }
 
 fn set_knob(app: &mut App, i: usize, hex: String) {
     if let Some(d) = app.settings.theme_editor.draft.as_mut() {
-        d.tokens.insert(KNOBS[i].0.to_string(), hex);
+        d.tokens.insert(knobs()[i].0.to_string(), hex);
     }
 }
 
@@ -115,12 +146,12 @@ fn typed(app: &mut App, i: usize) {
 
 fn save(app: &mut App) {
     let Some(d) = app.settings.theme_editor.draft.as_ref() else { return };
-    let (name, tokens) = (d.name.text.trim().to_string(), d.tokens.clone());
+    let (name, tokens, dark) = (d.name.text.trim().to_string(), d.tokens.clone(), d.dark);
     app.settings.theme_editor.busy = true;
     app.settings.theme_editor.problem = None;
     app.run(move |ctx| {
         let value = serde_json::to_value(&tokens).unwrap_or_default();
-        let saved = ctx.block(account::save_theme(&ctx.pool, &name, value, "dark"));
+        let saved = ctx.block(account::save_theme(&ctx.pool, &name, value, mode(dark)));
         let rows = ctx.block(account::list_themes(&ctx.pool)).unwrap_or_default();
         Box::new(move |app: &mut App| {
             app.settings.theme_editor.busy = false;
@@ -128,11 +159,10 @@ fn save(app: &mut App) {
                 Ok(theme) => {
                     let selectable = rows.iter().any(|r| r.theme_id == theme.theme_id);
                     app.settings.themes = rows;
-                    crate::settings::choose_theme(app, theme.theme_id.clone(), Some(theme.tokens.clone()));
+                    crate::settings::choose_theme(app, theme.theme_id.clone(), dark);
                     app.settings.theme_editor.draft = None;
                     if !selectable {
-                        app.settings.theme_editor.problem =
-                            Some(format!("\"{}\" was saved but cannot be selected.", theme.name));
+                        app.settings.theme_editor.problem = Some(t!("theme.unselectable", name = theme.name));
                     }
                 }
                 Err(e) => app.settings.theme_editor.problem = Some(e.to_string()),
@@ -154,9 +184,11 @@ fn remove(app: &mut App, id: String) {
                 return;
             }
             app.settings.themes = rows;
-            let chosen = current(app);
-            if chosen != "night" && !app.settings.themes.iter().any(|r| r.theme_id == chosen) {
-                crate::settings::choose_theme(app, "night".into(), None);
+            for (dark, fallback) in [(true, "night"), (false, "light")] {
+                let chosen = current(app, dark);
+                if crate::theme::by_id(&chosen, dark, &app.settings.themes).is_none() {
+                    crate::settings::choose_theme(app, fallback.into(), dark);
+                }
             }
             if app.settings.theme_editor.draft.as_ref().is_some_and(|d| d.original.as_deref() == Some(id.as_str())) {
                 app.settings.theme_editor.draft = None;
@@ -166,68 +198,96 @@ fn remove(app: &mut App, id: String) {
 }
 
 /// `ThemePreview`: sidebar, page, and the inks on it, drawn from a theme.
-fn preview(theme: &Theme, compact: bool) -> El {
-    let line = |label: &str, color: rune::Color| text(label.to_string()).font(ui::SMALL).color(color);
-    let page = if compact {
-        col()
-            .grow(1.0)
-            .h_full()
-            .fill(theme.main)
-            .padding(8.0)
-            .gap(2.0)
-            .child(line("Body text", theme.text1))
-            .child(line("Metadata", theme.text2))
-            .child(
-                row()
-                    .gap(6.0)
-                    .child(line("A link", theme.accent))
-                    .child(line("mark", theme.highlight_ink).px(3.0).fill(theme.highlight_bg)),
-            )
-    } else {
-        col()
-            .grow(1.0)
-            .h_full()
-            .fill(theme.main)
-            .padding(16.0)
-            .gap(6.0)
-            .child(text("Body text at 16px").font(ui::BODY).color(theme.text1))
-            .child(line("A secondary line of metadata", theme.text2))
-            .child(line("And a faint timestamp", theme.text3))
-            .child(line("A link", theme.accent))
-            .child(row().child(line("highlighted", theme.highlight_ink).px(4.0).fill(theme.highlight_bg)))
-    };
+/// A theme's thumbnail: a small app drawn in its colours (sidebar, page with a heading, lines
+/// of text, a link and a highlight, and the assistant's strip), with no words to read.
+fn thumbnail(theme: &Theme) -> El {
+    let bar = |w: f32, h: f32, c: rune::Color| el().w(w).h(h).radius(h / 2.0).fill(c);
     row()
         .a11y_hidden()
-        .h(if compact { 76.0 } else { 150.0 })
+        .h(88.0)
         .w_full()
-        .radius(4.0)
-        .clip_rounded(4.0)
-        .child(el().w(if compact { 28.0 } else { 56.0 }).h_full().fill(theme.sidebar))
-        .child(page)
-        .child(el().w(if compact { 20.0 } else { 40.0 }).h_full().fill(theme.chat))
+        .radius(6.0)
+        .clip_rounded(6.0)
+        .child(
+            col()
+                .w(34.0)
+                .h_full()
+                .fill(theme.sidebar)
+                .padding(7.0)
+                .gap(5.0)
+                .child(bar(16.0, 3.0, theme.text2))
+                .child(bar(20.0, 3.0, theme.text3))
+                .child(bar(14.0, 3.0, theme.text3)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .h_full()
+                .fill(theme.main)
+                .padding(10.0)
+                .gap(6.0)
+                .child(bar(56.0, 6.0, theme.text1))
+                .child(bar(96.0, 3.0, theme.text2))
+                .child(bar(80.0, 3.0, theme.text2))
+                .child(
+                    row()
+                        .gap(5.0)
+                        .center_y()
+                        .child(bar(26.0, 3.0, theme.accent))
+                        .child(el().w(22.0).h(8.0).radius(2.0).fill(theme.highlight_bg)),
+                ),
+        )
+        .child(el().w(24.0).h_full().fill(theme.chat))
+}
+
+fn preview(theme: &Theme) -> El {
+    let line = |label: &str, color: rune::Color| text(label.to_string()).font(ui::SMALL).color(color);
+    row()
+        .a11y_hidden()
+        .h(150.0)
+        .w_full()
+        .radius(6.0)
+        .clip_rounded(6.0)
+        .child(el().w(56.0).h_full().fill(theme.sidebar))
+        .child(
+            col()
+                .grow(1.0)
+                .h_full()
+                .fill(theme.main)
+                .padding(16.0)
+                .gap(6.0)
+                .child(text(t!("theme.preview.body")).font(ui::BODY).color(theme.text1))
+                .child(line(t!("theme.preview.meta"), theme.text2))
+                .child(line(t!("theme.preview.faint"), theme.text3))
+                .child(line(t!("theme.preview.link"), theme.accent))
+                .child(
+                    row().child(line(t!("theme.preview.mark"), theme.highlight_ink).px(4.0).fill(theme.highlight_bg)),
+                ),
+        )
+        .child(el().w(40.0).h_full().fill(theme.chat))
 }
 
 fn editor(app: &App, k: &Kit, d: &Draft) -> El {
     let t = &app.theme;
     let ed = &app.settings.theme_editor;
-    let resolved = contrast::resolve(&d.tokens);
+    let resolved = contrast::resolve(&d.tokens, d.dark);
     let failures = contrast::check(&resolved);
     let missing = contrast::missing(&resolved);
     let name = d.name.text.trim();
     let can_save = !ed.busy && failures.is_empty() && missing.is_empty() && !name.is_empty();
-    let shown = Theme::from_tokens(&serde_json::to_value(&resolved).unwrap_or_default());
-    let mut knobs = col().key("theme-knobs").gap(8.0).w_full();
-    for (i, (token, label, hint)) in KNOBS.iter().enumerate() {
+    let shown = Theme::from_tokens_in(&serde_json::to_value(&resolved).unwrap_or_default(), d.dark);
+    let mut rows = col().key("theme-knobs").gap(8.0).w_full();
+    for (i, (token, label, hint)) in knobs().iter().enumerate() {
         let swatch = crate::theme::css(&d.tokens[*token]).unwrap_or(t.border);
         let open = d.picking == Some(i);
-        knobs = knobs.child(
+        rows = rows.child(
             row()
                 .gap(10.0)
                 .center_y()
                 .child(
                     el().key(format!("knob-{i}"))
                         .role("button")
-                        .label(format!("{label} colour"))
+                        .label(t!("theme.knob.colour", name = label))
                         .focusable(true)
                         .w(28.0)
                         .h(28.0)
@@ -249,7 +309,7 @@ fn editor(app: &App, k: &Kit, d: &Draft) -> El {
                 )
                 .child(
                     rune_kit::TextInput::new(&d.hex[i])
-                        .label(format!("{label} hex"))
+                        .label(t!("theme.knob.hex", name = label))
                         .width(Some(110.0))
                         .on_edit(move |app: &mut App| {
                             &mut app.settings.theme_editor.draft.as_mut().expect("draft").hex[i]
@@ -260,9 +320,9 @@ fn editor(app: &App, k: &Kit, d: &Draft) -> El {
                 ),
         );
         if open && let Some(hsv) = Hsv::from_hex(&d.tokens[*token]) {
-            knobs = knobs.child(
+            rows = rows.child(
                 ColorPicker::new(hsv)
-                    .label(format!("{label} colour"))
+                    .label(t!("theme.knob.colour", name = label))
                     .on_change(move |app: &mut App, hsv: Hsv, _| {
                         let hex = contrast::to_hex(&hsv.hex(), "#888888");
                         set_knob(app, i, hex.clone());
@@ -276,11 +336,7 @@ fn editor(app: &App, k: &Kit, d: &Draft) -> El {
         }
     }
     let verdict = if failures.is_empty() {
-        text("Every text and indicator pair clears its threshold.")
-            .key("theme-verdict")
-            .role("status")
-            .font(ui::SMALL)
-            .color(t.publish)
+        text(t!("theme.contrast.ok")).key("theme-verdict").role("status").font(ui::SMALL).color(t.publish)
     } else {
         let mut list = col()
             .key("theme-verdict")
@@ -289,16 +345,16 @@ fn editor(app: &App, k: &Kit, d: &Draft) -> El {
             .padding(12.0)
             .radius(6.0)
             .border(1.0, t.danger)
-            .child(text("Not readable yet").font(ui::LABEL).color(t.danger));
+            .child(text(t!("theme.contrast.bad")).font(ui::LABEL).color(t.danger));
         for f in &failures {
             list = list.child(text(contrast::describe(f)).font(ui::SMALL).color(t.text2));
         }
-        list.child(text("Body text needs 4.5:1. The focus ring needs 3:1.").font(ui::SMALL).color(t.text3))
+        list.child(text(t!("theme.contrast.rule")).font(ui::SMALL).color(t.text3))
     };
     let save_button = if can_save {
-        ui::primary(t, "theme-save", "Save theme", |app, _| save(app))
+        ui::primary(t, "theme-save", t!("theme.save"), |app, _| save(app))
     } else {
-        ui::button(t, "theme-save", if ed.busy { "Saving…" } else { "Save theme" }, |_, _| {})
+        ui::button(t, "theme-save", if ed.busy { t!("theme.saving") } else { t!("theme.save") }, |_, _| {})
     };
     col()
         .key("theme-editor")
@@ -308,126 +364,202 @@ fn editor(app: &App, k: &Kit, d: &Draft) -> El {
         .radius(8.0)
         .border(1.0, t.border)
         .child(
-            col().gap(4.0).child(text("Theme name").font(ui::LABEL).color(t.text2)).child(
+            col().gap(4.0).child(text(t!("theme.name")).font(ui::LABEL).color(t.text2)).child(
                 rune_kit::TextInput::new(&d.name)
-                    .label("Theme name")
+                    .label(t!("theme.name"))
                     .width(Some(320.0))
                     .on_edit(|app: &mut App| &mut app.settings.theme_editor.draft.as_mut().expect("draft").name)
                     .build(k)
                     .key("theme-name"),
             ),
         )
-        .child(preview(&shown, false))
-        .child(knobs)
+        .child(preview(&shown))
+        .child(rows)
         .child(verdict)
         .child(
             row()
                 .gap(8.0)
-                .child(ui::button(t, "theme-cancel", "Cancel", |app, _| app.settings.theme_editor.draft = None))
+                .child(ui::button(t, "theme-cancel", t!("common.cancel"), |app, _| {
+                    app.settings.theme_editor.draft = None
+                }))
                 .child(save_button),
         )
 }
 
 /// The Theme section of Appearance.
-pub fn view(app: &App, k: &Kit) -> El {
+/// One side's themes as cards: its built-ins, then the saved themes of that mode, and a
+/// tile that makes a new one from the side's selected theme.
+fn grid(app: &App, dark: bool) -> El {
     let t = &app.theme;
-    let chosen = current(app);
-    let ed = &app.settings.theme_editor;
+    let chosen = current(app, dark);
+    let showing = app.theme.dark == dark;
     let card = |id: String, name: String, theme: Theme| {
         let on = chosen == id;
-        let tokens = app.settings.themes.iter().find(|th| th.theme_id == id).map(|th| th.tokens.clone());
         let pick = id.clone();
+        let badge = if on {
+            row()
+                .absolute(178.0, 18.0)
+                .size(22.0, 22.0)
+                .center()
+                .radius(11.0)
+                .fill(if showing { t.accent } else { t.text3 })
+                .a11y_hidden()
+                .child(rune::icon(&crate::icons::CHECK, 13.0).color(if showing { t.on_accent } else { t.main }))
+        } else {
+            el()
+        };
         col()
             .key(format!("theme-{id}"))
             .role("radio")
             .label(name.clone())
             .checked(on)
             .focusable(true)
-            .w(200.0)
-            .gap(6.0)
+            .w(216.0)
+            .gap(8.0)
             .padding(8.0)
-            .radius(6.0)
-            .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
+            .radius(10.0)
+            .border(
+                if on { 2.0 } else { 1.0 },
+                if on && showing {
+                    t.accent
+                } else if on {
+                    t.border_strong
+                } else {
+                    t.border
+                },
+            )
             .hover(t.hover)
             .focus_ring(2.0, 1.0, t.focus)
-            .pressable_app(move |app: &mut App| crate::settings::choose_theme(app, pick.clone(), tokens.clone()))
-            .child(preview(&theme, true))
+            .pressable_app(move |app: &mut App| crate::settings::choose_theme(app, pick.clone(), dark))
+            .child(thumbnail(&theme))
             .child(
-                row().w_full().justify_between().center_y().child(text(name).font(ui::LABEL).color(t.text1)).child(
-                    text(if on { "Selected" } else { "Select" })
-                        .font(ui::SMALL)
-                        .color(if on { t.publish } else { t.text3 })
-                        .a11y_hidden(),
-                ),
+                col()
+                    .gap(2.0)
+                    .px(4.0)
+                    .pb(4.0)
+                    .child(text(name).font(ui::LABEL).color(t.text1).truncate())
+                    .child(text(note_for(&id)).font(ui::SMALL).color(t.text3).wrap().max_lines(2).h(34.0)),
             )
-            .child(text(note_for(&id)).font(ui::SMALL).color(t.text3).wrap())
+            .child(badge)
     };
-    let mut cards = row().key("themes").role("radiogroup").label("Theme").gap(12.0).flex_wrap().w_full();
-    cards = cards.child(card("night".into(), "Dark".into(), Theme::night()));
-    for th in app.settings.themes.iter().filter(|th| th.mode == "dark") {
-        cards = cards.child(card(th.theme_id.clone(), th.name.clone(), Theme::from_tokens(&th.tokens)));
+    let label = if dark { t!("theme.dark_themes") } else { t!("theme.light_themes") };
+    let mut cards = row()
+        .key(if dark { "themes" } else { "themes-light" })
+        .role("radiogroup")
+        .label(label)
+        .gap(12.0)
+        .flex_wrap()
+        .w_full();
+    let built_in: &[(&str, &str, Theme)] = if dark {
+        &[("night", t!("theme.dark"), Theme::night())]
+    } else {
+        &[("light", t!("theme.light"), Theme::light()), ("paper", t!("theme.paper"), Theme::paper())]
+    };
+    for (id, name, theme) in built_in {
+        cards = cards.child(card(id.to_string(), name.to_string(), *theme));
     }
-    let mut body = col()
-        .w_full()
-        .gap(14.0)
-        .child(
-            row()
-                .key("theme-head")
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(
-                    col().gap(2.0).child(text("Theme presets").font(ui::GROUP).color(t.text1)).child(
-                        text("Choose a preset theme from our theme library or set up your own theme.")
-                            .font(ui::SMALL)
-                            .color(t.text3),
-                    ),
-                )
-                .child(ui::button(t, "theme-new", "Set new theme", |app, tx| {
-                    let id = current(app);
-                    edit_from(app, tx, &id)
-                })),
-        )
-        .child(cards);
-    if ed.draft.is_none() {
-        body = body.child(
+    for th in app.settings.themes.iter().filter(|th| th.mode == mode(dark)) {
+        cards = cards.child(card(th.theme_id.clone(), th.name.clone(), Theme::from_tokens_in(&th.tokens, dark)));
+    }
+    if app.settings.theme_editor.draft.is_none() {
+        cards = cards.child(
             col()
-                .key("theme-make")
+                .key(if dark { "theme-make" } else { "theme-make-light" })
                 .role("button")
-                .label("Make a theme")
+                .label(if dark { t!("theme.make_dark") } else { t!("theme.make_light") })
                 .focusable(true)
-                .w(200.0)
-                .gap(2.0)
+                .w(216.0)
+                .h(152.0)
+                .gap(6.0)
                 .padding(12.0)
-                .radius(6.0)
-                .border(1.0, t.border)
+                .center()
+                .radius(10.0)
+                .border(1.0, t.border_strong)
+                .border_dash(4.0, 4.0)
                 .hover(t.hover)
                 .focus_ring(2.0, 1.0, t.focus)
-                .pressable(|app: &mut App, tx| {
-                    let id = current(app);
-                    edit_from(app, tx, &id)
+                .pressable(move |app: &mut App, tx| {
+                    let id = current(app, dark);
+                    edit_from(app, tx, &id, dark)
                 })
-                .child(text("Make a theme").font(ui::LABEL).color(t.text1).a11y_hidden())
-                .child(text("Start from whichever one is selected.").font(ui::SMALL).color(t.text3)),
+                .child(rune::icon(&crate::icons::PLUS, 20.0).color(t.text2).a11y_hidden())
+                .child(text(t!("theme.make")).font(ui::LABEL).color(t.text1).a11y_hidden())
+                .child(text(t!("theme.make.note")).font(ui::SMALL).color(t.text3).a11y_hidden()),
         );
     }
-    if let Some(mine) = app.settings.themes.iter().find(|th| th.theme_id == chosen && th.mode == "dark") {
+    col().w_full().gap(10.0).child(text(label).font(ui::GROUP).color(t.text1)).child(cards)
+}
+
+/// Light, dark or the system's: three icons with their names, the one in use pressed.
+fn appearance(app: &App) -> El {
+    use crate::theme::Appearance;
+    let t = &app.theme;
+    let options = [
+        (Appearance::Light, &crate::icons::SUN, t!("theme.mode.light")),
+        (Appearance::Dark, &crate::icons::MOON, t!("theme.mode.dark")),
+        (Appearance::System, &crate::icons::MONITOR, t!("theme.mode.system")),
+    ];
+    let mut choices = row().key("appearance").role("radiogroup").label(t!("theme.mode")).gap(8.0);
+    for (choice, icon, name) in options {
+        let on = app.looks.appearance == choice;
+        choices = choices.child(
+            col()
+                .key(format!("appearance-{}", choice.id()))
+                .role("radio")
+                .label(name)
+                .checked(on)
+                .focusable(true)
+                .w(112.0)
+                .py(12.0)
+                .gap(6.0)
+                .center()
+                .radius(10.0)
+                .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
+                .fill(if on { t.active } else { rune::Color::TRANSPARENT })
+                .hover(t.hover)
+                .focus_ring(2.0, 1.0, t.focus)
+                .pressable_app(move |app: &mut App| crate::settings::set_appearance(app, choice))
+                .child(rune::icon(icon, 20.0).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
+                .child(text(name).font(ui::SMALL).color(if on { t.text1 } else { t.text2 }).a11y_hidden()),
+        );
+    }
+    let note = match app.looks.appearance {
+        Appearance::System => t!("theme.mode.system.note"),
+        _ => t!("theme.mode.note"),
+    };
+    col()
+        .w_full()
+        .gap(10.0)
+        .child(text(t!("theme.mode")).font(ui::GROUP).color(t.text1))
+        .child(choices)
+        .child(text(note).font(ui::SMALL).color(t.text3).wrap())
+}
+
+/// The Theme section of Appearance: light, dark or the system's, then each side's themes,
+/// the side on screen first.
+pub fn view(app: &App, k: &Kit) -> El {
+    let t = &app.theme;
+    let ed = &app.settings.theme_editor;
+    let showing = app.theme.dark;
+    let mut body = col().w_full().gap(24.0).child(appearance(app)).child(grid(app, showing)).child(grid(app, !showing));
+    let chosen = current(app, showing);
+    if let Some(mine) = app.settings.themes.iter().find(|th| th.theme_id == chosen && th.mode == mode(showing)) {
         let (edit_id, delete_id) = (mine.theme_id.clone(), mine.theme_id.clone());
         body = body.child(
             row()
                 .key("theme-actions")
                 .gap(10.0)
                 .center_y()
-                .child(
-                    text(format!("{} is yours, so it can be changed or removed.", mine.name))
-                        .font(ui::SMALL)
-                        .color(t.text3),
-                )
-                .child(ui::button(t, "theme-edit", "Edit", move |app, tx| edit_from(app, tx, &edit_id)))
+                .child(text(t!("theme.yours", name = mine.name)).font(ui::SMALL).color(t.text3).grow(1.0))
+                .child(ui::icon_button(t, "theme-edit", &crate::icons::PEN, t!("theme.edit"), move |app, tx| {
+                    edit_from(app, tx, &edit_id, showing)
+                }))
                 .child(if ed.busy {
-                    ui::button(t, "theme-delete", "Delete", |_, _| {})
+                    ui::icon_button(t, "theme-delete", &crate::icons::TRASH, t!("theme.delete"), |_, _| {})
                 } else {
-                    ui::button(t, "theme-delete", "Delete", move |app, _| remove(app, delete_id.clone()))
+                    ui::icon_button(t, "theme-delete", &crate::icons::TRASH, t!("theme.delete"), move |app, _| {
+                        remove(app, delete_id.clone())
+                    })
                 }),
         );
     }

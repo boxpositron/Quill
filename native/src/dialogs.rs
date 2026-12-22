@@ -524,7 +524,7 @@ fn share_copy(app: &mut App, id: &'static str, value: String, tx: &mut Tx) {
 }
 
 pub fn view(app: &App) -> Option<El> {
-    let k = Kit::neutral(true);
+    let k = Kit::neutral(app.theme.dark);
     match &app.dialog {
         Dialog::None => None,
         Dialog::Templates => Some(templates_view(&app.theme)),
@@ -542,7 +542,7 @@ pub fn view(app: &App) -> Option<El> {
             .as_ref()
             .map(|ed| sheet(&app.theme, "share", "Share", 520.0, share_view(app, &ed.title, *copied))),
         Dialog::Comments { quote, .. } => app.editor.as_ref().map(|ed| {
-            let k = Kit::neutral(true);
+            let k = Kit::neutral(app.theme.dark);
             sheet(
                 &app.theme,
                 "comments",

@@ -2877,7 +2877,7 @@ fn a_paper_texture_is_chosen_drawn_behind_the_page_and_kept() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().to_path_buf();
     let mut h = Harness::new(&path, false);
-    h.until("the bundled textures to be drawn", |a| a.backgrounds.tiles.len() == crate::backgrounds::BUNDLED.len());
+    h.until("the bundled textures to be drawn", |a| a.backgrounds.tiles.len() == crate::backgrounds::bundled().len());
     let shown = |h: &Harness, key: &str| h.rt.elements().iter().any(|e| !e.exiting && e.key.as_deref() == Some(key));
     h.click("new-doc");
     h.click("template-blank");
@@ -4108,4 +4108,64 @@ fn typing_shortcuts_work_in_table_cells() {
     assert_eq!(cells[1]["content"][0]["content"][0]["content"][0]["content"][0]["text"], "x");
     assert_eq!(cells[2]["content"][0]["content"][0]["text"], "---", "no rule is placed in a cell");
     drop(dir);
+}
+
+#[test]
+fn choosing_a_language_in_settings_switches_the_interface_and_its_direction() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("open-settings");
+    h.click("settings-tab-language");
+    h.click("language-ar");
+    h.until("the choice to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.language == "ar"));
+    assert_eq!(crate::i18n::I18N.info().id(), "ar");
+    assert!(crate::i18n::rtl(), "Arabic lays the interface out right to left");
+    h.click("language-system");
+    h.until("the choice to be cleared", |a| a.settings.settings.as_ref().is_some_and(|s| s.language.is_empty()));
+    assert!(!crate::i18n::rtl());
+}
+
+#[test]
+fn light_mode_paints_the_light_theme_and_follows_the_system_when_asked() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    assert!(h.rt.state.theme.dark, "a library that never chose is dark, as the Tauri app paints it");
+    h.click("open-settings");
+    h.click("settings-tab-appearance");
+
+    h.click("appearance-light");
+    h.until("light mode to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.appearance == "light"));
+    assert_eq!(h.rt.state.theme, crate::theme::Theme::light());
+
+    h.click("theme-paper");
+    h.until("Paper to be saved", |a| a.settings.settings.as_ref().is_some_and(|s| s.light_theme == "paper"));
+    assert_eq!(h.rt.state.theme, crate::theme::Theme::paper());
+    assert_eq!(
+        h.rt.state.settings.settings.as_ref().map(|s| s.theme.as_str()),
+        Some("night"),
+        "the dark theme is kept"
+    );
+
+    h.click("theme-night");
+    h.until("choosing a dark theme to switch to dark", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.appearance == "dark")
+    });
+    assert!(h.rt.state.theme.dark);
+
+    h.click("appearance-system");
+    h.until("following the system to be saved", |a| {
+        a.settings.settings.as_ref().is_some_and(|s| s.appearance == "system")
+    });
+    h.rt.set_system_dark(false);
+    h.step(1.0 / 60.0);
+    h.step(1.0 / 60.0);
+    assert_eq!(h.rt.state.theme, crate::theme::Theme::paper(), "a light system gets the light theme");
+    h.rt.set_system_dark(true);
+    h.step(1.0 / 60.0);
+    h.step(1.0 / 60.0);
+    assert_eq!(h.rt.state.theme, crate::theme::Theme::night(), "a dark system gets the dark one");
+
+    let reopened = Harness::new(dir.path(), false);
+    assert_eq!(reopened.rt.state.looks.appearance, crate::theme::Appearance::System);
+    assert_eq!(reopened.rt.state.looks.light, crate::theme::Theme::paper(), "the light theme is kept");
 }

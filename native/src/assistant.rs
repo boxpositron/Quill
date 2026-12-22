@@ -1306,7 +1306,7 @@ fn bubble(t: &Theme, k: &Kit, a: &Assistant, (now, still): (f64, bool), i: usize
 pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     let t = &app.theme;
     let a = &app.assistant;
-    let k = Kit::neutral(true);
+    let k = Kit::neutral(app.theme.dark);
     let label = match (&a.provider, &a.provider_error) {
         (None, Some(e)) => format!("Providers unavailable: {e}"),
         _ => trigger_label(a),

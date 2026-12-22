@@ -142,7 +142,7 @@ pub fn bar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
         .menu(MenubarMenu::new("Format", format_menu()))
         .menu(MenubarMenu::new("Tools", tools()))
         .menu(MenubarMenu::new("Help", help()))
-        .build(&Kit::neutral(true), layer);
+        .build(&Kit::neutral(app.theme.dark), layer);
     let modes = row().key("editor-mode-switch").role("group").label("Editing mode").gap(2.0).children(
         [
             ("mode-editing", "Editing", Mode::Editing),

@@ -35,6 +35,11 @@ fn main() {
     list += "];\n";
     list += &word_faces(&src.join("../../src/fonts.css"), &families);
     fs::write(out.join("fonts.rs"), list).unwrap();
+
+    fs::write(out.join("icons.rs"), icons(&src.join("../../src/assets/icons"))).unwrap();
+
+    let locales = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("locales");
+    rune_i18n::codegen::generate(&locales, &out).unwrap_or_else(|e| panic!("reading {}: {e}", locales.display()));
 }
 
 /// `WORD_FACES`: each name fonts.css registers a bundled face under (`@font-face`'s
@@ -95,4 +100,28 @@ fn family_name(font: &[u8]) -> Option<String> {
         }
     }
     best.map(|(_, name)| name)
+}
+
+/// The web app's own icons (`src/assets/icons/ph` and `logos`, which Icon.jsx draws), as one
+/// `rune::Icon` static each, named after the file: `ph/gear.svg` is `GEAR`.
+fn icons(dir: &std::path::Path) -> String {
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let mut out = String::new();
+    for pack in ["ph", "logos"] {
+        let mut files: Vec<_> = fs::read_dir(dir.join(pack))
+            .unwrap_or_else(|e| panic!("reading {}: {e}", dir.join(pack).display()))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "svg"))
+            .collect();
+        files.sort();
+        for path in files {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let name = stem.to_uppercase().replace('-', "_");
+            out += &format!(
+                "pub static {name}: rune::Icon = rune::Icon::svg(\"{pack}:{stem}\", include_str!({:?}));\n",
+                path.display().to_string()
+            );
+        }
+    }
+    out
 }

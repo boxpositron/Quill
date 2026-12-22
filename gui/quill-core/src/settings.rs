@@ -92,6 +92,19 @@ pub struct Settings {
     /// JSON string of the locally built writing profile.
     #[serde(default)]
     pub writing_profile: String,
+    /// The interface language as a locale id (`fr`, `ar`), or empty to follow the
+    /// system's preferred languages. Documents keep their own language.
+    #[serde(default)]
+    pub language: String,
+    /// Light, dark or the system's choice: `"light"`, `"dark"` or `"system"`, with
+    /// empty read as dark, which is all the Tauri app paints. The Tauri app ignores
+    /// this and the field below; only the native app offers light mode.
+    #[serde(default)]
+    pub appearance: String,
+    /// The theme light mode paints: a built-in (`light`, `paper`) or a saved theme
+    /// whose mode is light. `theme` stays the dark one.
+    #[serde(default = "default_light_theme")]
+    pub light_theme: String,
 }
 
 fn default_theme() -> String {
@@ -131,6 +144,31 @@ pub async fn normalize_theme(pool: &SqlitePool, theme: &str) -> String {
     } else {
         default_theme()
     }
+}
+
+/// The light themes that ship with the native app, which light mode can paint
+/// without a saved row.
+pub const BUILT_IN_LIGHT_THEMES: [&str; 2] = ["light", "paper"];
+
+fn default_light_theme() -> String {
+    "light".into()
+}
+
+/// The light theme to store for an id: a built-in light theme, a saved theme whose
+/// mode is light, or `light` when it is neither.
+pub async fn normalize_light_theme(pool: &SqlitePool, theme: &str) -> String {
+    let id = theme.trim();
+    if BUILT_IN_LIGHT_THEMES.contains(&id) {
+        return id.to_string();
+    }
+    let known = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM custom_themes WHERE theme_id = ?1 AND mode = 'light'",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
+    if known > 0 { id.to_string() } else { default_light_theme() }
 }
 
 fn default_font() -> String {
@@ -190,6 +228,9 @@ impl Settings {
             format_on_import: default_true(),
             natural_voice: default_true(),
             writing_profile: String::new(),
+            language: String::new(),
+            appearance: String::new(),
+            light_theme: default_light_theme(),
         }
     }
 
@@ -257,6 +298,15 @@ impl Settings {
         }
         if let Some(value) = &patch.writing_profile {
             next.writing_profile = value.clone();
+        }
+        if let Some(value) = &patch.language {
+            next.language = value.clone();
+        }
+        if let Some(value) = &patch.appearance {
+            next.appearance = value.clone();
+        }
+        if let Some(value) = &patch.light_theme {
+            next.light_theme = value.clone();
         }
         if let Some(value) = patch.texture_wash {
             // NaN is not `is_finite` and is not greater than 0.6, so a bare
@@ -329,6 +379,9 @@ pub struct SettingsPatch {
     pub format_on_import: Option<bool>,
     pub natural_voice: Option<bool>,
     pub writing_profile: Option<String>,
+    pub language: Option<String>,
+    pub appearance: Option<String>,
+    pub light_theme: Option<String>,
 }
 
 const SETTINGS_KEY: &str = "app";
@@ -438,6 +491,7 @@ pub async fn load(pool: &SqlitePool) -> AppResult<Settings> {
     // `file://` URL that cannot resolve.
     let mut value = value;
     value.theme = theme;
+    value.light_theme = normalize_light_theme(pool, &value.light_theme).await;
     value.editor_texture_data = clamp_image_data(&value.editor_texture_data);
     value.wallpaper = clamp_image_data(&value.wallpaper);
 
@@ -476,6 +530,7 @@ pub async fn save(pool: &SqlitePool, settings: &Settings) -> AppResult<Settings>
     // adopt it.
     let mut normalized = settings.clone();
     normalized.theme = normalize_theme(pool, &settings.theme).await;
+    normalized.light_theme = normalize_light_theme(pool, &settings.light_theme).await;
     let settings = &normalized;
 
     // Two rows, written in this order so the invariant "the wallpaper is never
@@ -710,11 +765,10 @@ mod tests {
                 parsed.as_object().expect("object").len() >= 15,
                 "{id} sets too few tokens to be a palette"
             );
-            // The migration still seeds five light rows from before light mode
-            // was removed. They are frozen history: the picker filters them and
-            // the settings layer refuses them, so they are checked as retired.
-            // Every dark row has to be selectable, or the picker would offer a
-            // theme that the settings layer silently rewrites to Night.
+            // Every row has to be selectable on its own side, or a picker would
+            // offer a theme the settings layer silently rewrites. A light row is
+            // the native app's light mode's; as the dark `theme` it is refused,
+            // since the Tauri app paints dark themes only.
             if mode == "dark" {
                 assert_eq!(
                     normalize_theme(&pool, id).await,
@@ -723,12 +777,64 @@ mod tests {
                 );
             } else {
                 assert_eq!(
+                    normalize_light_theme(&pool, id).await,
+                    *id,
+                    "{id} must resolve to itself as a light theme"
+                );
+                assert_eq!(
                     normalize_theme(&pool, id).await,
                     "night",
-                    "{id} is a retired light row"
+                    "{id} is not a dark theme"
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn light_mode_keeps_its_own_theme_beside_the_dark_one() {
+        let pool = test_pool().await;
+        let fresh = load(&pool).await.expect("load");
+        assert_eq!(fresh.appearance, "", "a record without it reads as dark");
+        assert_eq!(fresh.light_theme, "light");
+
+        let saved = apply_patch(
+            &pool,
+            &SettingsPatch {
+                appearance: Some("system".into()),
+                light_theme: Some("sepia".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save");
+        assert_eq!(
+            (saved.appearance.as_str(), saved.light_theme.as_str(), saved.theme.as_str()),
+            ("system", "sepia", "night")
+        );
+
+        let dark_row = apply_patch(
+            &pool,
+            &SettingsPatch { light_theme: Some("midnight".into()), ..Default::default() },
+        )
+        .await
+        .expect("save");
+        assert_eq!(dark_row.light_theme, "light", "a dark theme is not a light one");
+
+        let mine = crate::account::save_theme(
+            &pool,
+            "Morning",
+            serde_json::json!({"--main": "#ffffff"}),
+            "light",
+        )
+        .await
+        .expect("a light theme saves");
+        assert_eq!(normalize_light_theme(&pool, &mine.theme_id).await, "morning");
+        assert!(
+            crate::account::save_theme(&pool, "Dusk", serde_json::json!({}), "grey")
+                .await
+                .is_err(),
+            "a theme is light or dark"
+        );
     }
 
     #[tokio::test]

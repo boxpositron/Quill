@@ -552,7 +552,7 @@ fn resize_table(app: &mut App, tx: &mut Tx, rows: usize, cols: usize) {
     ed.mark_dirty(tx);
 }
 
-fn size_select(ed: &Editor, which: &'static str, current: usize, other: usize, layer: &mut Vec<El>) -> El {
+fn size_select(ed: &Editor, dark: bool, which: &'static str, current: usize, other: usize, layer: &mut Vec<El>) -> El {
     let list: Vec<String> = (1..=crate::doc::table::SIZE_MAX.max(current)).map(|n| n.to_string()).collect();
     let now = current.to_string();
     rune_kit::Select::new(format!("table-{which}"), &list)
@@ -574,7 +574,7 @@ fn size_select(ed: &Editor, which: &'static str, current: usize, other: usize, l
             let n: usize = v.parse().unwrap_or(1);
             if which == "rows" { resize_table(app, tx, n, other) } else { resize_table(app, tx, other, n) }
         })
-        .build(&rune_kit::Kit::neutral(true), layer)
+        .build(&rune_kit::Kit::neutral(dark), layer)
 }
 
 /// Moves the caret to one cell; `false` when there is no such cell.
@@ -1160,7 +1160,7 @@ fn insert_blocks(app: &mut App, tx: &mut Tx, target: Option<Target>, nodes: Vec<
 }
 
 fn table_grid(t: &Theme, prose: rune::tok::TextStyle, i: usize, rows: &[Vec<CellView>], spell: bool) -> El {
-    let style = rune::edit::RichStyle { link: crate::theme::css("#8ab4f8").unwrap_or(t.accent), ..Default::default() };
+    let style = rune::edit::RichStyle { link: t.link(), ..Default::default() };
     let mut grid = col().key(format!("piece-{i}")).role("table").label("Table").w_full().border(1.0, t.border_strong);
     for (r, cells) in rows.iter().enumerate() {
         let mut line = row().key(format!("table-{i}-row-{r}")).role("row").w_full();
@@ -1928,6 +1928,7 @@ fn apply_font(app: &mut App, tx: &mut Tx, field: &'static str, value: String) {
 
 fn font_select(
     ed: &Editor,
+    dark: bool,
     which: &'static str,
     options: &[&str],
     current: &str,
@@ -1958,7 +1959,7 @@ fn font_select(
             let value = if field == "fontSize" { format!("{v}pt") } else { v.to_string() };
             apply_font(app, tx, field, value)
         })
-        .build(&rune_kit::Kit::neutral(true), layer)
+        .build(&rune_kit::Kit::neutral(dark), layer)
 }
 
 fn hex_colour(text: &str) -> Option<String> {
@@ -2895,8 +2896,8 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
         .child(head_btn("fmt-h2", "H2", "Heading 2", Some(2)))
         .child(head_btn("fmt-h3", "H3", "Heading 3", Some(3)))
         .child(el().w(10.0))
-        .child(font_select(ed, "family", &READING_FONTS, &font, 150.0, layer))
-        .child(font_select(ed, "size", &READING_SIZES, &size, 64.0, layer))
+        .child(font_select(ed, app.theme.dark, "family", &READING_FONTS, &font, 150.0, layer))
+        .child(font_select(ed, app.theme.dark, "size", &READING_SIZES, &size, 64.0, layer))
         .child(el().w(10.0))
         .child(mark_btn("fmt-bold", "B", "Bold", Mark::Bold))
         .child(mark_btn("fmt-italic", "I", "Italic", Mark::Italic))
@@ -2936,7 +2937,7 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
                     None => &mut app.scratch,
                 })
                 .on_submit(apply_colour)
-                .build(&rune_kit::Kit::neutral(true))
+                .build(&rune_kit::Kit::neutral(app.theme.dark))
                 .key("fmt-colour"),
         )
         .child(el().w(10.0))
@@ -2984,9 +2985,9 @@ fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
                 .gap(6.0)
                 .center_y()
                 .child(text("Rows").font(ui::SMALL).color(t.text2))
-                .child(size_select(ed, "rows", rows, cols, layer))
+                .child(size_select(ed, app.theme.dark, "rows", rows, cols, layer))
                 .child(text("Cols").font(ui::SMALL).color(t.text2))
-                .child(size_select(ed, "cols", cols, rows, layer)),
+                .child(size_select(ed, app.theme.dark, "cols", cols, rows, layer)),
         ),
         None => tools,
     };
@@ -3263,7 +3264,7 @@ fn segment_view(
     (ghost, mention, formulas, styles, spell): Inline<'_>,
 ) -> El {
     let style = rune::edit::RichStyle {
-        link: crate::theme::css("#8ab4f8").unwrap_or(t.accent),
+        link: t.link(),
         quote_bar: t.border_strong,
         code_bg: t.active,
         code_block_bg: t.hover,

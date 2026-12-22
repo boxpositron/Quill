@@ -4,16 +4,86 @@ use serde_json::Value;
 
 use crate::backend::Ctx;
 
-/// The reader's chosen theme: a saved dark theme's tokens over the built-in
-/// Dark. Light themes fall back to Dark, as the web app forces them to.
-pub fn load(ctx: &Ctx) -> Theme {
-    let Ok(chosen) = ctx.block(settings::load(&ctx.pool)).map(|s| s.theme) else { return Theme::night() };
+/// Light, dark, or whichever the system is in: the `appearance` setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
+    System,
+}
+
+impl Appearance {
+    /// The stored value; empty, as in every record the Tauri app writes, is dark.
+    pub fn parse(value: &str) -> Appearance {
+        match value {
+            "light" => Appearance::Light,
+            "system" => Appearance::System,
+            _ => Appearance::Dark,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Appearance::Dark => "dark",
+            Appearance::Light => "light",
+            Appearance::System => "system",
+        }
+    }
+}
+
+/// The reader's two themes and when each is painted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Looks {
+    pub appearance: Appearance,
+    pub dark: Theme,
+    pub light: Theme,
+}
+
+impl Default for Looks {
+    fn default() -> Self {
+        Looks { appearance: Appearance::Dark, dark: Theme::night(), light: Theme::light() }
+    }
+}
+
+impl Looks {
+    /// The theme to paint while the system is (or is not) dark.
+    pub fn resolve(&self, system_dark: bool) -> Theme {
+        let dark = match self.appearance {
+            Appearance::Dark => true,
+            Appearance::Light => false,
+            Appearance::System => system_dark,
+        };
+        if dark { self.dark } else { self.light }
+    }
+
+    /// The looks a settings record and the saved themes describe.
+    pub fn from_settings(s: &settings::Settings, themes: &[account::CustomTheme]) -> Looks {
+        Looks {
+            appearance: Appearance::parse(&s.appearance),
+            dark: by_id(&s.theme, true, themes).unwrap_or_else(Theme::night),
+            light: by_id(&s.light_theme, false, themes).unwrap_or_else(Theme::light),
+        }
+    }
+}
+
+/// A theme by id on one side: a built-in, or a saved theme of that mode over its base.
+pub fn by_id(id: &str, dark: bool, themes: &[account::CustomTheme]) -> Option<Theme> {
+    match (id, dark) {
+        ("night", true) => return Some(Theme::night()),
+        ("light", false) => return Some(Theme::light()),
+        ("paper", false) => return Some(Theme::paper()),
+        _ => {}
+    }
+    let mode = if dark { "dark" } else { "light" };
+    themes.iter().find(|t| t.theme_id == id && t.mode == mode).map(|t| Theme::from_tokens_in(&t.tokens, dark))
+}
+
+/// The reader's themes, as the settings record and the saved themes describe them.
+pub fn load(ctx: &Ctx) -> Looks {
+    let Ok(s) = ctx.block(settings::load(&ctx.pool)) else { return Looks::default() };
     let themes = ctx.block(account::list_themes(&ctx.pool)).unwrap_or_default();
-    themes
-        .iter()
-        .find(|t| t.theme_id == chosen && t.mode == "dark")
-        .map(|t| Theme::from_tokens(&t.tokens))
-        .unwrap_or_else(Theme::night)
+    Looks::from_settings(&s, &themes)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +129,39 @@ fn c(hex: &str) -> Color {
 }
 
 impl Theme {
+    /// Light's colours read straight from its token set, the base a light theme is
+    /// merged over (`from_tokens_in` cannot start from `light()`, which is built on it).
+    fn light_base() -> Theme {
+        let get = |name: &str| {
+            crate::contrast::LIGHT.iter().find(|(k, _)| *k == name).and_then(|(_, v)| css(v)).unwrap_or(Color::BLACK)
+        };
+        Theme {
+            dark: false,
+            main: get("--main"),
+            backdrop: get("--backdrop"),
+            sidebar: get("--sidebar"),
+            chat: get("--chat"),
+            border: get("--border"),
+            border_strong: get("--border-strong"),
+            text1: get("--text-1"),
+            text2: get("--text-2"),
+            text3: get("--text-3"),
+            prose: get("--prose"),
+            accent: get("--accent"),
+            on_accent: get("--on-accent"),
+            publish: get("--publish"),
+            on_publish: get("--on-publish"),
+            danger: get("--danger"),
+            highlight_bg: get("--highlight-bg"),
+            highlight_ink: get("--highlight-ink"),
+            focus: get("--focus-ring"),
+            hover: get("--hover"),
+            active: get("--active"),
+            selection: get("--selection"),
+            scrim: get("--scrim"),
+        }
+    }
+
     /// Quill's built-in "Dark" (`night`), `gui/src/library/themes.js`.
     pub fn night() -> Theme {
         Theme {
@@ -88,10 +191,43 @@ impl Theme {
         }
     }
 
+    /// The colour links are drawn in on this page: the editor's pale blue on dark pages,
+    /// a deep blue that clears 4.5:1 on light ones.
+    pub fn link(&self) -> Color {
+        c(if self.dark { "#8ab4f8" } else { "#1D4ED8" })
+    }
+
+    /// The built-in Light (`light`): cool white page, plain and bright.
+    pub fn light() -> Theme {
+        Theme::from_set(&crate::contrast::LIGHT, false)
+    }
+
+    /// The built-in Paper (`paper`): warm greys, so the page feels like stock.
+    pub fn paper() -> Theme {
+        Theme::from_set(&crate::contrast::PAPER, false)
+    }
+
+    fn from_set(set: &[(&str, &str)], dark: bool) -> Theme {
+        let tokens: serde_json::Map<String, Value> =
+            set.iter().map(|(k, v)| (k.to_string(), Value::String(v.to_string()))).collect();
+        let mut t = Theme::from_tokens_in(&Value::Object(tokens), dark);
+        for (name, value) in set {
+            let Some(color) = css(value) else { continue };
+            match *name {
+                "--hover" => t.hover = color,
+                "--active" => t.active = color,
+                "--selection" => t.selection = color,
+                "--scrim" => t.scrim = color,
+                _ => {}
+            }
+        }
+        t
+    }
+
     /// A saved theme's tokens (`custom_themes.tokens_json`) over the base for
     /// its mode, as `themes.js` merges them.
-    pub fn from_tokens(tokens: &Value) -> Theme {
-        let mut t = Theme::night();
+    pub fn from_tokens_in(tokens: &Value, dark: bool) -> Theme {
+        let mut t = if dark { Theme::night() } else { Theme::light_base() };
         let get = |name: &str| tokens.get(name).and_then(Value::as_str).and_then(css);
         let slots: [(&str, &mut Color); 18] = [
             ("--main", &mut t.main),
@@ -121,7 +257,7 @@ impl Theme {
         let ink = t.text1;
         t.hover = ink.alpha(0.07);
         t.active = ink.alpha(0.12);
-        t.selection = ink.alpha(0.22);
+        t.selection = ink.alpha(if dark { 0.22 } else { 0.18 });
         t
     }
 }
@@ -140,7 +276,7 @@ mod tests {
 
     #[test]
     fn saved_tokens_override_the_base() {
-        let t = Theme::from_tokens(&serde_json::json!({"--main": "#2E3440", "--accent": "#88C0D0"}));
+        let t = Theme::from_tokens_in(&serde_json::json!({"--main": "#2E3440", "--accent": "#88C0D0"}), true);
         assert_eq!(t.main, c("#2E3440"));
         assert_eq!(t.sidebar, Theme::night().sidebar);
     }

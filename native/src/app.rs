@@ -40,15 +40,22 @@ pub struct Writing {
     /// The stored writing profile as a turn receives it (`writingProfileFor`).
     pub writing_profile: String,
     /// The page's paper texture: a bundled id, a picked image's data URL, and how
-    /// much of it shows through the veil.
+    /// much of it the reader chose to show through the veil (`None`: the side's default).
     pub texture: String,
     pub texture_data: String,
-    pub texture_wash: f64,
+    pub texture_wash: Option<f64>,
     /// The wallpaper behind the whole app, how opaque the panels stay over it and
     /// how much it is dimmed, both 0 to 100.
     pub wallpaper: String,
     pub surface_alpha: i64,
     pub scrim: i64,
+}
+
+impl Writing {
+    /// How much of the texture shows through on a dark or a light page.
+    pub fn wash(&self, dark: bool) -> f64 {
+        crate::backgrounds::resolve_wash(self.texture_wash, dark)
+    }
 }
 
 impl Default for Writing {
@@ -64,7 +71,7 @@ impl Default for Writing {
             writing_profile: String::new(),
             texture: String::new(),
             texture_data: String::new(),
-            texture_wash: crate::backgrounds::resolve_wash(None),
+            texture_wash: None,
             wallpaper: String::new(),
             surface_alpha: 100,
             scrim: 0,
@@ -93,7 +100,7 @@ impl From<&quill_core::settings::Settings> for Writing {
             writing_profile: writing_profile_for(&s.writing_profile),
             texture: s.editor_texture.clone(),
             texture_data: s.editor_texture_data.clone(),
-            texture_wash: crate::backgrounds::resolve_wash(s.texture_wash),
+            texture_wash: s.texture_wash,
             wallpaper: s.wallpaper.clone(),
             surface_alpha: s.surface_alpha,
             scrim: s.scrim,
@@ -130,6 +137,13 @@ pub struct App {
     /// The crash screen's "Technical detail" is open.
     pub crash_detail: bool,
     pub theme: Theme,
+    /// The reader's light and dark themes and which is painted; `theme` is the one now.
+    pub looks: crate::theme::Looks,
+    /// Whether the system is in dark mode, as the view last saw it (`Cx::system_dark`),
+    /// for `poll` to resolve `theme` from when the reader follows the system.
+    pub system_dark: std::cell::Cell<bool>,
+    /// The window chrome last set to match `theme`, light or dark.
+    chrome_dark: Option<bool>,
     pub screen: Screen,
     pub library: Library,
     pub editor: Option<Editor>,
@@ -185,6 +199,9 @@ impl App {
             boot_error: None,
             crash_detail: false,
             theme: Theme::night(),
+            looks: Default::default(),
+            system_dark: std::cell::Cell::new(true),
+            chrome_dark: None,
             screen: Screen::Library,
             library: Library::default(),
             editor: None,
@@ -202,8 +219,10 @@ impl App {
                 if seed_demo && let Err(e) = crate::demo::seed(&ctx) {
                     app.toast(format!("Could not add the sample documents: {e}"), true);
                 }
-                app.theme = crate::theme::load(&ctx);
+                app.looks = crate::theme::load(&ctx);
+                app.theme = app.looks.resolve(app.system_dark.get());
                 if let Ok(s) = ctx.block(quill_core::settings::load(&ctx.pool)) {
+                    crate::i18n::apply(&s.language);
                     app.writing = Writing::from(&s);
                     app.library.compact = s.density == "compact";
                 }
@@ -341,6 +360,7 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= crate::assistant::tick(app, now, tx);
     changed |= library::tick(app, now, tx);
     changed |= crate::updates::poll(app, tx);
+    changed |= follow_looks(app, tx);
     for toast in &mut app.toasts {
         if toast.until.is_none() {
             toast.until = Some(now + if toast.error { 6.0 } else { 3.5 });
@@ -374,7 +394,21 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// 0.4 s springs.
 const MOTION: rune::Spring = rune::Spring::new(0.2, 0.0);
 
+/// Paints the theme the reader's appearance asks for now, and gives the window's own
+/// chrome (title bar, scroll bars, native menus) the same light or dark.
+fn follow_looks(app: &mut App, tx: &mut Tx) -> bool {
+    let want = app.looks.resolve(app.system_dark.get());
+    let changed = want != app.theme;
+    app.theme = want;
+    if app.chrome_dark != Some(want.dark) {
+        app.chrome_dark = Some(want.dark);
+        tx.set_color_scheme(if want.dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light });
+    }
+    changed
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    app.system_dark.set(cx.system_dark());
     let t = app.theme;
     let mut layer = Vec::new();
     let body = if let Some(error) = &app.boot_error {
@@ -390,6 +424,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let band = cx.chrome_insets().height.max(lights);
     let mut root = col()
         .key("root")
+        .dir(if crate::i18n::rtl() { rune::Direction::Rtl } else { rune::Direction::Ltr })
         .token_motion(MOTION)
         .w_full()
         .h_full()

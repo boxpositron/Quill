@@ -19,6 +19,8 @@ path = "src/main.rs"
 # check the tests before moving past it.
 rune = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7" }
+# Interface languages: catalogs in locales/, compiled by build.rs (src/i18n.rs).
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7" }
 # Signed automatic updates from GitHub Releases (src/updates.rs).
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7" }
 quill-core = { path = "../gui/quill-core" }
@@ -50,6 +52,7 @@ libdbus-sys = { version = "0.2", features = ["vendored"] }
 
 [build-dependencies]
 woff2-patched = "0.4"
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "4cb7c47f8d022bcaab3841fe58145d2a527bc5c7", default-features = false, features = ["codegen"] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -75,3 +78,4 @@ opt-level = 1
 rune = { path = "vendor/rune/crates/rune" }
 rune-kit = { path = "vendor/rune/crates/rune-kit" }
 rune-update = { path = "vendor/rune/crates/rune-update" }
+rune-i18n = { path = "vendor/rune/crates/rune-i18n" }

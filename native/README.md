@@ -53,6 +53,27 @@ QUILL_DATA_DIR=/tmp/q ./target/debug/quill-native --script qa/scripts/create-edi
 `qa/yjs-interop.mjs` checks the body encoding against the web app's own Yjs
 (`bun native/qa/yjs-interop.mjs read path/to/quill.db`).
 
+## Light mode
+
+Settings > Appearance offers Light, Dark or System. Light mode paints one of the light
+themes (Light, Paper and the five light presets, or one you make); dark mode keeps the dark
+theme the Tauri app also paints. The Tauri app is dark-only, so light mode and light themes
+exist in the native app alone and leave the Tauri app as it was.
+
+## Languages
+
+The interface comes in English, French, Spanish, German and Arabic (right to left), chosen in
+Settings > Language or, by default, from the system's preferred languages. Messages live in
+`locales/app/<id>.json` under keys; `build.rs` compiles them in with `rune-i18n`, and the
+code reads them with `t!("key")`, `t!("key", name = value)` for `{{name}}` placeholders, and
+`tp!("base", count)` for plurals. A key missing from English fails the build; a message missing
+from another language reads in English, and a test checks every language has every message
+with the same placeholders.
+
+To add a language, add it to `locales/locales.json` (with `"rtl": true` for a right-to-left
+one) and add `locales/app/<id>.json`. So far the catalog covers Settings; the rest of the app
+still reads in English.
+
 ## Releases and updates
 
 `.github/workflows/native.yml` builds the app on Linux, macOS and Windows for

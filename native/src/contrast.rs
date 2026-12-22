@@ -47,6 +47,85 @@ pub const NIGHT: [(&str, &str); 32] = [
     ("--brand-filter-opacity", "0.94"),
 ];
 
+/// The built-in Light (`light`) tokens, from `themes.js` before light mode was removed
+/// from the Tauri app (`c24e790^`): the base a saved light theme is merged over.
+pub const LIGHT: [(&str, &str); 32] = [
+    ("--main", "#F4F4F4"),
+    ("--sidebar", "#EBEBEB"),
+    ("--chat", "#F8F8F8"),
+    ("--backdrop", "#E2E2E2"),
+    ("--text-1", "#0F0F0F"),
+    ("--text-2", "#4B5563"),
+    ("--text-3", "#5A606C"),
+    ("--prose", "#0F0F0F"),
+    ("--accent", "#1A1A1A"),
+    ("--accent-soft", "rgba(26, 26, 26, 0.10)"),
+    ("--border", "rgba(26, 26, 26, 0.10)"),
+    ("--border-strong", "rgba(26, 26, 26, 0.24)"),
+    ("--hover", "rgba(26, 26, 26, 0.07)"),
+    ("--active", "rgba(26, 26, 26, 0.12)"),
+    ("--selection", "rgba(26, 26, 26, 0.18)"),
+    ("--publish", "#28744a"),
+    ("--publish-hover", "#206038"),
+    ("--scrollbar-thumb", "rgba(0, 0, 0, 0.16)"),
+    (
+        "--backdrop-gradient",
+        "radial-gradient(ellipse 55% 34% at 50% 8%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 72%), linear-gradient(180deg, #ececec, #e2e2e2 53%, #dadada)",
+    ),
+    ("--scrim", "rgba(16, 22, 38, 0.46)"),
+    ("--brand-filter", "none"),
+    ("--accent-hover", "color-mix(in srgb, var(--accent) 88%, #000)"),
+    ("--highlight-bg", "#E5E7EB"),
+    ("--highlight-ink", "#0F0F0F"),
+    ("--focus-ring", "rgba(26, 26, 26, 0.62)"),
+    ("--danger", "#B3261E"),
+    ("--on-accent", "#F9F9F9"),
+    ("--on-publish", "#FFFFFF"),
+    ("--shadow-1", "0 1px 2px rgba(0, 0, 0, 0.06), 0 3px 8px -3px rgba(0, 0, 0, 0.08)"),
+    ("--shadow-2", "0 8px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08)"),
+    ("--shadow-3", "0 40px 90px -25px rgba(20, 30, 50, 0.28)"),
+    ("--brand-filter-opacity", "1"),
+];
+
+/// The built-in Paper (`paper`) tokens, from the same file: warm greys and a blue accent.
+pub const PAPER: [(&str, &str); 32] = [
+    ("--main", "#fbfaf7"),
+    ("--sidebar", "#f2f0eb"),
+    ("--chat", "#f8f7f2"),
+    ("--backdrop", "#e5e3dd"),
+    ("--text-1", "#22201d"),
+    ("--text-2", "#67635b"),
+    ("--text-3", "#69625a"),
+    ("--prose", "#36332e"),
+    ("--accent", "#2b5fd4"),
+    ("--accent-soft", "rgba(43, 95, 212, 0.14)"),
+    ("--border", "rgba(35, 30, 22, 0.1)"),
+    ("--border-strong", "rgba(35, 30, 22, 0.24)"),
+    ("--hover", "rgba(35, 30, 22, 0.05)"),
+    ("--active", "rgba(35, 30, 22, 0.08)"),
+    ("--selection", "rgba(43, 95, 212, 0.22)"),
+    ("--publish", "#28744a"),
+    ("--publish-hover", "#206038"),
+    ("--scrollbar-thumb", "rgba(0, 0, 0, 0.16)"),
+    (
+        "--backdrop-gradient",
+        "radial-gradient(ellipse 55% 34% at 50% 8%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 72%), linear-gradient(180deg, #ece9e2, #e5e1d9 53%, #dfdbd2)",
+    ),
+    ("--scrim", "rgba(16, 22, 38, 0.46)"),
+    ("--brand-filter", "none"),
+    ("--accent-hover", "color-mix(in srgb, var(--accent) 88%, #000)"),
+    ("--highlight-bg", "#f6e9a8"),
+    ("--highlight-ink", "#262320"),
+    ("--focus-ring", "rgba(43, 95, 212, 0.75)"),
+    ("--danger", "#b3261e"),
+    ("--on-accent", "#ffffff"),
+    ("--on-publish", "#ffffff"),
+    ("--shadow-1", "0 1px 2px rgba(0, 0, 0, 0.06), 0 3px 8px -3px rgba(0, 0, 0, 0.08)"),
+    ("--shadow-2", "0 8px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08)"),
+    ("--shadow-3", "0 40px 90px -25px rgba(20, 30, 50, 0.28)"),
+    ("--brand-filter-opacity", "1"),
+];
+
 /// `REQUIRED_PAIRS`: label, foreground, minimum, background (`--main` when absent).
 pub const PAIRS: [(&str, &str, f64, &str); 21] = [
     ("text-1", "--text-1", 4.5, "--main"),
@@ -86,9 +165,11 @@ const CORE: [&str; 11] = [
     "--border-strong",
 ];
 
-/// `resolveTheme` for a dark draft: Dark's tokens, the draft's trimmed values over them.
-pub fn resolve(draft: &Tokens) -> Tokens {
-    let mut out: Tokens = NIGHT.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+/// `resolveTheme` for a draft: its mode's base (Dark's tokens, or Light's), the draft's
+/// trimmed values over them.
+pub fn resolve(draft: &Tokens, dark: bool) -> Tokens {
+    let base: &[(&str, &str)] = if dark { &NIGHT } else { &LIGHT };
+    let mut out: Tokens = base.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
     for (name, value) in draft {
         let (name, value) = (name.trim(), value.trim());
         if out.contains_key(name) && !value.is_empty() {
@@ -370,7 +451,7 @@ mod tests {
         let cases: Value = serde_json::from_str(include_str!("contrast_cases.json")).expect("qa/contrast-cases.mjs");
         for (name, case) in cases["themes"].as_object().expect("themes") {
             let knobs: Tokens = serde_json::from_value(case["knobs"].clone()).expect("knobs");
-            let resolved = resolve(&knobs);
+            let resolved = resolve(&knobs, true);
             assert!(missing(&resolved).is_empty() && case["missing"].as_array().is_some_and(Vec::is_empty), "{name}");
             let got = check(&resolved);
             let want = case["failures"].as_array().expect("failures");
@@ -389,5 +470,36 @@ mod tests {
             let want: Option<Vec<f64>> = serde_json::from_value(want.clone()).expect("rgb");
             assert_eq!(got, want, "{text:?}");
         }
+    }
+
+    #[test]
+    fn every_light_palette_kahku_offers_is_readable() {
+        let built_in = [("light", &LIGHT[..]), ("paper", &PAPER[..])];
+        for (id, set) in built_in {
+            let tokens: Tokens = set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let failures = check(&resolve(&tokens, false));
+            assert!(failures.is_empty(), "{id}: {failures:?}");
+        }
+        // Each seeded light row as the last migration to write it left it, as on disk.
+        let migrations = concat!(env!("CARGO_MANIFEST_DIR"), "/../gui/src-tauri/migrations");
+        let mut files: Vec<_> =
+            std::fs::read_dir(migrations).expect("migrations").map(|e| e.expect("entry").path()).collect();
+        files.sort();
+        let mut rows = BTreeMap::new();
+        for path in files {
+            let sql = std::fs::read_to_string(path).expect("sql");
+            for line in sql.lines().filter(|l| l.trim_end().trim_end_matches([',', ';']).ends_with("'light')")) {
+                let (id, rest) = line.trim().trim_start_matches("('").split_once('\'').expect("id");
+                let json = &rest[rest.find("'{").expect("tokens") + 1..rest.rfind("}'").expect("tokens end") + 1];
+                rows.insert(id.to_string(), json.to_string());
+            }
+        }
+        let seen = rows.len();
+        for (id, json) in rows {
+            let saved: Tokens = serde_json::from_str(&json).expect("tokens parse");
+            let failures = check(&resolve(&saved, false));
+            assert!(failures.is_empty(), "{id}: {failures:?}");
+        }
+        assert!(seen >= 5, "the seeded light themes were found ({seen})");
     }
 }

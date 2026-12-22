@@ -89,10 +89,10 @@ fn test_openrouter(app: &mut App) {
         move |pool, _| async move {
             let stored = quill_core::secrets::status(&pool, &id).await.map_err(|e| e.to_string())?;
             if !stored.has_credential {
-                return Ok((false, "No key is stored. Connect OpenRouter again.".to_string()));
+                return Ok((false, t!("connectors.no_key_is_stored_connect").to_string()));
             }
             let models = quill_core::model_catalog::list(&pool, &id).await.map_err(|e| e.to_string())?;
-            Ok::<_, String>((true, format!("Connection OK · {} models available", models.len())))
+            Ok::<_, String>((true, tp!("connectors.ok_models", models.len())))
         },
         |app: &mut App, got| {
             app.connectors.openrouter_testing = false;
@@ -109,7 +109,7 @@ fn disconnect_openrouter(app: &mut App) {
         |pool, _| async move { quill_core::openrouter::disconnect(&pool).await.map_err(|e| e.to_string()) },
         |app: &mut App, got| {
             if let Err(e) = got {
-                app.toast(format!("Could not disconnect OpenRouter: {e}"), true);
+                app.toast(t!("connectors.openrouter_disconnect_failed", error = e), true);
             }
             crate::settings::reload(app);
         },
@@ -138,15 +138,19 @@ fn openrouter_card(app: &App) -> El {
                 name: "OpenRouter",
                 mark: "OR",
                 color: "#6467f2",
-                description: "Use your own OpenRouter account and pay for your own model usage. No client registration and no kahku backend.",
-                pill: (if connected { "Connected" } else { "Not connected" }, connected),
-                link: Some(("Account settings", "https://openrouter.ai/keys".into())),
+                description: t!("connectors.use_your_own_openrouter_account"),
+                pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
+                link: Some((t!("connectors.account_settings"), "https://openrouter.ai/keys".into())),
             },
         ))
         .child(meta(
             t,
-            if connected { "Last checked: just now".into() } else { "Connect to write with your own models".into() },
-            "Key stored in the system credential vault".into(),
+            if connected {
+                t!("connectors.last_checked_just_now").into()
+            } else {
+                t!("connectors.connect_to_write_with_your").into()
+            },
+            t!("connectors.key_stored_in_the_system").into(),
         ));
     if !connected {
         card = card.child(
@@ -154,35 +158,35 @@ fn openrouter_card(app: &App) -> El {
                 .gap(6.0)
                 .center_y()
                 .flex_wrap()
-                .child(
-                    text("OpenRouter issues keys only to a signed-in account. New here?")
-                        .font(ui::SMALL)
-                        .color(t.text2),
-                )
+                .child(text(t!("connectors.openrouter_issues_keys_only_to")).font(ui::SMALL).color(t.text2))
                 .child(link(
                     t,
                     "openrouter-signup",
-                    "Create an OpenRouter account",
+                    t!("connectors.create_an_openrouter_account"),
                     "https://openrouter.ai/sign-up".into(),
                 ))
-                .child(text("first, then connect.").font(ui::SMALL).color(t.text2)),
+                .child(text(t!("connectors.first_then_connect")).font(ui::SMALL).color(t.text2)),
         );
     }
-    let mut actions =
-        row().gap(6.0).child(link(t, "openrouter-manage", "Manage access", "https://openrouter.ai/keys".into()));
+    let mut actions = row().gap(6.0).child(link(
+        t,
+        "openrouter-manage",
+        t!("connectors.manage_access"),
+        "https://openrouter.ai/keys".into(),
+    ));
     if connected {
         actions = actions
             .child(ui::button(
                 t,
                 "openrouter-test",
-                if c.openrouter_testing { "Testing…" } else { "Test connection" },
+                if c.openrouter_testing { t!("connectors.testing") } else { t!("connectors.test_connection") },
                 |app, _| {
                     if !app.connectors.openrouter_testing {
                         test_openrouter(app)
                     }
                 },
             ))
-            .child(ui::button(t, "openrouter-disconnect", "Disconnect", |app, _| {
+            .child(ui::button(t, "openrouter-disconnect", t!("connectors.disconnect"), |app, _| {
                 app.connectors.openrouter_confirm = true
             }));
     }
@@ -191,7 +195,11 @@ fn openrouter_card(app: &App) -> El {
             .w_full()
             .center_y()
             .justify_between()
-            .child(text(if connected { "Enabled" } else { "Disabled" }).font(ui::SMALL).color(t.text3))
+            .child(
+                text(if connected { t!("connectors.enabled") } else { t!("connectors.disabled") })
+                    .font(ui::SMALL)
+                    .color(t.text3),
+            )
             .child(actions),
     );
     if c.openrouter_confirm {
@@ -202,22 +210,21 @@ fn openrouter_card(app: &App) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text("Disconnect OpenRouter? The key will be removed from this machine.")
-                        .font(ui::SMALL)
-                        .color(t.text1)
-                        .grow(1.0),
+                    text(t!("connectors.disconnect_openrouter_the_key_will")).font(ui::SMALL).color(t.text1).grow(1.0),
                 )
-                .child(ui::button(t, "openrouter-keep", "Keep", |app, _| app.connectors.openrouter_confirm = false))
-                .child(ui::danger(t, "openrouter-disconnect-confirm", "Disconnect", |app, _| {
+                .child(ui::button(t, "openrouter-keep", t!("connectors.keep"), |app, _| {
+                    app.connectors.openrouter_confirm = false
+                }))
+                .child(ui::danger(t, "openrouter-disconnect-confirm", t!("connectors.disconnect"), |app, _| {
                     disconnect_openrouter(app)
                 })),
         );
     }
     if !connected {
         card = card.child(row().child(if waiting {
-            ui::button(t, "openrouter-connect-cta", "Waiting for your browser…", |_, _| {})
+            ui::button(t, "openrouter-connect-cta", t!("connectors.waiting_for_your_browser"), |_, _| {})
         } else {
-            ui::primary(t, "openrouter-connect-cta", "Connect with OpenRouter", |app, _| {
+            ui::primary(t, "openrouter-connect-cta", t!("connectors.connect_with_openrouter"), |app, _| {
                 crate::settings::connect_openrouter(app)
             })
         }));
@@ -247,27 +254,23 @@ fn puter_card(app: &App) -> El {
                 name: "Puter",
                 mark: "P",
                 color: "#6d5dfc",
-                description: "Use 500+ models through your own Puter account. Your account covers the usage; kahku never holds a developer key.",
-                pill: (if connected { "Connected" } else { "Not connected" }, connected),
-                link: Some(("User-pays model", "https://docs.puter.com/user-pays-model/".into())),
+                description: t!("connectors.use_500_models_through_your"),
+                pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
+                link: Some((t!("connectors.userpays_model"), "https://docs.puter.com/user-pays-model/".into())),
             },
         ))
         .child(meta(
             t,
             if connected {
-                "Token stored in the system credential vault".into()
+                t!("connectors.token_stored_in_the_system").into()
             } else {
-                "Create a Puter auth token, then paste it in Assistant".into()
+                t!("connectors.create_a_puter_auth_token").into()
             },
-            "No developer key".into(),
+            t!("connectors.no_developer_key").into(),
         ));
     if !connected {
-        card = card.child(
-            text("Puter's user-pays model means each reader pays for their own model usage. Create a token in your dashboard.")
-                .font(ui::SMALL)
-                .color(t.text2)
-                .wrap(),
-        );
+        card =
+            card.child(text(t!("connectors.puters_userpays_model_means_each")).font(ui::SMALL).color(t.text2).wrap());
     }
     card.child(
         row()
@@ -275,18 +278,27 @@ fn puter_card(app: &App) -> El {
             .center_y()
             .justify_between()
             .child(
-                text(if saved.is_some() { "Provider added" } else { "OpenAI-compatible" })
+                text(if saved.is_some() { t!("connectors.provider_added") } else { t!("connectors.openaicompatible") })
                     .font(ui::SMALL)
                     .color(t.text3),
             )
             .child(
                 row()
                     .gap(6.0)
-                    .child(link(t, "puter-token", "Create token", "https://puter.com/dashboard#account".into()))
+                    .child(link(
+                        t,
+                        "puter-token",
+                        t!("connectors.create_token"),
+                        "https://puter.com/dashboard#account".into(),
+                    ))
                     .child(ui::button(
                         t,
                         "puter-setup",
-                        if saved.is_some() { "Manage in Assistant" } else { "Set up Puter" },
+                        if saved.is_some() {
+                            t!("connectors.manage_in_assistant")
+                        } else {
+                            t!("connectors.set_up_puter")
+                        },
                         |app, _| setup_puter(app),
                     )),
             ),
@@ -407,7 +419,7 @@ pub fn zotero_input(
 ) -> Result<(String, Option<i64>, Option<i64>), String> {
     let key = key.trim();
     if key.is_empty() {
-        return Err("Enter your Zotero API key.".into());
+        return Err(t!("connectors.enter_your_zotero_api_key").into());
     }
     let positive = |text: &str| {
         text.chars()
@@ -417,13 +429,10 @@ pub fn zotero_input(
             .filter(|n| *n > 0 && *n <= 9_007_199_254_740_991)
     };
     let user = user.trim();
-    let user_id = if user.is_empty() {
-        None
-    } else {
-        Some(positive(user).ok_or("The Zotero user ID must be a positive number.")?)
-    };
+    let user_id =
+        if user.is_empty() { None } else { Some(positive(user).ok_or(t!("connectors.the_zotero_user_id_must"))?) };
     let library_id = if group {
-        Some(positive(group_id.trim()).ok_or("A Zotero group library needs a numeric group ID.")?)
+        Some(positive(group_id.trim()).ok_or(t!("connectors.a_zotero_group_library_needs"))?)
     } else {
         None
     };
@@ -556,7 +565,7 @@ fn fallback(which: Which, ok: bool) -> String {
         Which::Orcid => "ORCID",
         Which::Zotero => "Zotero",
     };
-    if ok { format!("{name} connection OK") } else { format!("{name} connection test failed.") }
+    if ok { t!("connectors.test_ok", name = name) } else { t!("connectors.test_failed", name = name) }
 }
 
 /// `describeOrcidStatus`.
@@ -585,7 +594,7 @@ fn link(t: &Theme, key: &str, label: &str, url: String) -> El {
 
 fn open(app: &mut App, tx: &mut Tx, url: &str) {
     if let Err(e) = tx.open_url(url) {
-        app.toast(format!("Could not open {url}: {e}"), true);
+        app.toast(t!("connectors.open_failed", url = url, error = e), true);
     }
 }
 
@@ -690,7 +699,7 @@ fn footer(
         actions = actions.child(ui::button(
             t,
             &format!("{key}-test"),
-            if busy == Some("waiting") { "Testing…" } else { "Test connection" },
+            if busy == Some("waiting") { t!("connectors.testing") } else { t!("connectors.test_connection") },
             move |app, _| {
                 if app.connectors_busy(which).is_none() {
                     test(app, which)
@@ -700,11 +709,12 @@ fn footer(
         if let Some(extra) = extra {
             actions = actions.child(extra);
         }
-        actions = actions.child(ui::button(t, &format!("{key}-disconnect"), "Disconnect", move |app, _| {
-            if app.connectors_busy(which).is_none() {
-                disconnect(app, which)
-            }
-        }));
+        actions =
+            actions.child(ui::button(t, &format!("{key}-disconnect"), t!("connectors.disconnect"), move |app, _| {
+                if app.connectors_busy(which).is_none() {
+                    disconnect(app, which)
+                }
+            }));
     } else if let Some(cta) = cta {
         actions = actions.child(cta);
     }
@@ -712,12 +722,16 @@ fn footer(
         .w_full()
         .center_y()
         .justify_between()
-        .child(text(if connected { "Enabled" } else { "Not connected" }).font(ui::SMALL).color(t.text3))
+        .child(
+            text(if connected { t!("connectors.enabled") } else { t!("connectors.not_connected") })
+                .font(ui::SMALL)
+                .color(t.text3),
+        )
         .child(actions)
 }
 
 fn cta(t: &Theme, key: &str, busy: Option<&str>, label: &str, which: Which) -> El {
-    let label = if busy.is_some() { "Waiting for your browser…" } else { label };
+    let label = if busy.is_some() { t!("connectors.waiting_for_your_browser") } else { label };
     ui::primary(t, key, label, move |app, _| {
         if app.connectors_busy(which).is_none() {
             sign_in(app, which)
@@ -736,26 +750,28 @@ fn dropbox_card(t: &Theme, c: &Card<DropboxStatus>) -> El {
                 name: "Dropbox",
                 mark: "D",
                 color: "#0061fe",
-                description: "Back up the library and restore older versions.",
-                pill: (if s.connected { "Connected" } else { "Not connected" }, s.connected),
-                link: Some(("Dropbox console", "https://www.dropbox.com/home".into())),
+                description: t!("connectors.back_up_the_library_and"),
+                pill: (
+                    if s.connected { t!("connectors.connected") } else { t!("connectors.not_connected") },
+                    s.connected,
+                ),
+                link: Some((t!("connectors.dropbox_console"), "https://www.dropbox.com/home".into())),
             },
         ))
         .child(meta(
             t,
             if s.connected {
-                format!(
-                    "Signed in as {}{}",
-                    s.account_name.as_deref().unwrap_or("Dropbox account"),
-                    s.email.as_deref().map(|e| format!(" · {e}")).unwrap_or_default()
+                crate::connectors::signed_in(
+                    s.account_name.as_deref().unwrap_or(t!("connectors.dropbox_account")),
+                    s.email.as_deref().map(|e| format!(" · {e}")).unwrap_or_default(),
                 )
             } else {
-                "OAuth 2 with PKCE; register the loopback redirect URI in the Dropbox console".into()
+                t!("connectors.oauth_2_with_pkce_register").into()
             },
             if s.connected {
-                "Token stored in the system credential vault".into()
+                t!("connectors.token_stored_in_the_system").into()
             } else {
-                "Needs QUILL_DROPBOX_APP_KEY".into()
+                t!("connectors.needs_quilldropboxappkey").into()
             },
         ))
         .child(footer(
@@ -765,7 +781,7 @@ fn dropbox_card(t: &Theme, c: &Card<DropboxStatus>) -> El {
             busy,
             Which::Dropbox,
             None,
-            Some(cta(t, "dropbox-connect", busy, "Connect with Dropbox", Which::Dropbox)),
+            Some(cta(t, "dropbox-connect", busy, t!("connectors.connect_with_dropbox"), Which::Dropbox)),
         ))
         .child(outcome(t, "dropbox", c))
 }
@@ -783,21 +799,21 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
                 name: "ORCID",
                 mark: "iD",
                 color: "#6f8f1f",
-                description: "Link your author identity and publication record.",
-                pill: (if connected { "Connected" } else { "Not connected" }, connected),
-                link: Some(("ORCID record", record.clone())),
+                description: t!("connectors.link_your_author_identity_and"),
+                pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
+                link: Some((t!("connectors.orcid_record"), record.clone())),
             },
         ))
         .child(meta(
             t,
             match &c.status {
                 Some(s) if s.connected => describe_orcid(s),
-                _ => "OAuth sign-in in your browser with a loopback callback".into(),
+                _ => t!("connectors.oauth_signin_in_your_browser").into(),
             },
             if connected {
-                "Token stored in the system credential vault".into()
+                t!("connectors.token_stored_in_the_system").into()
             } else {
-                "Needs QUILL_ORCID_CLIENT_ID and QUILL_ORCID_CLIENT_SECRET".into()
+                t!("connectors.needs_quillorcidclientid_and_quillorcidclientsecret").into()
             },
         ));
     if !connected {
@@ -805,22 +821,16 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
             row()
                 .gap(6.0)
                 .center_y()
-                .child(
-                    text("Connect your ORCID iD and allow kahku to read your public author record.")
-                        .font(ui::SMALL)
-                        .color(t.text2)
-                        .wrap()
-                        .grow(1.0),
-                )
+                .child(text(t!("connectors.connect_your_orcid_id_and")).font(ui::SMALL).color(t.text2).wrap().grow(1.0))
                 .child(link(
                     t,
                     "orcid-guide",
-                    "ORCID sign-in guide",
+                    t!("connectors.orcid_signin_guide"),
                     "https://info.orcid.org/documentation/integration-guide/orcid-oauth-sign-in-guidelines/".into(),
                 )),
         );
     }
-    let extra = ui::button(t, "orcid-open", "Open record", move |app, tx| open(app, tx, &record));
+    let extra = ui::button(t, "orcid-open", t!("connectors.open_record"), move |app, tx| open(app, tx, &record));
     card.child(footer(
         t,
         "orcid",
@@ -828,7 +838,7 @@ fn orcid_card(t: &Theme, c: &Card<ConnectorStatus>) -> El {
         busy,
         Which::Orcid,
         Some(extra),
-        Some(cta(t, "orcid-connect", busy, "Connect with ORCID", Which::Orcid)),
+        Some(cta(t, "orcid-connect", busy, t!("connectors.connect_with_orcid"), Which::Orcid)),
     ))
     .child(outcome(t, "orcid", c))
 }
@@ -844,31 +854,30 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
             name: "Zotero",
             mark: "Z",
             color: "#cc2936",
-            description: "Pull references and citations straight into the bibliography.",
-            pill: (if connected { "Connected" } else { "Not connected" }, connected),
-            link: Some(("Create API key", "https://www.zotero.org/settings/keys/new".into())),
+            description: t!("connectors.pull_references_and_citations_straight"),
+            pill: (if connected { t!("connectors.connected") } else { t!("connectors.not_connected") }, connected),
+            link: Some((t!("connectors.create_api_key"), "https://www.zotero.org/settings/keys/new".into())),
         },
     ));
     let library = match s {
         Some(s) if s.library_type.as_deref() == Some("group") && s.library_id.is_some() => {
-            format!("Group library {}", s.library_id.unwrap_or_default())
+            t!("connectors.group_library", id = s.library_id.unwrap_or_default())
         }
-        _ => "Personal library".into(),
+        _ => t!("connectors.personal_library").into(),
     };
     el = el.child(meta(
         t,
         match s {
-            Some(s) if s.connected => format!(
-                "Signed in as {}{}",
+            Some(s) if s.connected => crate::connectors::signed_in(
                 s.username.clone().unwrap_or_else(|| format!("user {}", s.user_id.unwrap_or_default())),
-                s.user_id.map(|id| format!(" · {id}")).unwrap_or_default()
+                s.user_id.map(|id| format!(" · {id}")).unwrap_or_default(),
             ),
-            _ => "API key connection · Zotero offers OAuth 1.0a only, not OAuth 2.0".into(),
+            _ => t!("connectors.api_key_connection_zotero_offers").into(),
         },
         if connected {
-            format!("{library} · key stored in the system credential vault")
+            t!("connectors.zotero_key_stored", library = library)
         } else {
-            "Key is stored in the system credential vault".into()
+            t!("connectors.key_is_stored_in_the").into()
         },
     ));
     if !connected {
@@ -887,11 +896,11 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
             .flex_wrap()
             .child(field(
                 "zotero-key-field",
-                "Zotero API key",
+                t!("connectors.zotero_api_key"),
                 TextInput::new(&c.zotero_key)
                     .secure()
-                    .placeholder("Paste your Zotero API key")
-                    .label("Zotero API key")
+                    .placeholder(t!("connectors.paste_your_zotero_api_key"))
+                    .label(t!("connectors.zotero_api_key"))
                     .on_edit(|app: &mut App| &mut app.connectors.zotero_key)
                     .on_submit(|app: &mut App, _| connect_zotero(app))
                     .build(k)
@@ -899,40 +908,42 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
             ))
             .child(field(
                 "zotero-user-field",
-                "User ID (optional)",
+                t!("connectors.user_id_optional"),
                 TextInput::new(&c.zotero_user)
-                    .placeholder("Detected from the key")
-                    .label("User ID (optional)")
+                    .placeholder(t!("connectors.detected_from_the_key"))
+                    .label(t!("connectors.user_id_optional"))
                     .on_edit(|app: &mut App| &mut app.connectors.zotero_user)
                     .build(k)
                     .key("zotero-user"),
             ))
             .child(field(
                 "zotero-library-field",
-                "Library",
+                t!("connectors.library"),
                 row()
                     .key("zotero-library")
                     .role("radiogroup")
-                    .label("Library")
+                    .label(t!("connectors.library"))
                     .gap(4.0)
                     .child(
-                        ui::button(t, "zotero-personal", "Personal library", |app, _| {
+                        ui::button(t, "zotero-personal", t!("connectors.personal_library"), |app, _| {
                             app.connectors.zotero_group = false
                         })
                         .checked(!c.zotero_group),
                     )
                     .child(
-                        ui::button(t, "zotero-group", "Group library", |app, _| app.connectors.zotero_group = true)
-                            .checked(c.zotero_group),
+                        ui::button(t, "zotero-group", t!("connectors.group_library"), |app, _| {
+                            app.connectors.zotero_group = true
+                        })
+                        .checked(c.zotero_group),
                     ),
             ));
         if c.zotero_group {
             grid = grid.child(field(
                 "zotero-group-field",
-                "Group ID",
+                t!("connectors.group_id"),
                 TextInput::new(&c.zotero_group_id)
-                    .placeholder("Numeric group ID")
-                    .label("Group ID")
+                    .placeholder(t!("connectors.numeric_group_id"))
+                    .label(t!("connectors.group_id"))
                     .on_edit(|app: &mut App| &mut app.connectors.zotero_group_id)
                     .build(k)
                     .key("zotero-group-id"),
@@ -947,18 +958,38 @@ fn zotero_card(t: &Theme, k: &Kit, c: &Connectors) -> El {
                     row()
                         .gap(6.0)
                         .center_y()
-                        .child(text("Zotero supports OAuth 1.0a only (requiring a registered client key and secret), not OAuth 2.0. kahku connects with a Zotero API key you create on zotero.org.").font(ui::SMALL).color(t.text2).wrap().grow(1.0))
-                        .child(link(t, "zotero-create", "Create a Zotero API key", "https://www.zotero.org/settings/keys/new".into())),
+                        .child(
+                            text(t!("connectors.zotero_supports_oauth_10a_only"))
+                                .font(ui::SMALL)
+                                .color(t.text2)
+                                .wrap()
+                                .grow(1.0),
+                        )
+                        .child(link(
+                            t,
+                            "zotero-create",
+                            t!("connectors.create_a_zotero_api_key"),
+                            "https://www.zotero.org/settings/keys/new".into(),
+                        )),
                 )
                 .child(grid)
-                .child(row().child(ui::primary(t, "zotero-connect", if card.busy == Some("connecting") { "Checking key…" } else { "Connect Zotero" }, |app, _| {
-                    if app.connectors.zotero.busy.is_none() {
-                        connect_zotero(app)
-                    }
-                }))),
+                .child(row().child(ui::primary(
+                    t,
+                    "zotero-connect",
+                    if card.busy == Some("connecting") {
+                        t!("connectors.checking_key")
+                    } else {
+                        t!("connectors.connect_zotero")
+                    },
+                    |app, _| {
+                        if app.connectors.zotero.busy.is_none() {
+                            connect_zotero(app)
+                        }
+                    },
+                ))),
         );
     }
-    let extra = link(t, "zotero-manage", "Manage keys", "https://www.zotero.org/settings/keys".into());
+    let extra = link(t, "zotero-manage", t!("connectors.manage_keys"), "https://www.zotero.org/settings/keys".into());
     el.child(footer(t, "zotero", connected, card.busy, Which::Zotero, Some(extra), None))
         .child(outcome(t, "zotero", card))
 }
@@ -972,8 +1003,8 @@ fn drive_card(t: &Theme) -> El {
                 name: "Google Drive",
                 mark: "G",
                 color: "#1a73e8",
-                description: "Import and export documents without leaving the desk.",
-                pill: ("Available", false),
+                description: t!("connectors.import_and_export_documents_without"),
+                pill: (t!("connectors.available"), false),
                 link: None,
             },
         ))
@@ -982,8 +1013,8 @@ fn drive_card(t: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .justify_between()
-                .child(text("Setup required").font(ui::SMALL).color(t.text3))
-                .child(link(t, "drive-open", "Open Google Drive", "https://drive.google.com".into())),
+                .child(text(t!("connectors.setup_required")).font(ui::SMALL).color(t.text3))
+                .child(link(t, "drive-open", t!("connectors.open_google_drive"), "https://drive.google.com".into())),
         )
 }
 
@@ -999,8 +1030,8 @@ pub fn tab(app: &App, k: &Kit) -> El {
                 .key("connector-summary")
                 .gap(6.0)
                 .child(
-                    text(format!(
-                        "{} connected",
+                    text(tp!(
+                        "connectors.connected",
                         c.connected()
                             + usize::from(openrouter(app).is_some_and(|(_, k)| k))
                             + usize::from(puter(app).is_some_and(|(_, k)| k))
@@ -1008,20 +1039,21 @@ pub fn tab(app: &App, k: &Kit) -> El {
                     .font(ui::LABEL)
                     .color(t.text1),
                 )
-                .child(text(format!("· {AVAILABLE} available")).font(ui::SMALL).color(t.text3)),
+                .child(text(t!("connectors.available", n = AVAILABLE)).font(ui::SMALL).color(t.text3)),
         )
         .child(
             col()
                 .gap(4.0)
-                .child(text("Model accounts").font(ui::LABEL).color(t.text1))
-                .child(text("Accounts that carry your own model access.").font(ui::SMALL).color(t.text3)),
+                .child(text(t!("connectors.model_accounts")).font(ui::LABEL).color(t.text1))
+                .child(text(t!("connectors.accounts_that_carry_your_own")).font(ui::SMALL).color(t.text3)),
         )
         .child(openrouter_card(app))
         .child(puter_card(app))
         .child(
-            col().gap(4.0).child(text("Library and research").font(ui::LABEL).color(t.text1)).child(
-                text("Services that provide data or an account while you write.").font(ui::SMALL).color(t.text3),
-            ),
+            col()
+                .gap(4.0)
+                .child(text(t!("connectors.library_and_research")).font(ui::LABEL).color(t.text1))
+                .child(text(t!("connectors.services_that_provide_data_or")).font(ui::SMALL).color(t.text3)),
         )
         .child(drive_card(t))
         .child(dropbox_card(t, &c.dropbox))
@@ -1038,6 +1070,11 @@ impl App {
             Which::Zotero => self.connectors.zotero.busy,
         }
     }
+}
+
+/// "Signed in as <who><detail>", in the interface's language.
+pub(crate) fn signed_in(who: impl std::fmt::Display, detail: String) -> String {
+    t!("connectors.signed_in", who = who, detail = detail)
 }
 
 #[cfg(test)]

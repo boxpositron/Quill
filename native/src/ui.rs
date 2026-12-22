@@ -116,6 +116,31 @@ pub fn segmented(t: &Theme, key: &str, label: &str, toggles: impl IntoIterator<I
     )
 }
 
+/// A square button that shows only an icon: `label` is its accessible name and its tooltip,
+/// so a screen reader and a hovering pointer both get the words the icon stands for.
+pub fn icon_button(
+    t: &Theme,
+    key: &str,
+    icon: &'static rune::Icon,
+    label: &str,
+    on: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .size(32.0, 32.0)
+        .center()
+        .radius(6.0)
+        .hover(t.hover)
+        .press(t.active)
+        .focus_ring(2.0, 1.0, t.focus)
+        .help(label)
+        .pressable(on)
+        .child(rune::icon(icon, 16.0).color(t.text2).a11y_hidden())
+}
+
 pub fn primary(t: &Theme, key: &str, label: &str, on: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     row()
         .key(key)

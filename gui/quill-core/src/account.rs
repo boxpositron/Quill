@@ -334,9 +334,11 @@ pub async fn save_theme(
             "a theme must be a set of colour tokens".into(),
         ));
     }
-    if mode != "dark" {
+    // The Tauri app paints dark themes only and lists only those; a light one is
+    // the native app's, for its light mode.
+    if mode != "dark" && mode != "light" {
         return Err(AppError::Validation(
-            "light mode was removed; a theme is dark".into(),
+            "a theme is either light or dark".into(),
         ));
     }
     let theme_id = slugify(name);

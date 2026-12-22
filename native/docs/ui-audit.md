@@ -79,3 +79,61 @@ a ragged right edge warn.
 - The grid keeps fixed-width tiles, so a strip stays empty at the right at some widths.
 - Checked headless on Linux with simulated macOS controls; the band on a real Mac, on Windows
   and in Rune's Linux frame is to be seen on those machines.
+
+# Settings audit (2026-12-22)
+
+Same method as above: `ui-audit` checks scored by hand against real screenshots of every
+Settings tab, before (`native/out/native-68` to `-70`), after (`-71` to `-75`), and in Arabic, French and German (`-76` to `-79`).
+
+## Scores
+
+| Section | Before | After |
+|---|---|---|
+| Visual hierarchy (8 checks) | 44% | 94% |
+| Visual style (6) | 50% | 83% |
+| Accessibility (7) | 79% | 93% |
+| Navigation (5) | 60% | 100% |
+| Usability (6) | 58% | 92% |
+| Internationalisation (5) | 0% | 90% |
+| **Overall** | **51%** | **92%** |
+
+## What was wrong
+
+- No page titles: a tab opened straight into its content (Assistant into two info cards), and
+  only the highlighted tab said where you were.
+- Close was a loose text button floating over the sheet's corner, overlapping the theme
+  header and drifting outside the sheet.
+- No icons anywhere: the navigation was a list of words.
+- Theme cards repeated "Body text / Metadata / A link / mark" eight times and carried a
+  "Select" or "Selected" word instead of a selected state; "Make a theme" was clipped at the
+  bottom, its text running past its border, and "Set new theme" duplicated it.
+- Provider presets read as plain text ("Groq…", "OpenAI…").
+- Writing: seven toggles with no descriptions ("Natural voice", "Inline completions" unexplained),
+  no grouping, and the web's Completion pause setting missing.
+- System: rows without separators; detail lines floating between rows.
+- No way to choose a language; every word was English and hard-coded.
+
+## What changed
+
+- A header on every page (its name and one line on what it is for) and a close icon with a
+  tooltip; the sheet's navigation has the web's own icons (`build.rs` generates them from
+  `gui/src/assets/icons`), grouped under Workspace, Preferences and System.
+- Rows live in bordered cards with hairlines between them, each with a label, a description
+  and its control; switches are whole-row targets announced as switches.
+- Theme blocks: a wordless thumbnail drawn from each theme's colours, a check badge on the
+  selected one, a two-line note, one size for every card, and a dashed "Make a theme" tile;
+  Edit and Delete for your own theme are icon buttons.
+- Presets are tiles with a monogram (OpenRouter's logo) and a plus.
+- Writing is grouped (Editing, Assistant help, Accessibility), described, and has
+  Completion pause.
+- A Language tab: follow the system, or English, Français, Español, Deutsch or العربية, each
+  named in its own language and in the current one. Arabic lays the interface out right to
+  left.
+
+## Not done yet
+
+- Only Settings is translated. The library, editor, menus and assistant still read in English
+  in every language (their strings are not in the catalog yet).
+- The French, Spanish, German and Arabic catalogs were drafted by machine translation; they
+  need a native speaker's review before release.
+- Spellcheck still follows the system's dictionary, not the interface language.

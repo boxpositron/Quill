@@ -454,23 +454,38 @@ fn choice(t: &Theme, key: String, title: String, note: String, on: bool, press: 
 
 fn look(app: &App) -> El {
     let t = &app.theme;
-    let current = app.settings.settings.as_ref().map(|s| s.theme.clone()).unwrap_or_else(|| "night".into());
+    let s = app.settings.settings.as_ref();
+    let current = if app.theme.dark {
+        s.map(|s| s.theme.clone()).unwrap_or_else(|| "night".into())
+    } else {
+        s.map(|s| s.light_theme.clone()).unwrap_or_else(|| "light".into())
+    };
     let mut list = col().key("onboarding-themes").role("radiogroup").label("Theme").gap(6.0).w(520.0).focus_group();
-    // `themeFace` and `themeNote` in OnboardingFlow.jsx.
-    list = list.child(choice(t, "look-night".into(), "Moon".into(), "Low light".into(), current == "night", |app| {
-        settings::choose_theme(app, "night".into(), None)
-    }));
-    for theme in app.settings.themes.iter().filter(|th| th.mode == "dark") {
-        let (id, tokens) = (theme.theme_id.clone(), theme.tokens.clone());
-        let on = current == id;
-        list = list.child(choice(t, format!("look-{id}"), theme.name.clone(), "Low light".into(), on, move |app| {
-            settings::choose_theme(app, id.clone(), Some(tokens.clone()))
+    // `themeFace` and `themeNote` in OnboardingFlow.jsx, light mode's included.
+    let built_in: [(&str, &str, &str, bool); 3] = [
+        ("night", "Moon", "Low light", true),
+        ("light", "Sun", "Bright page", false),
+        ("paper", "Paper", "Warm page", false),
+    ];
+    let saved = app.settings.themes.iter().map(|th| (th.theme_id.as_str(), th.name.as_str(), th.mode == "dark"));
+    let all = built_in.iter().map(|&(id, name, _, dark)| (id, name, dark)).chain(saved);
+    for (id, name, dark) in all {
+        let note = if dark { "Low light" } else { "Bright page" };
+        let on = current == id && app.theme.dark == dark;
+        let pick = id.to_string();
+        list = list.child(choice(t, format!("look-{id}"), name.to_string(), note.into(), on, move |app| {
+            settings::choose_theme(app, pick.clone(), dark)
         }));
     }
     col()
         .gap(20.0)
         .child(heading(t, "Pick a Look", "You can change it any time in Settings."))
-        .child(row().gap(24.0).child(list).child(preview(app)))
+        .child(
+            row()
+                .gap(24.0)
+                .child(col().h(380.0).w(520.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(list))
+                .child(preview(app)),
+        )
         .child(row().child(ui::primary(t, "onboarding-continue", "Continue", next)))
 }
 
@@ -539,7 +554,7 @@ fn tools(app: &App) -> El {
         .gap(16.0)
         .child(heading(t, "Connect your tools", "Pick a CLI agent or local server kahku can use, or a hosted account."))
         .child(list)
-        .child(hosted(app, &rune_kit::Kit::neutral(true)));
+        .child(hosted(app, &rune_kit::Kit::neutral(app.theme.dark)));
     if let Some(p) = &active {
         let model = if p.default_model.is_empty() { p.id.clone() } else { p.default_model.clone() };
         body = body.child(

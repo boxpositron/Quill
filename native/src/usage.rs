@@ -117,10 +117,6 @@ pub fn grouped(n: f64) -> String {
     if frac.is_empty() { format!("{sign}{out}") } else { format!("{sign}{out}.{frac}") }
 }
 
-fn plural(n: f64, word: &str) -> String {
-    format!("{} {word}{}", grouped(n), if n == 1.0 { "" } else { "s" })
-}
-
 pub fn load(app: &mut App) {
     app.run(|ctx| {
         let fetched = ctx.block(quill_core::chat::usage_stats());
@@ -196,7 +192,7 @@ fn table_row(t: &Theme, cells: [String; 6], price: Option<String>, strong: bool)
 pub fn tab(app: &App) -> El {
     let t = &app.theme;
     let Some(usage) = &app.settings.usage else {
-        return text("Loading usage…").key("usage-loading").font(ui::BODY).color(t.text3);
+        return text(t!("usage.loading_usage")).key("usage-loading").font(ui::BODY).color(t.text3);
     };
     let models = rows(usage);
     let totals = totals(usage, &models);
@@ -221,53 +217,68 @@ pub fn tab(app: &App) -> El {
         .child(stat(
             t,
             "usage-total",
-            "Total tokens",
+            t!("usage.total_tokens"),
             grouped(totals.total),
-            if date.is_empty() { "No calls yet".into() } else { date.to_string() },
+            if date.is_empty() { t!("usage.no_calls_yet").into() } else { date.to_string() },
             None,
         ))
         .child(stat(
             t,
             "usage-split",
-            "Prompt / completion",
+            t!("usage.prompt_completion"),
             format!("{} / {}", grouped(totals.prompt), grouped(totals.completion)),
-            plural(totals.calls, "call"),
+            tp!("usage.calls", totals.calls),
             None,
         ))
         .child(stat(
             t,
             "usage-cost",
-            "Estimated cost",
+            t!("usage.estimated_cost"),
             format_cost(estimated),
-            if known.is_empty() { "no list price for these models" } else { "list rates, not billed amounts" }.into(),
+            if known.is_empty() {
+                t!("usage.no_list_price_for_these")
+            } else {
+                t!("usage.list_rates_not_billed_amounts")
+            }
+            .into(),
             None,
         ))
         .child(stat(
             t,
             "usage-limit",
-            "Daily limit",
+            t!("usage.daily_limit"),
             if limit > 0.0 { format!("{}%", (share * 100.0).round()) } else { "—".into() },
-            if limit > 0.0 { format!("{} tokens", grouped(limit)) } else { "no limit configured".into() },
+            if limit > 0.0 { tp!("usage.tokens", limit) } else { t!("usage.no_limit_configured").into() },
             Some(bar),
         ));
 
-    let mut note = if date.is_empty() { "Today".to_string() } else { format!("Today, {date}") };
+    let mut note = if date.is_empty() { t!("usage.today").to_string() } else { format!("Today, {date}") };
     if active_days > 0.0 {
-        note += &format!(" · {} in the last 14", plural(active_days, "active day"));
+        note += &t!("usage.active_days", days = tp!("usage.days", active_days));
     }
     if totals.estimated_calls > 0.0 {
-        note += &format!(" · {}", plural(totals.estimated_calls, "estimated call"));
+        note += &t!("usage.estimated", calls = tp!("usage.estimated_calls", totals.estimated_calls));
     }
     let history_mode = app.settings.usage_history;
     let actions = row()
         .gap(4.0)
-        .child(ui::toggle(t, "usage-by-model", "By model", "Usage by model", !history_mode, |app, _| {
-            app.settings.usage_history = false
-        }))
-        .child(ui::toggle(t, "usage-14-days", "14 days", "Usage over 14 days", history_mode, |app, _| {
-            app.settings.usage_history = true
-        }))
-        .child(ui::button(t, "usage-refresh", "Refresh", |app, _| {
+        .child(ui::toggle(
+            t,
+            "usage-by-model",
+            t!("usage.by_model"),
+            t!("usage.usage_by_model"),
+            !history_mode,
+            |app, _| app.settings.usage_history = false,
+        ))
+        .child(ui::toggle(
+            t,
+            "usage-14-days",
+            t!("usage.14_days"),
+            t!("usage.usage_over_14_days"),
+            history_mode,
+            |app, _| app.settings.usage_history = true,
+        ))
+        .child(ui::button(t, "usage-refresh", t!("usage.refresh"), |app, _| {
             app.settings.usage = None;
             load(app);
         }));
@@ -284,12 +295,8 @@ pub fn tab(app: &App) -> El {
                 .center()
                 .radius(3.0)
                 .border(1.0, t.border)
-                .child(text("No token usage yet").font(ui::LABEL).color(t.text1))
-                .child(
-                    text("Ask the assistant or run a document and the calls will appear here.")
-                        .font(ui::BODY)
-                        .color(t.text3),
-                ),
+                .child(text(t!("usage.no_token_usage_yet")).font(ui::LABEL).color(t.text1))
+                .child(text(t!("usage.ask_the_assistant_or_run")).font(ui::BODY).color(t.text3)),
         );
     } else {
         by_model = by_model.child(if history_mode {
@@ -305,17 +312,25 @@ pub fn tab(app: &App) -> El {
         });
         let mut table = col()
             .key("usage-list")
-            .label("Full token breakdown by model")
+            .label(t!("usage.full_token_breakdown_by_model"))
             .w_full()
-            .child(text("Full breakdown").font(ui::LABEL).color(t.text1).pb(4.0))
+            .child(text(t!("usage.full_breakdown")).font(ui::LABEL).color(t.text1).pb(4.0))
             .child(table_row(
                 t,
-                ["Model", "Calls", "Prompt", "Completion", "Total", "Cost"].map(String::from),
+                [
+                    t!("usage.model"),
+                    t!("usage.calls"),
+                    t!("usage.prompt"),
+                    t!("usage.completion"),
+                    t!("usage.total"),
+                    t!("usage.cost"),
+                ]
+                .map(String::from),
                 None,
                 false,
             ));
         for r in &models {
-            let price = pricing(&r.model).map(|(i, o)| format!("${i} / ${o} per M"));
+            let price = pricing(&r.model).map(|(i, o)| t!("usage.rate", input = i, output = o));
             table = table.child(table_row(
                 t,
                 [
@@ -333,7 +348,7 @@ pub fn tab(app: &App) -> El {
         table = table.child(table_row(
             t,
             [
-                "All models".into(),
+                t!("usage.all_models").into(),
                 grouped(totals.calls),
                 grouped(totals.prompt),
                 grouped(totals.completion),
@@ -350,30 +365,19 @@ pub fn tab(app: &App) -> El {
     let saving = col()
         .w_full()
         .gap(4.0)
-        .child(toggle_row(t, "token-saving", "Spend less on every turn", saving, move |app| {
+        .child(toggle_row(t, "token-saving", t!("usage.spend_less_on_every_turn"), saving, move |app| {
             patch(app, SettingsPatch { token_saving: Some(!saving), ..Default::default() })
         }))
-        .child(
-            text("Sends a shorter draft, caps the answer at about 900 tokens and skips the optional second research pass. Answers are shorter; the model is the same.")
-                .font(ui::SMALL)
-                .color(t.text3)
-                .px(12.0)
-                .wrap(),
-        );
+        .child(text(t!("usage.sends_a_shorter_draft_caps")).font(ui::SMALL).color(t.text3).px(12.0).wrap());
 
     col()
         .key("usage")
         .w_full()
         .gap(28.0)
-        .child(section(t, "Today", today))
-        .child(section(t, "Usage by model", by_model))
-        .child(section(t, "Token saving mode", saving))
-        .child(
-            text("Prompt / completion are split as the provider reports them. Calls marked * had no provider usage and are estimated from the prompt and output. Costs use published list rates per million tokens and are not invoices; local models usually cost nothing. The daily bucket resets at UTC midnight.")
-                .font(ui::SMALL)
-                .color(t.text3)
-                .wrap(),
-        )
+        .child(section(t, t!("usage.today"), today))
+        .child(section(t, t!("usage.usage_by_model"), by_model))
+        .child(section(t, t!("usage.token_saving_mode"), saving))
+        .child(text(t!("usage.prompt_completion_are_split_as")).font(ui::SMALL).color(t.text3).wrap())
 }
 
 #[cfg(test)]

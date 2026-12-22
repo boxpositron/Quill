@@ -21,17 +21,20 @@ use crate::app::App;
 use crate::ui::{self, Pressable};
 
 /// `BUNDLED_TEXTURES` in store.js: id, name, hint.
-pub const BUNDLED: [(&str, &str, &str); 6] = [
-    ("grain", "Paper grain", "Fine, even"),
-    ("linen", "Linen", "Woven"),
-    ("fibres", "Fibres", "Long flecks"),
-    ("rules", "Ruled", "On the text baseline"),
-    ("grid", "Grid", "Faint squares"),
-    ("dots", "Dots", "Even speckle"),
-];
+pub fn bundled() -> [(&'static str, &'static str, &'static str); 6] {
+    [
+        ("grain", t!("backgrounds.paper_grain"), t!("backgrounds.fine_even")),
+        ("linen", t!("backgrounds.linen"), t!("backgrounds.woven")),
+        ("fibres", t!("backgrounds.fibres"), t!("backgrounds.long_flecks")),
+        ("rules", t!("backgrounds.ruled"), t!("backgrounds.on_the_text_baseline")),
+        ("grid", t!("backgrounds.grid"), t!("backgrounds.faint_squares")),
+        ("dots", t!("backgrounds.dots"), t!("backgrounds.even_speckle")),
+    ]
+}
 
-/// `DEFAULT_WASH.dark`: how much of the texture shows through the page's veil.
-const DEFAULT_WASH: f64 = 0.14;
+/// `DEFAULT_WASH`: how much of the texture shows through the page's veil, by mode. Dark
+/// text on a light page loses contrast to a texture sooner, so light shows less.
+const DEFAULT_WASH: (f64, f64) = (0.14, 0.05);
 
 /// The 4 MB cap from `settings.rs::MAX_IMAGE_DATA_BYTES`, as a data-URL length.
 const MAX_IMAGE_DATA_BYTES: usize = 4 * 1024 * 1024;
@@ -40,7 +43,9 @@ const MAX_IMAGE_DATA_BYTES: usize = 4 * 1024 * 1024;
 pub const PANEL_ALPHA_FLOOR: i64 = 60;
 
 /// `MAX_IMAGE_LABEL`: the largest file that still fits the stored cap once encoded.
-const MAX_IMAGE_LABEL: &str = "up to 3 MB";
+fn max_image_label() -> &'static str {
+    t!("backgrounds.up_to_3_mb")
+}
 
 /// `--wallpaper-dim-boost` while Settings is open.
 const SETTINGS_DIM_BOOST: f32 = 0.18;
@@ -49,10 +54,11 @@ const SETTINGS_DIM_BOOST: f32 = 0.18;
 const SCALE: f64 = 2.0;
 
 /// `resolveTextureWash`: the stored value, or the default when there is none.
-pub fn resolve_wash(stored: Option<f64>) -> f64 {
+pub fn resolve_wash(stored: Option<f64>, dark: bool) -> f64 {
     match stored {
         Some(v) if v.is_finite() => v.clamp(0.0, 0.6),
-        _ => DEFAULT_WASH,
+        _ if dark => DEFAULT_WASH.0,
+        _ => DEFAULT_WASH.1,
     }
 }
 
@@ -127,7 +133,7 @@ fn draw(id: &str) -> Option<(u32, u32, Vec<u8>)> {
 pub fn load_tiles(app: &App) {
     let Some(backend) = &app.backend else { return };
     backend.spawn("quill-textures", || {
-        let drawn: Vec<_> = BUNDLED.iter().filter_map(|(id, ..)| draw(id).map(|d| (*id, d))).collect();
+        let drawn: Vec<_> = bundled().iter().filter_map(|(id, ..)| draw(id).map(|d| (*id, d))).collect();
         Box::new(move |app: &mut App| {
             for (id, (w, h, rgba)) in drawn {
                 app.backgrounds.tiles.insert(id, rune::Pixels::from_rgba(w, h, rgba));
@@ -140,7 +146,7 @@ pub fn load_tiles(app: &App) {
 /// id wins over a picked image.
 fn texture(app: &App) -> Option<(rune::Pixels, [f32; 2])> {
     let w = &app.writing;
-    if let Some(&(id, ..)) = BUNDLED.iter().find(|(id, ..)| *id == w.texture) {
+    if let Some(&(id, ..)) = bundled().iter().find(|(id, ..)| *id == w.texture) {
         return app.backgrounds.tiles.get(id).map(|p| (p.clone(), tile_size(id)));
     }
     if !usable_image(&w.texture_data) {
@@ -159,7 +165,7 @@ fn texture(app: &App) -> Option<(rune::Pixels, [f32; 2])> {
 /// `--main` at `1 - wash` on the page itself, so the words sit on the veil.
 pub fn behind_page(app: &App, page: El) -> El {
     let Some((pixels, tile)) = texture(app) else { return page };
-    let veil = app.theme.main.alpha((1.0 - app.writing.texture_wash) as f32);
+    let veil = app.theme.main.alpha((1.0 - app.writing.wash(app.theme.dark)) as f32);
     col().key("page-texture").w_full().max_w(720.0).pixels_tile(&pixels, tile).child(page.fill(veil))
 }
 
@@ -273,16 +279,22 @@ fn readability(app: &App, picked_texture: bool) -> El {
         texture.as_deref(),
         wallpaper.as_deref(),
         panel_alpha(w.surface_alpha) as f64 / 100.0,
-        w.texture_wash,
+        w.wash(app.theme.dark),
         w.scrim.clamp(0, 100) as f64 / 100.0,
     );
-    let theme = app.settings.settings.as_ref().map_or("night", |s| s.theme.as_str());
-    let failures = contrast::check_over(&crate::theme_editor::theme_tokens(app, theme), &layers);
-    let mut block =
-        col().key("readability").w_full().gap(8.0).child(text("Readability").font(ui::LABEL).color(t.text1));
+    let dark = app.theme.dark;
+    let s = app.settings.settings.as_ref();
+    let theme =
+        if dark { s.map_or("night", |s| s.theme.as_str()) } else { s.map_or("light", |s| s.light_theme.as_str()) };
+    let failures = contrast::check_over(&crate::theme_editor::theme_tokens(app, theme, dark), &layers);
+    let mut block = col()
+        .key("readability")
+        .w_full()
+        .gap(8.0)
+        .child(text(t!("backgrounds.readability")).font(ui::LABEL).color(t.text1));
     if failures.is_empty() {
         return block.child(
-            text("Every colour clears 4.5:1 over the light and dark parts of your image.")
+            text(t!("backgrounds.every_colour_clears_451_over"))
                 .key("readability-ok")
                 .role("status")
                 .font(ui::SMALL)
@@ -292,7 +304,7 @@ fn readability(app: &App, picked_texture: bool) -> El {
     }
     let n = failures.len();
     block = block.child(
-        text(format!("{n} colour{} cannot be read over your image.", if n == 1 { "" } else { "s" }))
+        text(tp!("backgrounds.unreadable", n))
             .key("readability-bad")
             .role("alert")
             .font(ui::SMALL)
@@ -317,9 +329,9 @@ fn readability(app: &App, picked_texture: bool) -> El {
     }
     block.child(
         text(if picked_texture {
-            "Lower the texture strength until this is clear. A texture has no dim of its own, so the strength is the only lever here."
+            t!("backgrounds.lower_the_texture_strength_until")
         } else {
-            "Raise the panel opacity or the dim until this is clear. The change is applied as you move the controls."
+            t!("backgrounds.raise_the_panel_opacity_or")
         })
         .font(ui::SMALL)
         .color(t.text2)
@@ -426,15 +438,15 @@ fn choose(app: &mut App, pick: Pick, tx: &mut rune::Tx) {
         return;
     }
     let title = match pick {
-        Pick::Texture => "Choose a paper texture",
-        Pick::Wallpaper => "Choose a wallpaper",
+        Pick::Texture => t!("backgrounds.choose_a_paper_texture"),
+        Pick::Wallpaper => t!("backgrounds.choose_a_wallpaper"),
     };
     let options = rune::FileDialogOptions { title: title.into(), ..Default::default() }
-        .filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "svg"]);
+        .filter(t!("backgrounds.images"), &["png", "jpg", "jpeg", "webp", "gif", "svg"]);
     tx.open_file(options, move |app: &mut App, answer: rune::FileDialogResult, _| match answer {
         Ok(Some(path)) => use_file(app, pick, path),
         Ok(None) => {}
-        Err(e) => app.backgrounds.error = format!("No file chooser is available: {e}"),
+        Err(e) => app.backgrounds.error = t!("backgrounds.no_chooser", error = e),
     });
 }
 
@@ -459,7 +471,7 @@ pub fn use_file(app: &mut App, pick: Pick, path: std::path::PathBuf) {
 
 fn set_wash(app: &mut App, value: f32, done: bool) {
     let wash = (value.round() as f64 / 100.0).clamp(0.0, 0.4);
-    app.writing.texture_wash = wash;
+    app.writing.texture_wash = Some(wash);
     if done {
         crate::settings::patch(app, SettingsPatch { texture_wash: Some(Some(wash)), ..Default::default() });
     }
@@ -542,38 +554,35 @@ fn wallpaper_group(app: &App) -> El {
         None
     };
     let name = if busy {
-        "Reading…"
+        t!("backgrounds.reading")
     } else if has {
-        "Change…"
+        t!("backgrounds.change")
     } else {
-        "Choose…"
+        t!("backgrounds.choose")
     };
     let mut chips = row()
         .key("wallpaper-row")
         .role("radiogroup")
-        .label("Wallpaper")
+        .label(t!("backgrounds.wallpaper"))
         .gap(8.0)
         .center_y()
-        .child(chip(app, "wallpaper-none".into(), "None", None, None, !has, |app, _| set_wallpaper(app, String::new())))
+        .child(chip(app, "wallpaper-none".into(), t!("backgrounds.none"), None, None, !has, |app, _| {
+            set_wallpaper(app, String::new())
+        }))
         .child(chip(app, "wallpaper-custom".into(), name, None, preview, has, |app, tx| {
             choose(app, Pick::Wallpaper, tx)
         }));
     if has {
-        chips = chips.child(ui::button(t, "wallpaper-remove", "Remove", |app, _| set_wallpaper(app, String::new())));
+        chips = chips.child(ui::button(t, "wallpaper-remove", t!("backgrounds.remove"), |app, _| {
+            set_wallpaper(app, String::new())
+        }));
     }
     col()
         .key("wallpaper-group")
         .w_full()
         .gap(10.0)
-        .child(text("Wallpaper").font(ui::LABEL).color(t.text1))
-        .child(
-            text(format!(
-                "Behind the whole app. {MAX_IMAGE_LABEL}. Panel opacity decides how much of it you see through -- 100% hides it completely."
-            ))
-            .font(ui::SMALL)
-            .color(t.text2)
-            .wrap(),
-        )
+        .child(text(t!("backgrounds.wallpaper")).font(ui::LABEL).color(t.text1))
+        .child(text(t!("backgrounds.wallpaper.note", limit = max_image_label())).font(ui::SMALL).color(t.text2).wrap())
         .child(chips)
 }
 
@@ -604,17 +613,17 @@ fn legibility(app: &App, k: &Kit) -> El {
         .key("legibility")
         .w_full()
         .gap(10.0)
-        .child(text("Legibility").font(ui::LABEL).color(t.text1))
+        .child(text(t!("backgrounds.legibility")).font(ui::LABEL).color(t.text1))
         .child(slider_row(
             app,
             "surface-alpha",
-            "Panel opacity",
-            "How solid the panels stay over your image",
+            t!("backgrounds.panel_opacity"),
+            t!("backgrounds.how_solid_the_panels_stay"),
             alpha,
             Slider::new("surface-alpha", alpha as f32)
                 .range(PANEL_ALPHA_FLOOR as f32..=100.0)
                 .step(1.0)
-                .label("Panel opacity")
+                .label(t!("backgrounds.panel_opacity"))
                 .value_text(format!("{alpha}%"))
                 .on_change(|app: &mut App, value, done| set_surface_alpha(app, value, done))
                 .build(k),
@@ -623,7 +632,17 @@ fn legibility(app: &App, k: &Kit) -> El {
             ui::button(
                 t,
                 "fine-tuning",
-                if app.backgrounds.fine { "Fine-tuning ▾" } else { "Fine-tuning ▸" },
+                &format!(
+                    "{} {}",
+                    t!("backgrounds.finetuning"),
+                    if app.backgrounds.fine {
+                        "▾"
+                    } else if crate::i18n::rtl() {
+                        "◂"
+                    } else {
+                        "▸"
+                    }
+                ),
                 |app, _| app.backgrounds.fine = !app.backgrounds.fine,
             )
             .expanded(app.backgrounds.fine),
@@ -633,25 +652,18 @@ fn legibility(app: &App, k: &Kit) -> El {
             .child(slider_row(
                 app,
                 "wallpaper-scrim",
-                "Dim",
-                "Darkens the image itself, not the text",
+                t!("backgrounds.dim"),
+                t!("backgrounds.darkens_the_image_itself_not"),
                 scrim,
                 Slider::new("wallpaper-scrim", scrim as f32)
                     .range(0.0..=80.0)
                     .step(1.0)
-                    .label("Dim")
+                    .label(t!("backgrounds.dim"))
                     .value_text(format!("{scrim}%"))
                     .on_change(|app: &mut App, value, done| set_scrim(app, value, done))
                     .build(k),
             ))
-            .child(
-                text(format!(
-                    "Panel opacity stops at {PANEL_ALPHA_FLOOR}%. Below that a bright image shows through far enough to make a dark theme look light, and the check below will say so."
-                ))
-                .font(ui::SMALL)
-                .color(t.text2)
-                .wrap(),
-            );
+            .child(text(t!("backgrounds.opacity.floor", n = PANEL_ALPHA_FLOOR)).font(ui::SMALL).color(t.text2).wrap());
     }
     group
 }
@@ -661,15 +673,27 @@ fn texture_group(app: &App, k: &Kit) -> El {
     let t = &app.theme;
     let w = &app.writing;
     let picked_data = usable_image(&w.texture_data);
-    let bundled = BUNDLED.iter().any(|(id, ..)| *id == w.texture);
+    let is_bundled = bundled().iter().any(|(id, ..)| *id == w.texture);
     let picked = picked_data && w.texture.is_empty();
     let busy = app.backgrounds.busy == Some(Pick::Texture);
 
-    let mut chips = row().key("texture-row").role("radiogroup").label("Paper texture").gap(8.0).flex_wrap().w_full();
-    chips = chips.child(chip(app, "texture-none".into(), "None", None, None, !bundled && !picked, |app, _| {
-        set_texture(app, "", String::new())
-    }));
-    for (id, name, hint) in BUNDLED {
+    let mut chips = row()
+        .key("texture-row")
+        .role("radiogroup")
+        .label(t!("backgrounds.paper_texture"))
+        .gap(8.0)
+        .flex_wrap()
+        .w_full();
+    chips = chips.child(chip(
+        app,
+        "texture-none".into(),
+        t!("backgrounds.none"),
+        None,
+        None,
+        !is_bundled && !picked,
+        |app, _| set_texture(app, "", String::new()),
+    ));
+    for (id, name, hint) in bundled() {
         let preview = app.backgrounds.tiles.get(id).map(|p| (p.clone(), tile_size(id)));
         chips = chips.child(chip(
             app,
@@ -682,11 +706,11 @@ fn texture_group(app: &App, k: &Kit) -> El {
         ));
     }
     let custom_name = if busy {
-        "Reading…"
+        t!("backgrounds.reading")
     } else if picked_data {
-        "Your image"
+        t!("backgrounds.your_image")
     } else {
-        "Choose…"
+        t!("backgrounds.choose")
     };
     let custom_preview = if picked { texture(app) } else { None };
     chips = chips.child(chip(app, "texture-custom".into(), custom_name, None, custom_preview, picked, |app, tx| {
@@ -697,16 +721,11 @@ fn texture_group(app: &App, k: &Kit) -> El {
         .key("paper-texture")
         .w_full()
         .gap(10.0)
-        .child(text("Paper texture").font(ui::LABEL).color(t.text1))
-        .child(
-            text("Behind the words in the editor. Bundled textures are faint, so they never fight the text.")
-                .font(ui::SMALL)
-                .color(t.text2)
-                .wrap(),
-        )
+        .child(text(t!("backgrounds.paper_texture")).font(ui::LABEL).color(t.text1))
+        .child(text(t!("backgrounds.behind_the_words_in_the")).font(ui::SMALL).color(t.text2).wrap())
         .child(chips);
     if picked {
-        let pct = (w.texture_wash * 100.0).round() as f32;
+        let pct = (w.wash(app.theme.dark) * 100.0).round() as f32;
         group = group
             .child(
                 row()
@@ -718,14 +737,14 @@ fn texture_group(app: &App, k: &Kit) -> El {
                         col()
                             .grow(1.0)
                             .gap(2.0)
-                            .child(text("Texture strength").font(ui::LABEL).color(t.text1))
-                            .child(text("How much of your image shows through the page").font(ui::SMALL).color(t.text3)),
+                            .child(text(t!("backgrounds.texture_strength")).font(ui::LABEL).color(t.text1))
+                            .child(text(t!("backgrounds.how_much_of_your_image")).font(ui::SMALL).color(t.text3)),
                     )
                     .child(
                         Slider::new("texture-wash", pct)
                             .range(0.0..=40.0)
                             .step(1.0)
-                            .label("Texture strength")
+                            .label(t!("backgrounds.texture_strength"))
                             .value_text(format!("{pct:.0}%"))
                             .on_change(|app: &mut App, value, done| set_wash(app, value, done))
                             .build(k),
@@ -733,10 +752,14 @@ fn texture_group(app: &App, k: &Kit) -> El {
                     .child(text(format!("{pct:.0}%")).font(ui::LABEL).color(t.text2).a11y_hidden()),
             )
             .child(
-                text("Night's text is light, and a bright image behind it is what makes the page unreadable. The check below says so if the strength is too high.")
-                    .font(ui::SMALL)
-                    .color(t.text2)
-                    .wrap(),
+                text(if t.dark {
+                    t!("backgrounds.nights_text_is_light_and")
+                } else {
+                    t!("backgrounds.light_text_is_dark")
+                })
+                .font(ui::SMALL)
+                .color(t.text2)
+                .wrap(),
             );
     }
     if picked_data {
@@ -745,8 +768,10 @@ fn texture_group(app: &App, k: &Kit) -> El {
                 .key("texture-picked")
                 .gap(10.0)
                 .center_y()
-                .child(text("Your own image").font(ui::LABEL).color(t.text1))
-                .child(ui::button(t, "texture-remove", "Remove", |app, _| set_texture(app, "", String::new()))),
+                .child(text(t!("backgrounds.your_own_image")).font(ui::LABEL).color(t.text1))
+                .child(ui::button(t, "texture-remove", t!("backgrounds.remove"), |app, _| {
+                    set_texture(app, "", String::new())
+                })),
         );
     }
     group
@@ -996,16 +1021,16 @@ mod tests {
                 serde_json::from_value(cases["themes"][case["theme"].as_str().expect("theme")]["knobs"].clone())
                     .expect("knobs");
             let picked = s["editorTextureData"].as_str().is_some_and(usable_image)
-                && !BUNDLED.iter().any(|(id, ..)| Some(*id) == s["editorTexture"].as_str());
+                && !bundled().iter().any(|(id, ..)| Some(*id) == s["editorTexture"].as_str());
             let texture = colours(&case["texture"]).filter(|_| picked);
             let layers = overlays(
                 texture.as_deref(),
                 colours(&case["wall"]).as_deref(),
                 panel_alpha(s["surfaceAlpha"].as_i64().unwrap_or(100)) as f64 / 100.0,
-                resolve_wash(s["textureWash"].as_f64()),
+                resolve_wash(s["textureWash"].as_f64(), true),
                 s["scrim"].as_i64().unwrap_or(0).clamp(0, 100) as f64 / 100.0,
             );
-            let got = contrast::check_over(&contrast::resolve(&knobs), &layers);
+            let got = contrast::check_over(&contrast::resolve(&knobs, true), &layers);
             let want = case["failures"].as_array().expect("failures");
             assert_eq!(got.len(), want.len(), "{name}: {:?}", got.iter().map(contrast::describe).collect::<Vec<_>>());
             for (g, w) in got.iter().zip(want) {

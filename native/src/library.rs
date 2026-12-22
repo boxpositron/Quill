@@ -676,7 +676,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let t = &app.theme;
     let lib = &app.library;
     let wave = Wave::of(app);
-    let k = Kit::neutral(true);
+    let k = Kit::neutral(app.theme.dark);
     let docs = visible(lib);
     let trash_view = lib.nav == Nav::Trash;
 
