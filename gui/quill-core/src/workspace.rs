@@ -969,6 +969,36 @@ pub fn style_instructions(style: &WritingStyle) -> String {
     out
 }
 
+/// Everything a writing turn should be guided by, as one block of instructions: the
+/// stored writing profile, the active writing style, and the knowledge the document keeps
+/// that best matches `query`. Empty parts are left out.
+pub async fn guidance(
+    pool: &SqlitePool,
+    document_id: Option<&str>,
+    query: &str,
+    profile: &str,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !profile.trim().is_empty() {
+        parts.push(profile.trim().to_string());
+    }
+    if let Ok(Some(style)) = active_style(pool).await {
+        parts.push(style_instructions(&style));
+    }
+    let notes = match document_id {
+        Some(document) => context_for(pool, document, query, 8, 4000)
+            .await
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    if !notes.is_empty() {
+        parts.push(format!(
+            "Notes the writer keeps for this work. Draw on them where they help, and name their sources when you use them:\n{notes}"
+        ));
+    }
+    parts.join("\n\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1211,6 +1241,55 @@ mod tests {
         assert_eq!(again.nodes.len(), 4);
         again.prune(&a);
         assert_eq!(again.outline(), "- Tidal light\n  - Birds\n");
+    }
+
+    #[tokio::test]
+    async fn guidance_joins_the_profile_the_active_style_and_the_documents_notes() {
+        let pool = pool().await;
+        let d = doc(&pool, "Essay", &[]).await;
+        assert_eq!(
+            guidance(&pool, Some(&d), "tides", "").await,
+            "",
+            "nothing to add"
+        );
+        save_knowledge(
+            &pool,
+            Knowledge {
+                document_id: Some(d.clone()),
+                title: "Tides".into(),
+                body: "Two a day.".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let style = save_style(
+            &pool,
+            WritingStyle {
+                name: "Plain".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        set_active_style(&pool, Some(&style.id)).await.unwrap();
+        let text = guidance(&pool, Some(&d), "tides", "Readability: grade 8.").await;
+        let order: Vec<usize> = [
+            "Readability: grade 8.",
+            "Write in the style \"Plain\".",
+            "- [note] Tides: Two a day.",
+        ]
+        .iter()
+        .map(|p| text.find(p).expect(p))
+        .collect();
+        assert!(
+            order.windows(2).all(|w| w[0] < w[1]),
+            "profile, style, then notes: {text}"
+        );
+        assert!(
+            !guidance(&pool, None, "tides", "").await.contains("Tides"),
+            "no document, no notes"
+        );
     }
 
     #[tokio::test]

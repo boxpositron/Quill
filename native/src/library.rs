@@ -21,6 +21,9 @@ pub enum Nav {
     Status(&'static str),
     Label(String),
     Trash,
+    Links,
+    Knowledge,
+    Maps,
 }
 
 const STATUSES: [&str; 3] = ["Drafts", "Revising", "Published"];
@@ -46,6 +49,8 @@ pub struct Library {
     /// When the grid's entrance (`crate::reveal`) started; `None` starts it on the next
     /// frame, as the web's grid remounting on its key does.
     pub reveal_at: Option<f64>,
+    /// Every tag with its colour and document count (`workspace::list_tags`).
+    pub tags: Vec<quill_core::workspace::Tag>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +83,7 @@ impl Default for Library {
             selected: BTreeSet::new(),
             menu: None,
             reveal_at: None,
+            tags: Vec::new(),
         }
     }
 }
@@ -103,6 +109,7 @@ fn split(all: Vec<Document>) -> (Vec<Document>, Vec<Document>) {
 }
 
 pub fn load_now(app: &mut App, ctx: &Ctx) {
+    app.library.tags = ctx.block(quill_core::workspace::list_tags(&ctx.pool)).unwrap_or_default();
     match ctx.block(documents::list(&ctx.pool, true)) {
         Ok(all) => {
             (app.library.docs, app.library.trashed) = split(all);
@@ -115,16 +122,21 @@ pub fn load_now(app: &mut App, ctx: &Ctx) {
 pub fn refresh(app: &App) {
     app.run(|ctx| {
         let listed = ctx.block(documents::list(&ctx.pool, true));
-        Box::new(move |app: &mut App| match listed {
-            Ok(all) => {
-                let before = app.library.docs.len();
-                (app.library.docs, app.library.trashed) = split(all);
-                app.library.loaded = true;
-                if app.library.docs.len() != before {
-                    crate::profile::automatic(app);
+        let tags = ctx.block(quill_core::workspace::list_tags(&ctx.pool)).unwrap_or_default();
+        Box::new(move |app: &mut App| {
+            app.library.tags = tags;
+            crate::tags::follow(app);
+            match listed {
+                Ok(all) => {
+                    let before = app.library.docs.len();
+                    (app.library.docs, app.library.trashed) = split(all);
+                    app.library.loaded = true;
+                    if app.library.docs.len() != before {
+                        crate::profile::automatic(app);
+                    }
                 }
+                Err(e) => app.toast(format!("Could not read the library: {e}"), true),
             }
-            Err(e) => app.toast(format!("Could not read the library: {e}"), true),
         })
     });
 }
@@ -361,14 +373,6 @@ fn selection_bar(t: &Theme, lib: &Library) -> El {
     bar.child(ui::button(t, "select-cancel", "Cancel", |app, _| end_selection(&mut app.library)))
 }
 
-pub fn labels(lib: &Library) -> Vec<String> {
-    let mut set: BTreeSet<String> = DEFAULT_LABELS.iter().map(|s| s.to_string()).collect();
-    for d in &lib.docs {
-        set.extend(d.collections.iter().cloned());
-    }
-    set.into_iter().collect()
-}
-
 /// `html` with its headings taken out, for a card's excerpt: a heading run into the text
 /// after it reads as one sentence, and the first one usually repeats the title.
 fn without_headings(html: &str) -> String {
@@ -411,6 +415,7 @@ pub fn visible(lib: &Library) -> Vec<&Document> {
         .iter()
         .filter(|d| match &lib.nav {
             Nav::Recent | Nav::All | Nav::Trash => true,
+            Nav::Links | Nav::Knowledge | Nav::Maps => false,
             Nav::Status(s) => d.status == *s,
             Nav::Label(l) => d.collections.iter().any(|c| c == l),
         })
@@ -431,6 +436,9 @@ fn nav_title(nav: &Nav) -> String {
         Nav::Status(s) => s.to_string(),
         Nav::Label(l) => l.clone(),
         Nav::Trash => "Trash".into(),
+        Nav::Links => "Links".into(),
+        Nav::Knowledge => "Knowledge".into(),
+        Nav::Maps => "Mind maps".into(),
     }
 }
 
@@ -507,6 +515,34 @@ fn sidebar(app: &App) -> El {
             Nav::All,
             nav,
         ))
+        .child(group(t, "Collect"))
+        .child(nav_item(
+            t,
+            "nav-links".into(),
+            nav_icon(t, &crate::icons::LINK, *nav == Nav::Links),
+            "Links".into(),
+            Some(app.collect.links.len()),
+            Nav::Links,
+            nav,
+        ))
+        .child(nav_item(
+            t,
+            "nav-knowledge".into(),
+            nav_icon(t, &crate::icons::BOOK, *nav == Nav::Knowledge),
+            "Knowledge".into(),
+            Some(app.collect.knowledge.len()),
+            Nav::Knowledge,
+            nav,
+        ))
+        .child(nav_item(
+            t,
+            "nav-maps".into(),
+            nav_icon(t, &crate::icons::MAP, *nav == Nav::Maps),
+            "Mind maps".into(),
+            Some(app.collect.maps.len()),
+            Nav::Maps,
+            nav,
+        ))
         .child(group(t, "Status"));
     for s in STATUSES {
         let n = lib.docs.iter().filter(|d| d.status == s).count();
@@ -520,19 +556,17 @@ fn sidebar(app: &App) -> El {
             nav,
         ));
     }
-    items = items.child(group(t, "Labels"));
-    for l in labels(lib) {
+    items = items.child(
+        row().w_full().center_y().pr(4.0).child(group(t, "Labels").grow(1.0)).child(crate::tags::manage_button(t)),
+    );
+    for l in crate::tags::sidebar_labels(app, &DEFAULT_LABELS) {
         let n = lib.docs.iter().filter(|d| d.collections.contains(&l)).count();
         let on = *nav == Nav::Label(l.clone());
-        items = items.child(nav_item(
-            t,
-            format!("nav-label-{l}"),
-            nav_icon(t, &crate::icons::TAG, on),
-            l.clone(),
-            Some(n),
-            Nav::Label(l),
-            nav,
-        ));
+        let icon = match crate::tags::color_of(app, &l) {
+            Some(c) => rune::icon(&crate::icons::TAG, 16.0).color(c),
+            None => nav_icon(t, &crate::icons::TAG, on),
+        };
+        items = items.child(nav_item(t, format!("nav-label-{l}"), icon, l.clone(), Some(n), Nav::Label(l), nav));
     }
     let settings = row()
         .key("open-settings")
@@ -941,24 +975,43 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         grid
     };
 
+    let collecting = match lib.nav {
+        Nav::Links => Some(crate::collect::page(crate::collect::links_panel(app, None))),
+        Nav::Knowledge => Some(crate::collect::page(crate::collect::knowledge_panel(app, None))),
+        Nav::Maps => Some(crate::maps::page(app)),
+        _ => None,
+    };
+    let scroll = |body: El| {
+        col()
+            .key("library-scroll")
+            .instant_changes()
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .scroll(rune::ScrollSpec { stick_bottom: false })
+            .child(body)
+    };
     let main = col()
         .key("library-main")
         .grow(1.0)
         .h_full()
         .min_w(0.0)
         .fill(crate::backgrounds::surface(app, t.main))
-        .child(header)
-        .child(toolbar)
-        .child(
-            col()
-                .key("library-scroll")
-                .instant_changes()
-                .grow(1.0)
-                .min_h(0.0)
-                .w_full()
-                .scroll(rune::ScrollSpec { stick_bottom: false })
-                .child(content.pb(40.0).layer_opacity(wave.opacity())),
-        );
+        .child(header);
+    let main = match collecting {
+        Some(page) if lib.nav == Nav::Maps && app.map_editor.is_some() => {
+            main.child(col().key("library-scroll").instant_changes().grow(1.0).min_h(0.0).w_full().child(page))
+        }
+        Some(page) => main.child(scroll(page)),
+        None => {
+            let body = if lib.nav == Nav::Recent && lib.search.text.trim().is_empty() {
+                col().w_full().child(crate::collect::quick_start(app)).child(content)
+            } else {
+                content
+            };
+            main.child(toolbar).child(scroll(body.pb(40.0).layer_opacity(wave.opacity())))
+        }
+    };
 
     let mut root = row().key("library").w_full().h_full().child(sidebar(app)).child(main);
     if let Some(menu) = &lib.menu {

@@ -4228,3 +4228,94 @@ fn a_tile_previews_its_document_changes_its_status_and_copies_it_as_markdown() {
     assert_eq!(rt.block_on(documents::get(&pool, &id)).expect("row").status, "Published");
     drop(dir);
 }
+
+#[test]
+fn the_tag_manager_renames_recolours_and_removes_a_tag_on_every_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let carrying =
+        |a: &App, tag: &str| a.library.docs.iter().filter(|d| d.collections.iter().any(|c| c == tag)).count();
+    let essays = carrying(&h.rt.state, "Essays");
+    assert!(essays >= 2, "the demo has essays to rename");
+
+    h.click("manage-tags");
+    h.click("tag-name-Essays");
+    h.primary('a');
+    h.type_text("Long reads");
+    h.key(Key::Enter, Mods::default());
+    h.until("the rename to reach every document", |a| {
+        carrying(a, "Long reads") == essays && carrying(a, "Essays") == 0
+    });
+
+    h.click("tag-color-Long reads");
+    h.click("tag-palette-Long reads-#3d6fd1");
+    h.until("the colour to be saved", |a| crate::tags::color_of(a, "Long reads").is_some());
+
+    h.click("tag-remove-Long reads");
+    assert_eq!(carrying(&h.rt.state, "Long reads"), essays, "the first press only asks");
+    h.click("tag-remove-Long reads");
+    h.until("the tag to leave every document", |a| carrying(a, "Long reads") == 0);
+    drop(dir);
+}
+
+#[test]
+fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, true);
+    h.browse_all();
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
+    h.open_doc(&id);
+    h.until("the editor", |a| a.editor.is_some());
+
+    h.click("doc-view-board");
+    h.until("the board", |a| a.board.is_some());
+    h.click("board-new-0");
+    h.type_text("Draft the ending");
+    h.key(Key::Enter, Mods::default());
+    let card = |a: &App| {
+        a.board
+            .as_ref()
+            .and_then(|b| b.board.columns.iter().flat_map(|c| &c.cards).find(|k| k.title == "Draft the ending"))
+            .map(|k| k.id.clone())
+    };
+    h.until("the new card", |a| card(a).is_some());
+    let card_id = card(&h.rt.state).expect("card");
+    h.click(&format!("card-right-{card_id}"));
+    h.until("the card in Research", |a| {
+        a.board.as_ref().is_some_and(|b| b.board.columns[1].cards.iter().any(|k| k.id == card_id))
+    });
+
+    h.click("doc-view-notes");
+    h.click("note-title");
+    h.type_text("Moonlit flats");
+    h.click("note-save");
+    h.until("the entry", |a| a.collect.knowledge.iter().any(|k| k.title == "Moonlit flats"));
+    h.click("link-url");
+    h.type_text("https://example.org/tides");
+    h.click("link-save");
+    h.until("the link", |a| a.collect.links.iter().any(|l| l.url == "https://example.org/tides"));
+
+    h.click("doc-view-map");
+    h.click("map-create-doc");
+    h.until("the map", |a| a.map_editor.as_ref().is_some_and(|m| !m.map.id.is_empty()));
+    h.click("map-add");
+    h.until("a second idea", |a| a.collect.maps.iter().any(|m| m.nodes.len() == 2));
+    drop(h);
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    use quill_core::workspace;
+    let board = rt.block_on(workspace::get_board(&pool, &id)).expect("board");
+    assert!(board.columns[1].cards.iter().any(|k| k.title == "Draft the ending"), "the move was saved");
+    let notes = rt.block_on(workspace::list_knowledge(&pool, workspace::Scope::All, "Moonlit")).expect("knowledge");
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].document_id.as_deref(), notes[0].global), (Some(id.as_str()), false), "kept to its document");
+    assert_eq!(rt.block_on(workspace::list_links(&pool, Some(&id), "tides")).expect("links").len(), 1);
+    let maps = rt.block_on(workspace::list_maps(&pool, Some(&id))).expect("maps");
+    assert_eq!(maps.len(), 1);
+    assert_eq!(maps[0].nodes.len(), 2);
+    drop(dir);
+}

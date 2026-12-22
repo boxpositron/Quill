@@ -176,6 +176,9 @@ pub fn open(app: &mut App, id: String) {
         return;
     }
     flush(app);
+    app.doc_view = DocView::Write;
+    app.board = None;
+    app.map_editor = None;
     let title = app.document(&id).map(|d| d.title.clone()).unwrap_or_default();
     let versions = app.data_dir.as_deref().map(|dir| crate::versions::load(dir, &id)).unwrap_or_default();
     let comments = app.data_dir.as_deref().map(|dir| crate::comments::load(dir, &id)).unwrap_or_default();
@@ -3009,6 +3012,7 @@ fn topbar(app: &App, ed: &Editor) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
         .child(ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx)))
         .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0))
+        .child(view_switch(app))
         .child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
             t.danger
         } else {
@@ -3333,11 +3337,89 @@ fn segment_view(
     piece
 }
 
+/// What the open document shows beside the assistant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DocView {
+    #[default]
+    Write,
+    Board,
+    Map,
+    Notes,
+}
+
+fn show(app: &mut App, view: DocView) {
+    app.doc_view = view;
+    let Some(id) = app.editor.as_ref().map(|e| e.id.clone()) else { return };
+    match view {
+        DocView::Board if app.board.as_ref().is_none_or(|b| b.document != id) => crate::board::load(app, &id),
+        DocView::Notes | DocView::Map => crate::collect::reload(app),
+        _ => {}
+    }
+}
+
+fn view_switch(app: &App) -> El {
+    let t = &app.theme;
+    let options = [
+        (DocView::Write, "write", "Write"),
+        (DocView::Board, "board", "Board"),
+        (DocView::Map, "map", "Map"),
+        (DocView::Notes, "notes", "Notes"),
+    ];
+    ui::segmented(
+        t,
+        "doc-view",
+        "Document view",
+        options.map(|(v, id, name)| {
+            ui::segment(t, "doc-view", &format!("doc-view-{id}"), name, app.doc_view == v, move |app, _| show(app, v))
+        }),
+    )
+}
+
+fn other_view(app: &App, ed: &Editor) -> El {
+    let body = match app.doc_view {
+        DocView::Write => return el(),
+        DocView::Board => crate::board::view(app),
+        DocView::Map => col().w_full().h_full().padding(24.0).child(crate::maps::for_document(app, &ed.id)),
+        DocView::Notes => row()
+            .w_full()
+            .padding(24.0)
+            .gap(24.0)
+            .items_start()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .child(text("Knowledge").font(ui::HEADING).color(app.theme.text1))
+                    .child(crate::collect::knowledge_panel(app, Some(&ed.id))),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .child(text("Links").font(ui::HEADING).color(app.theme.text1))
+                    .child(crate::collect::links_panel(app, Some(&ed.id))),
+            ),
+    };
+    let scrolls = app.doc_view == DocView::Notes;
+    let holder = col().key("doc-view-body").instant_changes().grow(1.0).min_w(0.0).h_full();
+    if scrolls { holder.scroll(rune::ScrollSpec { stick_bottom: false }).child(body) } else { holder.child(body) }
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let t = &app.theme;
     let Some(ed) = &app.editor else {
         return col().w_full().h_full().fill(t.main);
     };
+    if app.doc_view != DocView::Write {
+        let mut middle = row().key("editor-middle").w_full().grow(1.0).min_h(0.0).child(other_view(app, ed));
+        if app.show_assistant && app.width > 1040.0 {
+            middle = middle.child(assistant::view(app, cx));
+        }
+        let editor = col().key("editor").w_full().h_full().fill(crate::backgrounds::surface(app, t.main));
+        return editor.child(topbar(app, ed)).child(middle);
+    }
     let mut middle = row().key("editor-middle").w_full().grow(1.0).min_h(0.0);
     // At 1,040 points and below the panels cover the page edge instead of narrowing it.
     let overlay = app.width <= 1040.0;

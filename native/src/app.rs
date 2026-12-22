@@ -112,6 +112,13 @@ pub struct App {
     /// The frame clock, in seconds, as `poll` last saw it.
     pub now: f64,
     pub connectors: crate::connectors::Connectors,
+    pub tags: crate::tags::Editor,
+    pub collect: crate::collect::Collect,
+    /// The mind map open on the Mind maps page or in a document's Map view.
+    pub map_editor: Option<crate::maps::Editor>,
+    /// What the open document shows: its page, its board, its map or its notes.
+    pub doc_view: crate::editor::DocView,
+    pub board: Option<crate::board::State>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
     pub voice: crate::voice::Voice,
@@ -193,6 +200,11 @@ impl App {
             automatic: false,
             local_tools: None,
             settings: SettingsView::default(),
+            tags: Default::default(),
+            collect: Default::default(),
+            map_editor: None,
+            doc_view: Default::default(),
+            board: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
             writing: Writing::default(),
@@ -228,6 +240,12 @@ impl App {
                 }
                 library::load_now(&mut app, &ctx);
                 crate::onboarding::load_now(&mut app, &ctx);
+                app.collect.links =
+                    ctx.block(quill_core::workspace::list_links(&ctx.pool, None, "")).unwrap_or_default();
+                app.collect.knowledge = ctx
+                    .block(quill_core::workspace::list_knowledge(&ctx.pool, quill_core::workspace::Scope::All, ""))
+                    .unwrap_or_default();
+                app.collect.maps = ctx.block(quill_core::workspace::list_maps(&ctx.pool, None)).unwrap_or_default();
                 crate::assistant::load_now(&mut app, &ctx);
                 app.backend = Some(Backend::start(ctx));
                 crate::backgrounds::load_tiles(&app);
@@ -360,7 +378,7 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= library::tick(app, now, tx);
     changed |= crate::updates::poll(app, tx);
     changed |= follow_looks(app, tx);
-    if now < SPLASH {
+    if now < SPLASH + 0.1 {
         tx.wake_at(now + 1.0 / 60.0);
         changed = true;
     }

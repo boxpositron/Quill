@@ -34,6 +34,7 @@ pub enum Dialog {
     #[default]
     None,
     Templates,
+    Tags,
     Details {
         id: String,
         title: Box<TextEdit>,
@@ -372,7 +373,7 @@ fn details_view(app: &App, k: &Kit) -> El {
     let mut choices: Vec<String> = ["Essays", "Chapters", "Notes"]
         .into_iter()
         .map(String::from)
-        .chain(library::labels(&app.library))
+        .chain(crate::tags::sidebar_labels(app, &[]))
         .chain(labels.iter().cloned())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
@@ -573,6 +574,7 @@ pub fn view(app: &App) -> Option<El> {
     match &app.dialog {
         Dialog::None => None,
         Dialog::Templates => Some(templates_view(app)),
+        Dialog::Tags => Some(sheet(&app.theme, "tags", "Tags", 640.0, crate::tags::view(app))),
         Dialog::Preview { id, copied, body } => crate::preview::view(app, id, *copied, body.as_deref()),
         Dialog::Formula { latex, .. } => {
             Some(sheet(&app.theme, "formula", "Formula", 420.0, formula_view(app, &k, latex)))

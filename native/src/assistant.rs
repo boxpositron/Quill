@@ -639,6 +639,8 @@ fn dispatch(app: &mut App, shown: String, prompt: String, tx: &mut Tx) {
 fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<String>, tx: &mut Tx) {
     let readout = concept::wanted(&prompt).then(|| prompt.clone());
     let profile = app.writing.writing_profile.clone();
+    let document = app.editor.as_ref().map(|e| e.id.clone());
+    let query = prompt.clone();
     let Some((turn, draft, history)) = begin_turn(app, shown, prompt, tx) else { return };
     app.run(move |ctx| {
         let _ = ctx.ensure_sidecar();
@@ -659,6 +661,7 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
         ctx.rt.spawn(async move {
             let answered = async {
                 let provider = chat::resolve_provider(&pool).await?;
+                let profile = quill_core::workspace::guidance(&pool, document.as_deref(), &query, &profile).await;
                 let options =
                     ChatOptions { draft: Some(draft), writing_profile: Some(profile), task, ..Default::default() };
                 let payload = chat::chat_payload(provider, &history, options);
@@ -698,9 +701,11 @@ fn open_inspector(app: &mut App) {
         typed
     };
     let profile = app.writing.writing_profile.clone();
+    let document = app.editor.as_ref().map(|e| e.id.clone());
     app.dialog = crate::dialogs::Dialog::Prompt(Box::new(Inspect { prompt: prompt.clone(), state: Ok(None) }));
     app.run(move |ctx| {
         let _ = ctx.ensure_sidecar();
+        let profile = ctx.block(quill_core::workspace::guidance(&ctx.pool, document.as_deref(), &prompt, &profile));
         let got = ctx.block(chat::prompt_info(&prompt, "auto", "", &profile)).map_err(|e| e.to_string());
         Box::new(move |app: &mut App| {
             if let crate::dialogs::Dialog::Prompt(open) = &mut app.dialog
