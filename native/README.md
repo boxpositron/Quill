@@ -9,10 +9,14 @@ the other. What is done and what is not is tracked in
 ## Run
 
 Rust 1.99.1 (the version Rune pins). On Linux the build needs
-`libxkbcommon` and `libwayland-client` development files; a window needs a
-Vulkan driver (Mesa's lavapipe works without a GPU).
+`libxkbcommon`, `libwayland-client` and `libdbus-1` development files; a window
+needs a Vulkan driver (Mesa's lavapipe works without a GPU).
+
+Rune is built from its official repository at the pinned revision with Quill's
+three patches applied (`patches/`). Fetch it once, before the first build:
 
 ```bash
+bash native/scripts/vendor-rune.sh                     # into native/vendor/rune (ignored by git)
 cd native
 RUSTUP_TOOLCHAIN=1.99.1 cargo run                      # opens your real Quill library
 QUILL_DATA_DIR=/tmp/quill-try cargo run -- --seed-demo # a throwaway library with sample documents
@@ -49,6 +53,39 @@ QUILL_DATA_DIR=/tmp/q ./target/debug/quill-native --script qa/scripts/create-edi
 `qa/yjs-interop.mjs` checks the body encoding against the web app's own Yjs
 (`bun native/qa/yjs-interop.mjs read path/to/quill.db`).
 
+## Releases and updates
+
+`.github/workflows/native.yml` builds the app on Linux, macOS and Windows for
+every pull request and push that touches it, after the format, lint and test
+gate. Each build packages the Python pipeline sidecar with the app and bundles
+it with `rune bundle`: an AppImage and a `.deb` on Linux, a `.app` and `.dmg`
+on macOS (Apple Silicon), a folder and `.zip` on Windows.
+
+A push to `main` publishes `native-build-<run>` and refreshes `native-latest`,
+whose `quill-native.json` is the update manifest. Installed copies check it
+shortly after launch and then periodically, download a newer release in the
+background, verify it against the key compiled into the app, and offer
+**Restart to update** in Settings > System. The AppImage, the `.app` and the
+Windows folder update themselves; a `.deb` install is updated by its package
+manager and says so. Native releases never become the repository's "latest"
+release, which the Tauri app's updater reads.
+
+Setting up signing, once:
+
+```bash
+cargo run --release --manifest-path native/tools/quill-release/Cargo.toml -- keygen
+```
+
+Store the printed `QUILL_UPDATE_PUBLIC_KEY` as a repository **variable** and
+`QUILL_UPDATE_SIGNING_KEY` as a repository **secret**. Until both exist, the
+workflow still builds and uploads every artifact, but the app's updater stays
+off and nothing is published. On macOS, updates also need a Developer ID
+signature (`APPLE_SIGN_IDENTITY` secret and a signing certificate on the
+runner); ad-hoc builds install by hand.
+
+A local build has no feed or key, so it never checks for updates; neither do
+headless runs (`--snap`, `--script`).
+
 ## How it fits together
 
 - `src/doc`: the document body. Reads the Yjs fragment `quill-body` the web
@@ -60,6 +97,9 @@ QUILL_DATA_DIR=/tmp/q ./target/debug/quill-native --script qa/scripts/create-edi
 - `src/library.rs`, `src/assistant.rs`: the library and the assistant pane.
 - `src/backend.rs`: one worker thread with a Tokio runtime for every database,
   keyring and network call; results come back to the UI through Rune's waker.
+- `src/updates.rs`: automatic updates through `rune-update`;
+  `tools/quill-release` packs and signs the release workflow's update payloads.
 
-Rune is pinned to `78efd4a7` on its `dev` branch, together with the patches its
-README asks apps to repeat (`Cargo.toml`).
+Rune is pinned to `4cb7c47f` on its `dev` branch (`Cargo.toml`), with Quill's
+patches for numbered-list starts, paragraph alignment and paragraph spacing in
+`patches/` until they are upstream.

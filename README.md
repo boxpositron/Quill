@@ -60,7 +60,7 @@ More of the brand kit lives in [`brand/`](brand/).
 
 | Layer | Technology |
 | --- | --- |
-| Desktop shell | Tauri 2 |
+| Desktop shell | Tauri 2; a native [Rune](https://github.com/anomalyco/rune) app in `native/` beside it |
 | UI | React 18, Vite, Tailwind bridge |
 | Editor | Tiptap 3 / ProseMirror |
 | Collaboration state | Yjs |
@@ -69,6 +69,8 @@ More of the brand kit lives in [`brand/`](brand/).
 | Assistant | Provider-agnostic chat layer with local and hosted models |
 
 ## Getting started
+
+The native app has its own instructions in [`native/README.md`](native/README.md).
 
 Requirements:
 
@@ -256,7 +258,9 @@ green on a bare checkout.
 gui/                 Tauri app (React frontend + Rust core)
   src/               library, editor, assistant, settings, themes
   src-tauri/         commands, SQLite, Yjs store, export, migrations
+  quill-core/        the Rust backend both desktop apps share
   tests/             JS suites and shared DOM harness
+native/              native desktop app drawn with Rune, with signed auto-updates
 brand/               brand book, logo kit, mockups and the palette of record
 components/          Python long-form generation pipeline
 api.py               HTTP/SSE wrapper around the pipeline
