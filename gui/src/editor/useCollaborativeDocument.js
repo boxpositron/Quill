@@ -23,7 +23,8 @@ import { TableKit } from '@tiptap/extension-table'
 // while the two commands the toolbar dispatches (`setFontFamily`/`setFontSize`)
 // live here. Registering only the mark left `chain().setFontFamily(...)` undefined,
 // so the font and size pickers silently did nothing.
-import { FontFamily, FontSize } from '@tiptap/extension-text-style'
+import { Color, FontFamily, FontSize } from '@tiptap/extension-text-style'
+import { Subscript, Superscript } from './scripts.js'
 import { TextStyleWithTracking, LineHeight } from './typography.js'
 import { CommentMark } from './commentMark.js'
 import { SuggestionMark, SuggestionMode } from './suggestionMode.js'
@@ -59,7 +60,11 @@ export function baseExtensions(mentionSources) {
     TextStyleWithTracking,
     FontFamily,
     FontSize,
-    Highlight,
+    Color,
+    // Multicolour, so the writing tags and the native colour palette keep their colours.
+    Highlight.configure({ multicolor: true }),
+    Superscript,
+    Subscript,
     Markdown,
     Mathematics,
     Image,

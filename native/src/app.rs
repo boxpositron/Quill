@@ -112,6 +112,23 @@ pub struct App {
     /// The frame clock, in seconds, as `poll` last saw it.
     pub now: f64,
     pub connectors: crate::connectors::Connectors,
+    pub tags: crate::tags::Editor,
+    pub collect: crate::collect::Collect,
+    /// The mind map open on the Mind maps page or in a document's Map view.
+    pub map_editor: Option<crate::maps::Editor>,
+    /// What the open document shows: its page, its board, its map or its notes.
+    pub doc_view: crate::editor::DocView,
+    pub board: Option<crate::board::State>,
+    pub source: Option<crate::source::Source>,
+    /// The Markdown file the open document is kept in step with.
+    pub linked_file: Option<String>,
+    pub linked_file_warned: bool,
+    pub styles: crate::styles::Studio,
+    pub collab: crate::collab::Collab,
+    /// The card or idea open in its modal.
+    pub card_form: Option<crate::cards::Form>,
+    pub sidebar: crate::layout::Sidebar,
+    pub mcp_server: Option<crate::agents::Server>,
     /// The comment being written in the comments dialog.
     pub comment_draft: TextEdit,
     pub voice: crate::voice::Voice,
@@ -133,6 +150,8 @@ pub struct App {
     pub dialog: Dialog,
     pub onboarding: crate::onboarding::Onboarding,
     pub writing: Writing,
+    /// The colours the formatting toolbar remembers: the last of each kind and the recent rows.
+    pub inks: crate::editor::Inks,
     pub boot_error: Option<String>,
     /// The crash screen's "Technical detail" is open.
     pub crash_detail: bool,
@@ -193,9 +212,23 @@ impl App {
             automatic: false,
             local_tools: None,
             settings: SettingsView::default(),
+            tags: Default::default(),
+            collect: Default::default(),
+            map_editor: None,
+            doc_view: Default::default(),
+            board: None,
+            source: None,
+            linked_file: None,
+            linked_file_warned: false,
+            styles: Default::default(),
+            collab: Default::default(),
+            card_form: None,
+            sidebar: crate::layout::load(dir.as_ref().ok().map(|d| d.as_path())),
+            mcp_server: None,
             dialog: Dialog::None,
             onboarding: Default::default(),
             writing: Writing::default(),
+            inks: crate::editor::Inks::default(),
             boot_error: None,
             crash_detail: false,
             theme: Theme::night(),
@@ -228,6 +261,14 @@ impl App {
                 }
                 library::load_now(&mut app, &ctx);
                 crate::onboarding::load_now(&mut app, &ctx);
+                app.collect.links =
+                    ctx.block(quill_core::workspace::list_links(&ctx.pool, None, "")).unwrap_or_default();
+                app.collect.knowledge = ctx
+                    .block(quill_core::workspace::list_knowledge(&ctx.pool, quill_core::workspace::Scope::All, ""))
+                    .unwrap_or_default();
+                app.collect.maps = ctx.block(quill_core::workspace::list_maps(&ctx.pool, None)).unwrap_or_default();
+                app.collect.loaded = true;
+                app.styles.list = ctx.block(quill_core::workspace::list_styles(&ctx.pool)).unwrap_or_default();
                 crate::assistant::load_now(&mut app, &ctx);
                 app.backend = Some(Backend::start(ctx));
                 crate::backgrounds::load_tiles(&app);
@@ -316,19 +357,26 @@ impl App {
         tx.instant();
         editor::flush(self);
         self.screen = Screen::Library;
-        self.library.reveal_at = None;
         tx.set_title("kahku");
         library::refresh(self);
     }
 
     pub fn create(&mut self, input: documents::NewDocument) {
+        self.create_with_file(input, None);
+    }
+
+    /// Creates a document and opens it, kept in step with `file` when one is given.
+    pub fn create_with_file(&mut self, input: documents::NewDocument, file: Option<String>) {
         self.run(move |ctx| {
             let created = ctx.block(documents::create(&ctx.pool, input));
             Box::new(move |app: &mut App| match created {
                 Ok(doc) => {
                     let id = doc.id.clone();
                     app.library.docs.insert(0, doc);
-                    editor::open(app, id);
+                    editor::open(app, id.clone());
+                    if let Some(path) = file {
+                        crate::source::link(app, id, path);
+                    }
                 }
                 Err(e) => app.toast(format!("Could not create the document: {e}"), true),
             })
@@ -357,10 +405,15 @@ pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
     changed |= editor::tick(app, now, tx);
+    changed |= crate::collab::tick(app, tx);
     changed |= crate::assistant::tick(app, now, tx);
     changed |= library::tick(app, now, tx);
     changed |= crate::updates::poll(app, tx);
     changed |= follow_looks(app, tx);
+    if now < SPLASH + 0.1 {
+        tx.wake_at(now + 1.0 / 60.0);
+        changed = true;
+    }
     for toast in &mut app.toasts {
         if toast.until.is_none() {
             toast.until = Some(now + if toast.error { 6.0 } else { 3.5 });
@@ -378,6 +431,7 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let cmd = ev.mods.cmd;
     match &ev.key {
+        Key::Command('\\') if cmd && app.screen != Screen::Editor => crate::layout::toggle(app),
         Key::Command('\\') if cmd => app.set_panel(true, !app.show_sections),
         Key::Command('j') if cmd => app.set_panel(false, !app.show_assistant),
         Key::Command('n') if cmd => dialogs::create_blank(app, tx),
@@ -389,10 +443,10 @@ pub fn on_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The pace of layout and colour changes across the app: tokens.css's `--dur-short`
-/// (200 ms), which the web's panels, hovers and resizes use, in place of Rune's 0.3 to
-/// 0.4 s springs.
-const MOTION: rune::Spring = rune::Spring::new(0.2, 0.0);
+/// The pace of layout and colour changes across the app: 140 ms, quicker than the web's
+/// `--dur-short` (200 ms), so panels, hovers and resizes keep up with the hand. Content
+/// that swaps (a Settings page, a library view) does not animate at all.
+const MOTION: rune::Spring = rune::Spring::new(0.14, 0.0);
 
 /// Paints the theme the reader's appearance asks for now, and gives the window's own
 /// chrome (title bar, scroll bars, native menus) the same light or dark.
@@ -405,6 +459,32 @@ fn follow_looks(app: &mut App, tx: &mut Tx) -> bool {
         tx.set_color_scheme(if want.dark { rune::ColorScheme::Dark } else { rune::ColorScheme::Light });
     }
     changed
+}
+
+/// How long the splash shows at launch, the last quarter of it fading out.
+const SPLASH: f64 = 0.75;
+
+/// The wordmark on the backdrop while the library opens. It takes no input, so the app
+/// under it is usable from the first frame.
+fn splash(app: &App) -> Option<El> {
+    let left = SPLASH - app.now;
+    if left <= 0.0 {
+        return None;
+    }
+    let t = &app.theme;
+    Some(
+        col()
+            .key("splash")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .fill(t.backdrop)
+            .opacity((left / 0.25).min(1.0) as f32)
+            .inert()
+            .a11y_hidden()
+            .child(rune::text("kahku").font(rune::TextStyle { size: 64.0, ..ui::DISPLAY }).color(t.text1)),
+    )
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -460,6 +540,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         root = root.child(stack);
     }
+    if let Some(splash) = splash(app) {
+        root = root.child(splash);
+    }
     rune_kit::root(root, layer)
 }
 
@@ -476,7 +559,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
         .gap(12.0)
         .fill(t.backdrop)
         .role("alert")
-        .child(text("kahku hit an unexpected error").font(ui::HEADING).color(t.text1))
+        .child(text("Something went wrong").font(ui::HEADING).color(t.text1))
         .child(
             text(report.message().to_string())
                 .key("crash-message")
@@ -487,7 +570,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
         );
     if report.is_repeat() {
         page = page.child(
-            text("It happened again straight after reloading, so kahku stays here. Quit and start it again.")
+            text("The error came back after reloading. Quit kahku and open it again.")
                 .font(type_::BODY)
                 .color(t.text2)
                 .wrap()
@@ -497,8 +580,8 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
     page = page.child(ui::toggle(
         &t,
         "crash-detail",
-        "Technical detail",
-        "Technical detail",
+        "Technical details",
+        "Technical details",
         app.crash_detail,
         |app, _| app.crash_detail = !app.crash_detail,
     ));
@@ -513,7 +596,7 @@ pub fn crash_view(app: &App, report: &rune::PanicReport, _: &mut Cx<App>) -> El 
                 .selectable(true),
         );
     }
-    page.child(ui::button(&t, "crash-reload", "Reload kahku", |app, tx| {
+    page.child(ui::button(&t, "crash-reload", "Reload", |app, tx| {
         app.crash_detail = false;
         if app.editor.is_some() {
             app.go_library(tx);
@@ -531,10 +614,10 @@ fn boot_failure(t: &Theme, error: &str) -> El {
         .gap(12.0)
         .fill(t.backdrop)
         .role("alert")
-        .child(text("kahku could not open your library").font(ui::HEADING).color(t.text1))
+        .child(text("Could not open your library").font(ui::HEADING).color(t.text1))
         .child(text(error.to_string()).font(type_::BODY).color(t.text3).wrap().max_w(520.0))
         .child(el().h(4.0))
-        .child(row().child(text("Check the data folder and start kahku again.").font(type_::BODY).color(t.text2)))
+        .child(row().child(text("Check the data folder, then open kahku again.").font(type_::BODY).color(t.text2)))
 }
 
 pub fn debounce() -> Duration {

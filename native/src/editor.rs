@@ -18,13 +18,18 @@ use crate::theme::Theme;
 use crate::ui;
 
 mod arrows;
+mod case;
 mod edges;
 mod menus;
+mod palette;
+mod ribbon;
 mod rules;
 mod selection;
 
 pub use arrows::step as step_caret;
+use case::Case;
 pub use menus::bar as menu_bar;
+use ribbon::toolbar;
 
 #[cfg(test)]
 pub use selection::copied as selection_copied;
@@ -133,6 +138,41 @@ pub struct Editor {
     pub drag: Drag,
     /// The menu bar's open menu, by its key.
     pub menu: Option<String>,
+    /// The toolbar's open picker: font colour, highlight colour, change case or line spacing.
+    pub picker: Option<Picker>,
+    /// What the format painter picked up (the marks at the caret), until it is applied to
+    /// the next selection or pressed again.
+    pub painter: Option<flow::AttrMap>,
+}
+
+/// A toolbar picker that opens under its button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picker {
+    Colour,
+    Highlight,
+    Case,
+    Spacing,
+}
+
+/// The colours the toolbar remembers across documents: the last of each kind, which one
+/// press of its button applies again, and the recent rows of each picker.
+#[derive(Clone, Debug)]
+pub struct Inks {
+    pub text: String,
+    pub highlight: String,
+    pub recent_text: Vec<String>,
+    pub recent_highlight: Vec<String>,
+}
+
+impl Default for Inks {
+    fn default() -> Inks {
+        Inks {
+            text: palette::DEFAULT_TEXT.to_string(),
+            highlight: palette::DEFAULT_HIGHLIGHT.to_string(),
+            recent_text: Vec::new(),
+            recent_highlight: Vec::new(),
+        }
+    }
 }
 
 struct PendingStyle {
@@ -160,7 +200,7 @@ pub struct Ghost {
     pub text: String,
 }
 
-fn client_id() -> &'static str {
+pub fn client_id() -> &'static str {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| {
         format!(
@@ -176,6 +216,14 @@ pub fn open(app: &mut App, id: String) {
         return;
     }
     flush(app);
+    app.doc_view = DocView::Write;
+    crate::collab::watch(app, &id);
+    app.source = None;
+    app.linked_file = None;
+    app.linked_file_warned = false;
+    crate::source::load_link(app, &id);
+    app.board = None;
+    app.map_editor = None;
     let title = app.document(&id).map(|d| d.title.clone()).unwrap_or_default();
     let versions = app.data_dir.as_deref().map(|dir| crate::versions::load(dir, &id)).unwrap_or_default();
     let comments = app.data_dir.as_deref().map(|dir| crate::comments::load(dir, &id)).unwrap_or_default();
@@ -186,6 +234,8 @@ pub fn open(app: &mut App, id: String) {
         caret: None,
         drag: Drag::Idle,
         menu: None,
+        picker: None,
+        painter: None,
         versions,
         comments,
         id: id.clone(),
@@ -230,11 +280,8 @@ pub fn open(app: &mut App, id: String) {
 
 fn build(ed: &mut Editor, doc: documents::Document, state: ydoc::YdocState) -> Result<(), String> {
     ed.title = doc.title.clone();
-    let snapshot = state.snapshot.as_deref().map(|s| BASE64.decode(s)).transpose().map_err(|e| e.to_string())?;
-    let updates: Vec<Vec<u8>> =
-        state.updates.iter().map(|u| BASE64.decode(&u.update)).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     ed.known = state.updates.iter().map(|u| u.update_id.clone()).collect();
-    let qdoc = QuillDoc::load(snapshot.as_deref(), updates.iter().map(Vec::as_slice))?;
+    let qdoc = QuillDoc::from_state(&state)?;
     if qdoc.is_empty() && !doc.content.trim().is_empty() {
         match html::to_prosemirror(&doc.content) {
             Some(body) => {
@@ -402,7 +449,7 @@ fn cell_after(app: &mut App, i: usize, r: usize, c: usize, tx: &mut Tx) {
         _ => flow::AttrMap::new(),
     };
     if let Some(style) = stored {
-        inserted.insert("textStyle".to_string(), Value::Object(style));
+        inserted.insert("textStyle".to_string(), style_value(style));
     }
     if let Some((spot, caret, key)) = plain
         && spot == Spot::Cell(i, r, c)
@@ -433,7 +480,7 @@ fn cell_return(app: &mut App, i: usize, r: usize, c: usize, tx: &mut Tx) {
 }
 
 fn cell_key(app: &mut App, i: usize, r: usize, c: usize, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if arrows::in_cell(app, (i, r, c), ev, tx) {
+    if arrows::in_cell(app, (i, r, c), ev, tx) || format_key(app, ev, tx) {
         return true;
     }
     match &ev.key {
@@ -624,12 +671,14 @@ pub fn align_to(app: &mut App, tx: &mut Tx, value: &'static str) {
     format(app, tx, Op::AlignTo(value));
 }
 
-/// Format > Clear formatting, `unsetAllMarks`: every mark off the selection, those the field
-/// shows and those it keeps aside (highlight, text style, comment, suggestion).
+/// Format > Clear formatting, Word's Clear All Formatting: every mark off the selection,
+/// those the field shows (bar links, which stay with their text) and those it keeps aside
+/// (highlight, text style, superscript and subscript; comments and suggestions are not
+/// formatting and stay).
 pub fn clear_formatting(app: &mut App, tx: &mut Tx) {
     with_focused(app, tx, |e| {
-        for mark in flow::allowed_marks() {
-            e.remove_mark(&mark);
+        for mark in flow::allowed_marks().iter().filter(|m| !matches!(m, Mark::Link(_))) {
+            e.remove_mark(mark);
         }
     });
     format(app, tx, Op::ClearHidden);
@@ -1068,7 +1117,7 @@ fn insert_blocks(app: &mut App, tx: &mut Tx, target: Option<Target>, nodes: Vec<
     use crate::doc::table;
     let index = match target {
         Some(Target::Flow(i)) => i,
-        Some(Target::Cell(..)) => return app.toast("A table cannot hold this block in the native editor yet", true),
+        Some(Target::Cell(..)) => return app.toast("This block cannot go inside a table yet", true),
         None => return,
     };
     let Some(ed) = app.editor.as_mut() else { return };
@@ -1105,7 +1154,7 @@ fn insert_blocks(app: &mut App, tx: &mut Tx, target: Option<Target>, nodes: Vec<
     let lone_block = matches!(kind, Some(Kind::Paragraph | Kind::Heading(_) | Kind::Quote))
         && top.as_ref().is_none_or(|(_, lines)| lines.len() == 1);
     if !lone_block {
-        app.toast("Put the caret in a paragraph or heading to insert this here", true);
+        app.toast("Put the cursor in a paragraph or heading to insert this", true);
         return;
     }
     let (at, replace) = match top {
@@ -1282,9 +1331,37 @@ fn points_to_px(size: &str) -> Option<f32> {
     size.strip_suffix("px").unwrap_or(size).trim().parse().ok()
 }
 
+/// How much smaller than its line a superscript or subscript is drawn, and how far it is
+/// raised or lowered (as fractions of the size the run would have): Word's.
+const SCRIPT_SCALE: f32 = 0.7;
+const SUPERSCRIPT_RISE: f32 = 0.34;
+const SUBSCRIPT_DROP: f32 = 0.14;
+
+/// `Some(true)` for a superscript run, `Some(false)` for a subscript, `None` for neither.
+fn script_of(run: &flow::Run) -> Option<bool> {
+    if run.attrs.contains_key("superscript") {
+        Some(true)
+    } else {
+        run.attrs.contains_key("subscript").then_some(false)
+    }
+}
+
+/// The size a run is drawn at before a script shrinks it: its own `fontSize`, a heading's,
+/// or the page's.
+fn run_size(line: &flow::Line, run: &flow::Run) -> f32 {
+    run.attrs.get("textStyle").and_then(|s| s.get("fontSize")).and_then(Value::as_str).and_then(points_to_px).unwrap_or(
+        match line.kind {
+            Kind::Heading(level) => heading_size(level),
+            _ => ui::PROSE.size,
+        },
+    )
+}
+
 fn spans(seg: &Segment) -> Vec<Span> {
     let theme = Theme::night();
     let mut out = Vec::new();
+    // Drawn after the headings' own sizes, which would otherwise win over a script's.
+    let mut scripts = Vec::new();
     let mut at = 0usize;
     for (i, line) in seg.lines.iter().enumerate() {
         if i > 0 {
@@ -1294,12 +1371,21 @@ fn spans(seg: &Segment) -> Vec<Span> {
         for run in &line.runs {
             let end = at + run.text.len();
             if let Some(h) = run.attrs.get("highlight") {
+                let color = h.get("color").and_then(Value::as_str);
                 let mut s = Span::new(at, end);
-                s.bg = Some(
-                    h.get("color").and_then(Value::as_str).and_then(crate::theme::css).unwrap_or(theme.highlight_bg),
-                );
-                s.color = Some(theme.highlight_ink);
+                s.bg = Some(color.and_then(crate::theme::css).unwrap_or(theme.highlight_bg));
+                // A dark highlight takes white text, as Word's does.
+                s.color = Some(match color {
+                    Some(c) if palette::wants_light_ink(c) => rune::Color::WHITE,
+                    _ => theme.highlight_ink,
+                });
+                s.bg_pad = crate::ui::MARK_PAD;
                 out.push(s);
+            }
+            if script_of(run).is_some() {
+                let mut s = Span::new(at, end);
+                s.size = Some(run_size(line, run) * SCRIPT_SCALE);
+                scripts.push(s);
             }
             if let Some(color) = run
                 .attrs
@@ -1320,6 +1406,7 @@ fn spans(seg: &Segment) -> Vec<Span> {
             if run.attrs.contains_key("suggestion") {
                 let mut s = Span::new(at, end);
                 s.bg = Some(rune::Color { a: 0.16, ..theme.publish });
+                s.bg_pad = crate::ui::MARK_PAD;
                 s.underline = Some(theme.publish);
                 out.push(s);
             }
@@ -1343,6 +1430,7 @@ fn spans(seg: &Segment) -> Vec<Span> {
             out.push(s);
         }
     }
+    out.extend(scripts);
     out
 }
 
@@ -1358,11 +1446,22 @@ fn span_styles(seg: &Segment) -> Vec<rune::SpanStyle> {
         let start = at;
         for run in &line.runs {
             let end = at + run.text.len();
+            let mut style = rune::SpanStyle::new(at, end);
+            let mut set = false;
             if let Some(family) = run.attrs.get("textStyle").and_then(|s| s.get("fontFamily")).and_then(Value::as_str) {
                 let family = crate::fonts::span_family(family);
-                if !family.is_empty() && end > at {
-                    out.push(rune::SpanStyle::new(at, end).family(family));
+                if !family.is_empty() {
+                    style = style.family(family);
+                    set = true;
                 }
+            }
+            if let Some(up) = script_of(run) {
+                let size = run_size(line, run);
+                style = style.baseline_offset(if up { size * SUPERSCRIPT_RISE } else { -size * SUBSCRIPT_DROP });
+                set = true;
+            }
+            if set && end > at {
+                out.push(style);
             }
             at = end;
         }
@@ -1396,7 +1495,7 @@ fn after_edit(app: &mut App, index: usize, tx: &mut Tx) {
         _ => flow::AttrMap::new(),
     };
     if let Some(style) = style_for_typing(ed, Spot::Flow(index)) {
-        inserted.insert("textStyle".to_string(), Value::Object(style));
+        inserted.insert("textStyle".to_string(), style_value(style));
     }
     let plain = ed.plain_next.take();
     let Body::Editable { ydoc, pieces } = &mut ed.body else { return };
@@ -1555,6 +1654,28 @@ impl Editor {
         tx.wake_after(crate::app::debounce());
     }
 
+    /// The run the toolbar's formatting is for: the table cell with the caret, else the body run
+    /// with it, else the one last used when focus is on the toolbar.
+    pub fn focused_run(&self) -> Option<(&TextEdit, &Segment)> {
+        let Body::Editable { pieces, .. } = &self.body else { return None };
+        match self.focused_cell() {
+            Some((i, r, c)) => match pieces.get(i) {
+                Some(PieceView::Table { rows, .. }) => rows.get(r)?.get(c).map(|v| (&*v.edit, &v.seg)),
+                _ => None,
+            },
+            None => pieces
+                .iter()
+                .find_map(|p| match p {
+                    PieceView::Flow { edit, seg, .. } if edit.focused => Some((&**edit, seg)),
+                    _ => None,
+                })
+                .or_else(|| match self.last_flow.and_then(|i| pieces.get(i)) {
+                    Some(PieceView::Flow { edit, seg, .. }) => Some((&**edit, seg)),
+                    _ => None,
+                }),
+        }
+    }
+
     /// The table cell the toolbar's table actions apply to: the one with the caret,
     /// else the one last used when no text field has the caret (focus on the toolbar).
     pub fn focused_cell(&self) -> Option<(usize, usize, usize)> {
@@ -1651,12 +1772,23 @@ pub fn toggle_highlight(app: &mut App, tx: &mut Tx, color: &str) {
 /// A toolbar change to the run with the caret: a body run or a table cell's.
 enum Op {
     Highlight(String),
+    /// `setHighlight({ color })`, or `unsetHighlight` for `None`: the selection takes the
+    /// colour whatever it had.
+    SetHighlight(Option<String>),
     /// The highlight `==text==` makes: TipTap's Highlight with no colour.
     PlainHighlight,
-    Align,
     /// `setTextAlign` to one value, as the Format menu's items set it.
     AlignTo(&'static str),
-    /// `unsetAllMarks`' half the field does not hold: the marks it does not show.
+    /// `toggleSuperscript` or `toggleSubscript`, which exclude each other.
+    Script(&'static str),
+    /// Change Case on the selection, or the word at the caret.
+    Case(Case),
+    /// LineHeight's `lineHeight` on the touched paragraphs, or off for `None`.
+    LineHeight(Option<&'static str>),
+    /// The format painter's marks, in place of the selection's own.
+    Paint(flow::AttrMap),
+    /// `unsetAllMarks`' half the field does not hold: the marks it does not show, bar the
+    /// comment and suggestion marks, which are not formatting.
     ClearHidden,
     TextStyle(&'static str, Value),
     Heading(Option<u8>),
@@ -1684,12 +1816,43 @@ fn apply_op(
             "highlight",
             Some(&serde_json::json!({})),
         ),
-        Op::Align => {
+        Op::SetHighlight(color) => {
+            let value = color.as_ref().map(|c| serde_json::json!({ "color": c }));
+            flow::format_hidden(txn, container, seg, &selection_ranges(seg, edit), "highlight", value.as_ref())
+        }
+        Op::Script(key) => {
+            let ranges = selection_ranges(seg, edit);
+            let value = serde_json::json!({});
+            let on = flow::has_hidden(seg, &ranges, key, &value);
+            let other = if *key == "superscript" { "subscript" } else { "superscript" };
+            let mut outcome = Outcome::Unchanged;
+            let has_other = ranges.iter().any(|(line, _)| {
+                seg.lines.get(*line).is_some_and(|l| l.runs.iter().any(|run| run.attrs.contains_key(other)))
+            });
+            if !on && has_other {
+                outcome = flow::format_hidden(txn, container, seg, &ranges, other, None);
+            }
+            match flow::format_hidden(txn, container, seg, &ranges, key, (!on).then_some(&value)) {
+                Outcome::Unchanged => outcome,
+                changed => changed,
+            }
+        }
+        Op::Case(case) => {
+            flow::map_chars(txn, container, seg, &case_ranges(seg, edit), |text| case::convert(text, *case))
+        }
+        Op::LineHeight(value) => {
             let lines = touched_lines(seg, edit);
-            let Some(&first) = lines.first() else { return Outcome::Unchanged };
-            let at = ALIGNMENTS.iter().position(|a| *a == alignment_of(seg, first)).unwrap_or(0);
-            let next = Value::from(ALIGNMENTS[(at + 1) % ALIGNMENTS.len()]);
-            flow::set_node_attr(txn, container, seg, &lines, "textAlign", &next)
+            flow::set_node_attr(txn, container, seg, &lines, "lineHeight", &value.map_or(Value::Null, Value::from))
+        }
+        Op::Paint(marks) => {
+            let ranges = selection_ranges(seg, edit);
+            let mut outcome = Outcome::Unchanged;
+            for key in HIDDEN_PAINTED {
+                if flow::format_hidden(txn, container, seg, &ranges, key, marks.get(key)) != Outcome::Unchanged {
+                    outcome = Outcome::Patched;
+                }
+            }
+            outcome
         }
         Op::AlignTo(value) => {
             let lines = touched_lines(seg, edit);
@@ -1698,7 +1861,7 @@ fn apply_op(
         Op::ClearHidden => {
             let ranges = selection_ranges(seg, edit);
             let mut outcome = Outcome::Unchanged;
-            for key in ["highlight", "textStyle", "comment", "suggestion"] {
+            for key in HIDDEN_PAINTED {
                 if flow::format_hidden(txn, container, seg, &ranges, key, None) != Outcome::Unchanged {
                     outcome = Outcome::Patched;
                 }
@@ -1721,20 +1884,32 @@ fn apply_op(
     }
 }
 
+/// The marks the editor keeps aside from the field, which Clear Formatting and the format
+/// painter write: TipTap's text style, highlight, superscript and subscript.
+const HIDDEN_PAINTED: [&str; 4] = ["textStyle", "highlight", "superscript", "subscript"];
+
 /// Runs `op` on the table cell with the caret, else the body run, as one Yjs change.
 fn format(app: &mut App, tx: &mut Tx, op: Op) {
     let cell = app.editor.as_ref().and_then(Editor::focused_cell);
     let flow_index = if cell.is_none() { app.editor.as_mut().and_then(Editor::focused_flow) } else { None };
-    if let Op::TextStyle(field, value) = &op {
-        let spot = match (cell, flow_index) {
-            (Some((i, r, c)), _) => Some(Spot::Cell(i, r, c)),
-            (None, Some(i)) => Some(Spot::Flow(i)),
-            _ => None,
-        };
-        if spot.is_some_and(|spot| stash_style(app, spot, field, value)) {
-            return;
-        }
+    let spot = match (cell, flow_index) {
+        (Some((i, r, c)), _) => Some(Spot::Cell(i, r, c)),
+        (None, Some(i)) => Some(Spot::Flow(i)),
+        _ => None,
+    };
+    if let Op::TextStyle(field, value) = &op
+        && spot.is_some_and(|spot| stash_style(app, spot, field, value))
+    {
+        return;
     }
+    // A change of case rewrites the run's text, so its editor is made anew: the selection
+    // is put back on it.
+    let kept = match (&op, spot, app.editor.as_ref().map(|e| &e.body)) {
+        (Op::Case(_), Some(spot), Some(Body::Editable { pieces, .. })) => {
+            spot_run(pieces, spot).map(|(_, edit)| (spot, edit.range(), edit.text.len()))
+        }
+        _ => None,
+    };
     let Some(ed) = app.editor.as_mut() else { return };
     let Body::Editable { ydoc, pieces } = &mut ed.body else { return };
     let outcome = {
@@ -1757,6 +1932,12 @@ fn format(app: &mut App, tx: &mut Tx, op: Op) {
     if outcome != Outcome::Unchanged {
         let old = std::mem::take(pieces);
         *pieces = project(ydoc, old);
+        if let Some((spot, (a, b), len)) = kept
+            && let Some((_, edit, _)) = spot_run_mut(pieces, spot)
+            && edit.text.len() == len
+        {
+            edit.set_selection(a, b);
+        }
         ed.mark_dirty(tx);
     }
 }
@@ -1776,7 +1957,11 @@ fn stash_style(app: &mut App, spot: Spot, field: &str, value: &Value) -> bool {
         Some(p) if p.spot == spot && p.caret == caret => p.style,
         _ => caret_style(seg, edit),
     };
-    style.insert(field.to_string(), value.clone());
+    if value.is_null() {
+        style.remove(field);
+    } else {
+        style.insert(field.to_string(), value.clone());
+    }
     ed.pending_style = Some(PendingStyle { spot, caret, style });
     true
 }
@@ -1820,6 +2005,12 @@ fn spot_run(pieces: &[PieceView], spot: Spot) -> Option<(&Segment, &TextEdit)> {
     }
 }
 
+/// A stored style as the `textStyle` mark the typed text takes: none when it has no field left
+/// (a colour set to Automatic with nothing else stored).
+fn style_value(style: serde_json::Map<String, Value>) -> Value {
+    if style.is_empty() { Value::Null } else { Value::Object(style) }
+}
+
 /// The stored style for the text an edit typed at `spot`, read before the run is
 /// written back; `None` when nothing is stored there or the typing was elsewhere.
 fn style_for_typing(ed: &mut Editor, spot: Spot) -> Option<serde_json::Map<String, Value>> {
@@ -1838,9 +2029,6 @@ fn typed_style(ed: &mut Editor, spot: Spot, before: &str, after: &str) -> Option
     (pending.spot == spot && same == pending.caret && after.len() > before.len()).then_some(pending.style)
 }
 
-/// `ALIGNMENTS` in ChatPanel.jsx, the order the toolbar cycles through.
-const ALIGNMENTS: [&str; 4] = ["left", "center", "right", "justify"];
-
 /// The lines the selection touches, or the caret's line.
 fn touched_lines(seg: &Segment, edit: &TextEdit) -> Vec<usize> {
     let (a, b) = edit.range();
@@ -1855,11 +2043,6 @@ fn touched_lines(seg: &Segment, edit: &TextEdit) -> Vec<usize> {
 
 fn alignment_of(seg: &flow::Segment, line: usize) -> &str {
     seg.lines.get(line).and_then(|l| l.node_attrs.get("textAlign")).and_then(Value::as_str).unwrap_or("left")
-}
-
-/// `cycleAlign`: the next alignment after the caret line's, set on every touched line.
-pub fn cycle_alignment(app: &mut App, tx: &mut Tx) {
-    format(app, tx, Op::Align);
 }
 
 /// `READING_FONTS` in ChatPanel.jsx.
@@ -1962,18 +2145,193 @@ fn font_select(
         .build(&rune_kit::Kit::neutral(dark), layer)
 }
 
-fn hex_colour(text: &str) -> Option<String> {
-    let hex = text.trim().strip_prefix('#')?;
-    (matches!(hex.len(), 3 | 6) && hex.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| format!("#{}", hex.to_lowercase()))
-}
-
 /// `setColor(value)` from the colour field, on the selection of the last focused flow.
 pub fn apply_colour(app: &mut App, tx: &mut Tx) {
-    let Some(colour) = app.editor.as_ref().and_then(|e| hex_colour(&e.colour.text)) else {
+    let Some(colour) = app.editor.as_ref().and_then(|e| palette::parse_hex(&e.colour.text)) else {
         return app.toast("Write the colour as a hex value, such as #1a1a1a", true);
     };
-    format(app, tx, Op::TextStyle("color", Value::from(colour)));
+    set_colour(app, tx, Some(&colour));
+}
+
+/// Hands the keyboard back to the run a toolbar press was for, as the web's toolbar keeps
+/// the editor focused.
+fn refocus(app: &mut App, tx: &mut Tx) {
+    let Some(ed) = app.editor.as_mut() else { return };
+    if let Some((i, r, c)) = ed.focused_cell() {
+        tx.focus(format!("cell-{i}-{r}-{c}"), false);
+    } else if let Some(i) = ed.focused_flow() {
+        tx.focus(format!("seg-{i}"), false);
+    }
+}
+
+/// Opens a toolbar picker under its button, or closes it when it is the open one.
+pub fn toggle_picker(app: &mut App, which: Picker) {
+    if let Some(ed) = app.editor.as_mut() {
+        ed.picker = if ed.picker == Some(which) { None } else { Some(which) };
+        ed.font_menu = None;
+    }
+}
+
+pub fn close_picker(app: &mut App) {
+    if let Some(ed) = app.editor.as_mut() {
+        ed.picker = None;
+    }
+}
+
+/// Font Color: the selection's text colour, remembered as the button's next one and in the
+/// recent row. `None` is Automatic, the colour the page's own text has.
+pub fn set_colour(app: &mut App, tx: &mut Tx, colour: Option<&str>) {
+    if let Some(colour) = colour {
+        palette::remember(&mut app.inks.recent_text, colour);
+        app.inks.text = colour.to_string();
+    }
+    close_picker(app);
+    format(app, tx, Op::TextStyle("color", colour.map_or(Value::Null, Value::from)));
+    refocus(app, tx);
+}
+
+/// Text Highlight Color: the selection takes `colour`, or loses its highlight for `None`.
+pub fn set_highlight(app: &mut App, tx: &mut Tx, colour: Option<&str>) {
+    if let Some(colour) = colour {
+        palette::remember(&mut app.inks.recent_highlight, colour);
+        app.inks.highlight = colour.to_string();
+    }
+    close_picker(app);
+    format(app, tx, Op::SetHighlight(colour.map(str::to_string)));
+    refocus(app, tx);
+}
+
+/// Superscript or Subscript (`"superscript"` or `"subscript"`) on the selection, as its button
+/// and Ctrl/Cmd+. and Ctrl/Cmd+= toggle it.
+pub fn script(app: &mut App, tx: &mut Tx, key: &'static str) {
+    format(app, tx, Op::Script(key));
+    refocus(app, tx);
+}
+
+/// Change Case on the selection, or the word at the caret.
+pub fn change_case(app: &mut App, tx: &mut Tx, case: Case) {
+    close_picker(app);
+    format(app, tx, Op::Case(case));
+    refocus(app, tx);
+}
+
+/// LineHeight's `lineHeight` on the touched paragraphs and headings, `None` for the default.
+pub fn set_line_height(app: &mut App, tx: &mut Tx, value: Option<&'static str>) {
+    close_picker(app);
+    format(app, tx, Op::LineHeight(value));
+    refocus(app, tx);
+}
+
+/// Increase or decrease indent: a list item moves a level in or out, as Tab and Shift+Tab
+/// move it. Paragraphs have no indent in the web's schema, so they stay as they are.
+pub fn indent(app: &mut App, tx: &mut Tx, out: bool) {
+    let Some(index) = app.editor.as_mut().and_then(Editor::focused_flow) else { return };
+    let ev = KeyEvent { key: Key::Tab, mods: rune::Mods { shift: out, ..Default::default() } };
+    // The item may now be in another run, which the change leaves with the caret.
+    if edges::key(app, index, &ev, tx)
+        && let Some(ed) = app.editor.as_mut()
+        && let Some(now) = ed.focused_flow()
+    {
+        ed.last_flow = Some(now);
+        tx.focus(format!("seg-{now}"), false);
+    }
+}
+
+/// The characters Change Case works on: the selection, or the word at the caret.
+fn case_ranges(seg: &Segment, edit: &TextEdit) -> Vec<(usize, std::ops::Range<usize>)> {
+    let ranges = selection_ranges(seg, edit);
+    if !ranges.is_empty() {
+        return ranges;
+    }
+    let caret = edit.range().0;
+    let Some((line, bytes)) = flow::line_at(&seg.lines, caret) else { return Vec::new() };
+    let chars: Vec<char> = edit.text[bytes.clone()].chars().collect();
+    let at = edit.text[bytes.start..caret].chars().count();
+    let in_word = |c: char| c.is_alphanumeric() || c == '\'' || c == '\u{2019}';
+    let start = (0..at).rev().take_while(|&i| in_word(chars[i])).last().unwrap_or(at);
+    let end = (at..chars.len()).take_while(|&i| in_word(chars[i])).last().map_or(at, |i| i + 1);
+    if start < end { vec![(line, start..end)] } else { Vec::new() }
+}
+
+/// The marks the format painter picks up from the selection's first character, or the one
+/// before the caret.
+fn painted_marks(seg: &Segment, edit: &TextEdit) -> flow::AttrMap {
+    let (a, b) = edit.range();
+    let at = a.min(b);
+    let Some((line, bytes)) = flow::line_at(&seg.lines, at) else { return flow::AttrMap::new() };
+    let chars = edit.text[bytes.start..at].chars().count() + usize::from(a != b);
+    let mut marks = flow::attrs_before(seg, line, chars);
+    marks.retain(|key, _| PAINTED_VISIBLE.contains(&key.as_str()) || HIDDEN_PAINTED.contains(&key.as_str()));
+    marks
+}
+
+/// The marks the field shows that the format painter copies (a link stays with its text).
+const PAINTED_VISIBLE: [&str; 5] = ["bold", "italic", "underline", "strike", "code"];
+
+/// Format painter: the first press picks up the marks at the caret, and the next selection
+/// takes them (on release of the mouse, or on a second press with a selection). A second
+/// press with nothing selected puts the painter down.
+pub fn paint_format(app: &mut App, tx: &mut Tx) {
+    let Some(ed) = app.editor.as_mut() else { return };
+    let selecting = ed.focused_run().is_some_and(|(edit, _)| edit.range().0 != edit.range().1);
+    if ed.painter.is_none() {
+        ed.painter = ed.focused_run().map(|(edit, seg)| painted_marks(seg, edit));
+    } else if selecting {
+        apply_painter(app, tx);
+    } else {
+        ed.painter = None;
+    }
+}
+
+/// The mouse came up in a body run: a selection made with the painter armed takes its marks.
+fn painter_release(app: &mut App, tx: &mut Tx) {
+    let ready = app.editor.as_ref().is_some_and(|ed| {
+        ed.painter.is_some() && ed.focused_run().is_some_and(|(edit, _)| edit.range().0 != edit.range().1)
+    });
+    if ready {
+        apply_painter(app, tx);
+    }
+}
+
+fn apply_painter(app: &mut App, tx: &mut Tx) {
+    let Some(marks) = app.editor.as_mut().and_then(|ed| ed.painter.take()) else { return };
+    with_focused(app, tx, |e| {
+        for (key, mark) in [
+            ("bold", Mark::Bold),
+            ("italic", Mark::Italic),
+            ("underline", Mark::Underline),
+            ("strike", Mark::Strike),
+            ("code", Mark::Code),
+        ] {
+            if marks.contains_key(key) {
+                e.set_mark(mark);
+            } else {
+                e.remove_mark(&mark);
+            }
+        }
+    });
+    format(app, tx, Op::Paint(marks));
+}
+
+/// Word's and Google Docs' formatting keys, in a body run or a table cell. Ctrl/Cmd+B, I and U
+/// are the field's own, and Ctrl/Cmd+, stays Settings, so subscript is Ctrl/Cmd+= (Word's).
+fn format_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Key::Command(c) = &ev.key else { return false };
+    if !ev.mods.cmd || ev.mods.alt {
+        return false;
+    }
+    match (*c, ev.mods.shift) {
+        ('x', true) => apply_mark(app, tx, Mark::Strike),
+        ('.', false) | ('+' | '=', true) => script(app, tx, "superscript"),
+        ('=', false) => script(app, tx, "subscript"),
+        ('l', true) => align_to(app, tx, "left"),
+        ('e', true) => align_to(app, tx, "center"),
+        ('r', true) => align_to(app, tx, "right"),
+        ('j', true) => align_to(app, tx, "justify"),
+        ('c', true) => paint_format(app, tx),
+        _ => return false,
+    }
+    true
 }
 
 /// `acceptSuggestions` (the marks go, the text stays) or `rejectSuggestions` (the
@@ -2444,6 +2802,9 @@ fn seg_key(app: &mut App, index: usize, ev: &KeyEvent, tx: &mut Tx) -> bool {
         app.toggle_zen();
         return true;
     }
+    if format_key(app, ev, tx) {
+        return true;
+    }
     let mark = match &ev.key {
         Key::Command('b') => Some(Mark::Bold),
         Key::Command('i') => Some(Mark::Italic),
@@ -2618,6 +2979,7 @@ fn saved(app: &mut App, id: String, merged: Option<Vec<u8>>, result: Result<(Opt
                 compact(app);
             }
             crate::library::refresh(app);
+            crate::source::write_back(app);
         }
         Err(e) => {
             ed.unsaved.insert(0, merged.unwrap_or_default());
@@ -2664,7 +3026,7 @@ pub fn markdown(app: &App) -> String {
 pub fn insert_markdown(app: &mut App, markdown: &str, tx: &mut Tx) {
     let html = crate::import::markdown_to_html(markdown);
     let Some(body) = html::to_prosemirror(&html) else {
-        app.toast("This reply has formulas or formatting the native editor cannot insert yet; copy it instead", true);
+        app.toast("This reply has formulas or formatting that cannot be inserted yet. Copy it instead.", true);
         return;
     };
     // The draft before the assistant writes into it is always a version.
@@ -2676,6 +3038,98 @@ pub fn insert_markdown(app: &mut App, markdown: &str, tx: &mut Tx) {
     *pieces = project(ydoc, old);
     ed.words = count_words(ydoc);
     ed.mark_dirty(tx);
+}
+
+pub fn replace_body(app: &mut App, body: &serde_json::Value, tx: &mut Tx) {
+    record_now(app, true);
+    let Some(ed) = app.editor.as_mut() else { return };
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return };
+    ydoc.replace_body(body);
+    let old = std::mem::take(pieces);
+    *pieces = project(ydoc, old);
+    ed.words = count_words(ydoc);
+    ed.mark_dirty(tx);
+}
+
+/// The open body's text fields joined into one text, one paragraph separator between
+/// pieces (an object marker stands for a table or read-only piece), with where each text
+/// field starts in it: `(piece index, start)`.
+pub fn joined_text(app: &App) -> Option<(String, Vec<(usize, usize)>)> {
+    let Some(Body::Editable { pieces, .. }) = app.editor.as_ref().map(|e| &e.body) else { return None };
+    let (mut text, mut starts) = (String::new(), Vec::new());
+    for (i, piece) in pieces.iter().enumerate() {
+        if i > 0 {
+            text.push('\u{2029}');
+        }
+        match piece {
+            PieceView::Flow { edit, .. } => {
+                starts.push((i, text.len()));
+                text.push_str(&edit.text);
+            }
+            _ => text.push('\u{FFFC}'),
+        }
+    }
+    Some((text, starts))
+}
+
+/// Applies stored updates from other writers to the open document: the ones it has not
+/// applied yet and did not write itself. Returns the body before, and who wrote them,
+/// when anything changed.
+pub fn merge_remote(
+    app: &mut App,
+    rows: &[quill_core::collab::StoredUpdate],
+) -> Option<(serde_json::Value, Vec<String>)> {
+    let ed = app.editor.as_mut()?;
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return None };
+    let fresh: Vec<_> =
+        rows.iter().filter(|r| r.client_id != client_id() && !ed.known.contains(&r.update_id)).collect();
+    if fresh.is_empty() {
+        return None;
+    }
+    let before = ydoc.to_prosemirror();
+    let mut writers = Vec::new();
+    for row in fresh {
+        ed.known.insert(row.update_id.clone());
+        if let Err(e) = ydoc.apply_remote(&row.bytes) {
+            eprintln!("quill-native: skipped an update from {}: {e}", row.client_id);
+            continue;
+        }
+        let who =
+            quill_core::collab::agent_of(&row.client_id).map_or_else(|| "Another window".to_string(), str::to_string);
+        if !writers.contains(&who) {
+            writers.push(who);
+        }
+    }
+    ydoc.end_their_step();
+    if ydoc.to_prosemirror() == before {
+        return None;
+    }
+    let old = std::mem::take(pieces);
+    *pieces = project(ydoc, old);
+    ed.words = count_words(ydoc);
+    Some((before, writers))
+}
+
+/// Undoes other writers' changes, the latest batch or all of them, keeping this writer's
+/// own edits. The draft before is kept as a version. Returns how many batches were undone.
+pub fn undo_theirs(app: &mut App, all: bool, tx: &mut Tx) -> usize {
+    record_now(app, true);
+    let Some(ed) = app.editor.as_mut() else { return 0 };
+    let Body::Editable { ydoc, pieces } = &mut ed.body else { return 0 };
+    let mut undone = 0;
+    while ydoc.undo_theirs() {
+        undone += 1;
+        if !all {
+            break;
+        }
+    }
+    if undone > 0 {
+        let old = std::mem::take(pieces);
+        *pieces = project(ydoc, old);
+        ed.words = count_words(ydoc);
+        ed.mark_dirty(tx);
+    }
+    undone
 }
 
 /// Records the body as it stands; `force` skips the identical and one-minute rules.
@@ -2764,7 +3218,7 @@ pub fn add_comment(app: &mut App, tx: &mut Tx) {
         flow::format_hidden(&mut txn, &holder, seg, &anchor.ranges, "comment", Some(&serde_json::json!({ "id": id })))
     };
     if outcome == Outcome::Unchanged {
-        app.toast("This selection cannot hold a comment in the native editor yet", true);
+        app.toast("Comments cannot be added to this selection yet", true);
         return;
     }
     let old = std::mem::take(pieces);
@@ -2801,7 +3255,10 @@ pub fn restore_version(app: &mut App, index: usize, tx: &mut Tx) {
     let body = match version.doc.or_else(|| html::to_prosemirror(&version.html)) {
         Some(body) => body,
         None => {
-            app.toast("This version has content the native editor cannot restore exactly; it was left as it is", true);
+            app.toast(
+                "This version has content that cannot be restored exactly, so the document was not changed",
+                true,
+            );
             return;
         }
     };
@@ -2817,7 +3274,7 @@ pub fn restore_version(app: &mut App, index: usize, tx: &mut Tx) {
 
 fn save_label(ed: &Editor) -> (&'static str, bool) {
     if ed.save_error.is_some() {
-        ("Couldn't save · retrying", true)
+        ("Could not save, retrying…", true)
     } else if ed.saving {
         ("Saving…", false)
     } else if ed.dirty {
@@ -2827,218 +3284,82 @@ fn save_label(ed: &Editor) -> (&'static str, bool) {
     }
 }
 
-fn toolbar(app: &App, ed: &Editor, layer: &mut Vec<El>) -> El {
-    let t = &app.theme;
-    let in_cell = ed.focused_cell();
-    let focused = match &ed.body {
-        Body::Editable { pieces, .. } => match in_cell {
-            Some((i, r, c)) => match pieces.get(i) {
-                Some(PieceView::Table { rows, .. }) => {
-                    rows.get(r).and_then(|row| row.get(c)).map(|v| (&v.edit, &v.seg))
-                }
-                _ => None,
-            },
-            None => pieces
-                .iter()
-                .find_map(|p| match p {
-                    PieceView::Flow { edit, seg, .. } if edit.focused => Some((edit, seg)),
-                    _ => None,
-                })
-                .or_else(|| match ed.last_flow.and_then(|i| pieces.get(i)) {
-                    Some(PieceView::Flow { edit, seg, .. }) => Some((edit, seg)),
-                    _ => None,
-                }),
-        },
-        _ => None,
-    };
-    let has = |m: Mark| focused.is_some_and(|(e, _)| e.has_mark(&m));
-    let block = focused.map(|(e, _)| e.current_block());
-    let heading = focused.and_then(|(e, seg)| {
-        let caret = e.range().0;
-        let (line, _) = flow::line_at(&seg.lines, caret)?;
-        match seg.lines.get(line)?.kind {
-            Kind::Heading(l) => Some(l),
-            _ => None,
-        }
-    });
-    let (font, size) = focused
-        .map(|(e, seg)| {
-            let stored = ed.pending_style.as_ref().filter(|p| e.range() == (p.caret, p.caret)).map(|p| p.style.clone());
-            current_font(&stored.unwrap_or_else(|| caret_style(seg, e)))
-        })
-        .unwrap_or_else(|| ("Arial".into(), "12".into()));
-    let align = focused
-        .and_then(|(e, seg)| touched_lines(seg, e).first().map(|&l| alignment_of(seg, l).to_string()))
-        .unwrap_or_else(|| "left".into());
-    let mark_btn = |key: &str, label: &str, help: &str, mark: Mark| {
-        let m = mark.clone();
-        ui::tool(t, key, label, help, has(mark), move |app, tx| with_focused(app, tx, |e| e.toggle_mark(m.clone())))
-    };
-    let block_btn = |key: &str, label: &str, help: &str, b: Block| {
-        ui::tool(t, key, label, help, block.is_some_and(|x| x.same_kind(b)), move |app, tx| apply_block(app, tx, b))
-    };
-    let head_btn = |key: &str, label: &str, help: &str, level: Option<u8>| {
-        let on = focused.is_some() && heading == level && block == Some(Block::Paragraph);
-        ui::tool(t, key, label, help, on, move |app, tx| set_heading(app, tx, level))
-    };
-    let bar = row()
-        .key("format-toolbar")
-        .role("toolbar")
-        .label("Formatting")
-        .w_full()
-        .h(40.0)
-        .px(16.0)
-        .gap(2.0)
-        .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(head_btn("fmt-normal", "Text", "Normal text", None))
-        .child(head_btn("fmt-h1", "H1", "Heading 1", Some(1)))
-        .child(head_btn("fmt-h2", "H2", "Heading 2", Some(2)))
-        .child(head_btn("fmt-h3", "H3", "Heading 3", Some(3)))
-        .child(el().w(10.0))
-        .child(font_select(ed, app.theme.dark, "family", &READING_FONTS, &font, 150.0, layer))
-        .child(font_select(ed, app.theme.dark, "size", &READING_SIZES, &size, 64.0, layer))
-        .child(el().w(10.0))
-        .child(mark_btn("fmt-bold", "B", "Bold", Mark::Bold))
-        .child(mark_btn("fmt-italic", "I", "Italic", Mark::Italic))
-        .child(mark_btn("fmt-underline", "U", "Underline", Mark::Underline))
-        .child(mark_btn("fmt-strike", "S", "Strikethrough", Mark::Strike))
-        .child(mark_btn("fmt-code", "</>", "Inline code", Mark::Code))
-        .child(el().w(10.0))
-        .children(HIGHLIGHTS.iter().enumerate().map(|(i, &(color, name))| {
-            row()
-                .key(format!("fmt-highlight-{}", i + 1))
-                .role("button")
-                .label(format!("Highlight · {name}"))
-                .focusable(true)
-                .size(28.0, 28.0)
-                .center()
-                .radius(3.0)
-                .hover(t.hover)
-                .focus_ring(2.0, 1.0, t.focus)
-                .pressable(move |app: &mut App, tx| toggle_highlight(app, tx, color))
-                .child(el().size(14.0, 14.0).radius(3.0).fill(crate::theme::css(color).unwrap_or(t.highlight_bg)))
-        }))
-        .child(el().w(10.0))
-        .child(
-            el().size(14.0, 14.0)
-                .radius(3.0)
-                .border(1.0, t.border_strong)
-                .fill(hex_colour(&ed.colour.text).and_then(|c| crate::theme::css(&c)).unwrap_or(t.prose))
-                .a11y_hidden(),
-        )
-        .child(
-            rune_kit::TextInput::new(&ed.colour)
-                .label("Text colour (hex), Enter applies it to the selection")
-                .placeholder("#1A1A1A")
-                .width(Some(92.0))
-                .on_edit(|app: &mut App| match app.editor.as_mut() {
-                    Some(ed) => &mut ed.colour,
-                    None => &mut app.scratch,
-                })
-                .on_submit(apply_colour)
-                .build(&rune_kit::Kit::neutral(app.theme.dark))
-                .key("fmt-colour"),
-        )
-        .child(el().w(10.0))
-        .child(ui::tool(t, "fmt-align", &format!("Align: {align}"), &format!("Align {align}"), false, cycle_alignment))
-        .child(el().w(10.0))
-        .child(block_btn("fmt-bullets", "• List", "Bulleted list", Block::Bullet(0)))
-        .child(block_btn("fmt-numbers", "1. List", "Numbered list", Block::Numbered(0)))
-        .child(block_btn("fmt-quote", "Quote", "Blockquote", Block::Quote))
-        .child(block_btn("fmt-codeblock", "Code", "Code block", Block::Code))
-        .child(ui::tool(t, "fmt-rule", "Rule", "Horizontal rule", false, insert_rule))
-        .child(el().w(10.0))
-        .child(ui::tool(t, "fmt-table", "Table", "Insert a 3 × 3 table", false, insert_table))
-        .child(ui::tool(t, "fmt-image", "Image…", "Insert an image", false, choose_image))
-        .child(ui::tool(t, "fmt-formula", "Formula…", "Insert a formula", false, |app, _| open_formula(app)));
-    let toolbar = row().key("format-toolbar-scroll").w_full().scroll_x().scroll_edge_fade(16.0).child(bar);
-    if ed.focused_cell().is_none() {
-        return toolbar;
-    }
-    let cmd = |key: &str, label: &str, command: TableCommand| {
-        ui::tool(t, key, label, label, false, move |app, tx| table_command(app, command, tx))
-    };
-    let tools = row()
-        .key("table-tools")
-        .role("toolbar")
-        .label("Table")
-        .w_full()
-        .h(36.0)
-        .px(16.0)
-        .gap(2.0)
-        .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(text("Table").font(ui::SMALL).color(t.text2))
-        .child(el().w(8.0))
-        .child(cmd("table-row-after", "Add row below", TableCommand::RowAfter))
-        .child(cmd("table-col-after", "Add column right", TableCommand::ColumnAfter))
-        .child(cmd("table-row-del", "Delete row", TableCommand::DeleteRow))
-        .child(cmd("table-col-del", "Delete column", TableCommand::DeleteColumn))
-        .child(cmd("table-del", "Delete table", TableCommand::DeleteTable));
-    let tools = match ed.table_size() {
-        Some((rows, cols)) => tools.child(el().w(12.0)).child(
-            row()
-                .key("table-size")
-                .role("group")
-                .label("Table size")
-                .gap(6.0)
-                .center_y()
-                .child(text("Rows").font(ui::SMALL).color(t.text2))
-                .child(size_select(ed, app.theme.dark, "rows", rows, cols, layer))
-                .child(text("Cols").font(ui::SMALL).color(t.text2))
-                .child(size_select(ed, app.theme.dark, "cols", cols, rows, layer)),
-        ),
-        None => tools,
-    };
-    col().w_full().child(toolbar).child(tools)
-}
-
 fn topbar(app: &App, ed: &Editor) -> El {
     let t = &app.theme;
     let (status, failing) = save_label(ed);
-    row()
+    let (compact, tight) = (app.width < 1100.0, app.width < 820.0);
+    let back = if tight {
+        ui::icon_button(t, "back-to-library", &crate::icons::CARET_LEFT, "Back to the library", |app, tx| {
+            app.go_library(tx)
+        })
+    } else {
+        ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx))
+    };
+    let zen = |app: &mut App, tx: &mut Tx| {
+        app.toggle_zen();
+        tx.blur();
+    };
+    let sections = |app: &mut App, _: &mut Tx| app.set_panel(true, !app.show_sections);
+    let assistant = |app: &mut App, _: &mut Tx| app.set_panel(false, !app.show_assistant);
+    let mut bar = row()
         .key("editor-topbar")
         .w_full()
         .h(48.0)
         .px(12.0)
-        .gap(8.0)
+        .gap(if tight { 4.0 } else { 8.0 })
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(ui::button(t, "back-to-library", "← Library", |app, tx| app.go_library(tx)))
-        .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0))
-        .child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
+        .child(back)
+        .child(text(ed.title.clone()).key("doc-title").font(ui::LABEL).color(t.text1).truncate().grow(1.0).min_w(0.0))
+        .children(crate::collab::chip(app))
+        .child(view_switch(app));
+    if !tight || failing {
+        bar = bar.child(text(status).key("save-status").role("status").font(ui::SMALL).color(if failing {
             t.danger
         } else {
             t.text3
-        }))
-        .child(if app.writing.word_count {
-            text(format!("{} words", ed.words)).key("word-count").font(ui::SMALL).color(t.text3).pl(8.0)
-        } else {
-            el()
-        })
-        .child(ui::toggle(
+        }));
+    }
+    if app.writing.word_count && !compact {
+        bar = bar.child(text(format!("{} words", ed.words)).key("word-count").font(ui::SMALL).color(t.text3).pl(8.0));
+    }
+    if tight {
+        bar.child(ui::icon_toggle(
             t,
             "toggle-zen",
-            "Zen",
-            "Toggle Zen mode (Escape leaves it)",
+            &crate::icons::ARROWS_OUT,
+            "Zen mode (press Escape to leave)",
             app.zen.is_some(),
-            |app, tx| {
-                app.toggle_zen();
-                tx.blur();
-            },
+            zen,
         ))
-        .child(ui::toggle(t, "toggle-sections", "Sections", "Show sections (Ctrl+\\)", app.show_sections, |app, _| {
-            app.set_panel(true, !app.show_sections)
-        }))
-        .child(ui::toggle(
+        .child(ui::icon_toggle(
+            t,
+            "toggle-sections",
+            &crate::icons::SIDEBAR,
+            "Show sections (Ctrl+\\)",
+            app.show_sections,
+            sections,
+        ))
+        .child(ui::icon_toggle(
             t,
             "toggle-assistant",
-            "Assistant",
+            &crate::icons::SPARKLE,
             "Show the assistant (Ctrl+J)",
             app.show_assistant,
-            |app, _| app.set_panel(false, !app.show_assistant),
+            assistant,
         ))
+    } else {
+        bar.child(ui::toggle(t, "toggle-zen", "Zen", "Zen mode (press Escape to leave)", app.zen.is_some(), zen))
+            .child(ui::toggle(t, "toggle-sections", "Sections", "Show sections (Ctrl+\\)", app.show_sections, sections))
+            .child(ui::toggle(
+                t,
+                "toggle-assistant",
+                "Assistant",
+                "Show the assistant (Ctrl+J)",
+                app.show_assistant,
+                assistant,
+            ))
+    }
 }
 
 fn sections(app: &App, ed: &Editor) -> El {
@@ -3092,7 +3413,7 @@ fn sections(app: &App, ed: &Editor) -> El {
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
         .gap(8.0)
-        .child(text("SECTIONS").font(ui::SMALL).color(t.text3).px(8.0))
+        .child(text("Sections").font(ui::SMALL).color(t.text3).px(8.0))
         .child(col().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(list))
 }
 
@@ -3118,7 +3439,7 @@ fn page(app: &App, ed: &Editor) -> El {
         }
         Body::ReadOnlyHtml(plain) => {
             column = column
-                .child(readonly::notice(t, "This document was saved by an older kahku and holds formatting the native editor cannot keep yet, so it is shown read-only. Open it once in kahku to convert it."))
+                .child(readonly::notice(t, "This document was saved by an older version of kahku and has formatting that cannot be edited here yet, so it is read-only. Open it once in the original kahku app to convert it."))
                 .child(text(plain.clone()).font(prose).color(t.prose).wrap().selectable(true));
         }
         Body::Editable { pieces, .. } => {
@@ -3135,7 +3456,14 @@ fn page(app: &App, ed: &Editor) -> El {
                         prose,
                         i,
                         (seg, edit),
-                        &selection_spans(t, spans, selected, i, edit),
+                        (
+                            &[
+                                selection_spans(t, spans, selected, i, edit),
+                                crate::collab::spans(app, i, edit.text.len()),
+                            ]
+                            .concat(),
+                            crate::collab::marks(app, i, edit.text.len()),
+                        ),
                         only_empty,
                         (
                             ed.ghost
@@ -3259,7 +3587,7 @@ fn segment_view(
     prose: rune::tok::TextStyle,
     index: usize,
     (seg, edit): (&Segment, &TextEdit),
-    spans: &[Span],
+    (spans, marks): (&[Span], Vec<rune::TextHighlight>),
     only_empty: bool,
     (ghost, mention, formulas, styles, spell): Inline<'_>,
 ) -> El {
@@ -3280,6 +3608,7 @@ fn segment_view(
         .color(t.prose)
         .rich_style(style)
         .decorations(spans.to_vec())
+        .text_highlights(marks)
         .span_styles(styles)
         .caret(t.text1, t.selection)
         .on_edit(move |app: &mut App| seg_edit(app, index))
@@ -3289,6 +3618,11 @@ fn segment_view(
             }
         })
         .on_input_key(move |app: &mut App, ev, tx| seg_key(app, index, ev, tx))
+        .on_pressing_change(move |app: &mut App, pressing, tx| {
+            if !pressing {
+                painter_release(app, tx);
+            }
+        })
         .on_input_paste(move |app: &mut App, content, tx| seg_paste(app, index, content, tx))
         .on_input_selection(move |app: &mut App, tx| selection::moved(app, index, tx.mods().shift))
         .on_focus_change(move |app: &mut App, gained, tx| {
@@ -3312,7 +3646,7 @@ fn segment_view(
         rune::PillStyle::new().bg(bg).fg(ink)
     });
     if only_empty {
-        field = field.placeholder("Start writing…", t.text3);
+        field = field.placeholder("Start writing", t.text3);
     }
     let mut piece = col().key(format!("piece-{index}")).w_full().child(rune::auto_grow(field, 1, 100_000));
     if let Some(m) = mention {
@@ -3338,11 +3672,104 @@ fn segment_view(
     piece
 }
 
+/// What the open document shows beside the assistant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DocView {
+    #[default]
+    Write,
+    Markdown,
+    Board,
+    Map,
+    Notes,
+    Review,
+}
+
+fn show(app: &mut App, view: DocView) {
+    app.doc_view = view;
+    let Some(id) = app.editor.as_ref().map(|e| e.id.clone()) else { return };
+    match view {
+        DocView::Board if app.board.as_ref().is_none_or(|b| b.document != id) => crate::board::load(app, &id),
+        DocView::Notes | DocView::Map => crate::collect::reload(app),
+        DocView::Markdown => crate::source::open(app),
+        DocView::Review => crate::collab::review::refresh(app),
+        _ => {}
+    }
+}
+
+fn view_switch(app: &App) -> El {
+    let t = &app.theme;
+    let options = [
+        (DocView::Write, "write", "Write", &crate::icons::PEN),
+        (DocView::Markdown, "markdown", "Markdown", &crate::icons::FILE_TEXT),
+        (DocView::Board, "board", "Board", &crate::icons::BOARD),
+        (DocView::Map, "map", "Map", &crate::icons::MAP),
+        (DocView::Notes, "notes", "Notes", &crate::icons::BOOK),
+    ];
+    let reviewing = app.collab.session.is_some() || app.doc_view == DocView::Review;
+    let compact = app.width < 1100.0;
+    let segments: Vec<El> = options
+        .into_iter()
+        .chain(reviewing.then_some((DocView::Review, "review", "Review", &crate::icons::DIFF)))
+        .map(|(v, id, name, icon)| {
+            let key = format!("doc-view-{id}");
+            let on = app.doc_view == v;
+            if compact {
+                ui::icon_segment(t, "doc-view", &key, icon, name, on, move |app, _| show(app, v))
+            } else {
+                ui::segment(t, "doc-view", &key, name, on, move |app, _| show(app, v))
+            }
+        })
+        .collect();
+    ui::segmented(t, "doc-view", "Document view", segments)
+}
+
+fn other_view(app: &App, ed: &Editor) -> El {
+    let body = match app.doc_view {
+        DocView::Write => return el(),
+        DocView::Markdown => col().w_full().h_full().items_center().child(crate::source::view(app)),
+        DocView::Review => col().w_full().items_center().child(crate::collab::review_view(app)),
+        DocView::Board => crate::board::view(app),
+        DocView::Map => col().w_full().h_full().padding(24.0).child(crate::maps::for_document(app, &ed.id)),
+        DocView::Notes => row()
+            .w_full()
+            .padding(24.0)
+            .gap(24.0)
+            .items_start()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .child(text("Knowledge").font(ui::HEADING).color(app.theme.text1))
+                    .child(crate::collect::knowledge_panel(app, Some(&ed.id))),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .child(text("Links").font(ui::HEADING).color(app.theme.text1))
+                    .child(crate::collect::links_panel(app, Some(&ed.id))),
+            ),
+    };
+    let scrolls = matches!(app.doc_view, DocView::Notes | DocView::Markdown | DocView::Review);
+    let holder = col().key("doc-view-body").instant_changes().grow(1.0).min_w(0.0).h_full();
+    if scrolls { holder.scroll(rune::ScrollSpec { stick_bottom: false }).child(body) } else { holder.child(body) }
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     let t = &app.theme;
     let Some(ed) = &app.editor else {
         return col().w_full().h_full().fill(t.main);
     };
+    if app.doc_view != DocView::Write {
+        let mut middle = row().key("editor-middle").w_full().grow(1.0).min_h(0.0).child(other_view(app, ed));
+        if app.show_assistant && app.width > 1040.0 {
+            middle = middle.child(assistant::view(app, cx));
+        }
+        let editor = col().key("editor").w_full().h_full().fill(crate::backgrounds::surface(app, t.main));
+        return editor.child(topbar(app, ed)).child(middle);
+    }
     let mut middle = row().key("editor-middle").w_full().grow(1.0).min_h(0.0);
     // At 1,040 points and below the panels cover the page edge instead of narrowing it.
     let overlay = app.width <= 1040.0;
@@ -3363,5 +3790,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, layer: &mut Vec<El>) -> El {
     if app.zen.is_none() {
         editor = editor.child(topbar(app, ed)).child(menu_bar(app, ed, layer)).child(toolbar(app, ed, layer));
     }
+    layer.extend(crate::collab::caret_tag(app));
     editor.child(middle)
 }

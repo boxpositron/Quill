@@ -53,6 +53,68 @@ QUILL_DATA_DIR=/tmp/q ./target/debug/quill-native --script qa/scripts/create-edi
 `qa/yjs-interop.mjs` checks the body encoding against the web app's own Yjs
 (`bun native/qa/yjs-interop.mjs read path/to/quill.db`).
 
+## MCP
+
+kahku is a [Model Context Protocol](https://modelcontextprotocol.io) server, so an outside agent
+(Claude Code, Claude Desktop, Cursor) can read and write the library while kahku itself holds no AI
+keys. `quill-native mcp` (or `--mcp`) serves MCP on stdin and stdout against the same library as the
+window, opens no window, and exits when stdin closes. It honours `QUILL_DATA_DIR` and `--data-dir`.
+Logs go to stderr only.
+
+Point a client at the binary. In Claude Desktop's `claude_desktop_config.json`, or a project's
+`.mcp.json` for Claude Code (`claude mcp add kahku -- /path/to/quill-native mcp` does the same):
+
+```json
+{
+  "mcpServers": {
+    "kahku": {
+      "command": "/path/to/quill-native",
+      "args": ["mcp"],
+      "env": { "QUILL_DATA_DIR": "/path/to/library" }
+    }
+  }
+}
+```
+
+Leave `env` out to use the default library. `mcp::client_config_json` produces this snippet.
+
+The same tools are served over streamable HTTP by `mcp::start_http`, on `127.0.0.1` only, at
+`http://127.0.0.1:PORT/mcp` (`mcp::http_url`). Every request needs `Authorization: Bearer TOKEN`, and
+anything else is answered with 401. Treat the token like a password: anyone holding it can change the
+library.
+
+Writes go through the same path as the editor: Markdown is converted to the editor's body and stored as a
+Yjs update, the HTML mirror in `documents.content` is kept in step, and the text before a change is kept
+as a version.
+`write_document` refuses Markdown the editor cannot store without losing part of it.
+
+`edit_document` replaces one exact passage of plain text (`find`, which must occur once and sit within one
+paragraph) with `replace` inside the text node that holds it, as a single small Yjs update, so the formatting
+around the change is kept; agents should prefer it to `write_document` for small changes. Each update is stored
+under the client id `mcp:<client name>`, taken from the MCP handshake (`mcp:agent` when the client gives none),
+and the three writing tools also record presence for the document. A window showing the same document follows
+an agent live: it applies the agent's updates as they land and shows the agent's name, status and cursor at the
+passage it is working on.
+
+Tools:
+
+- Documents: `list_documents`, `get_document`, `create_document`, `update_document`, `write_document`,
+  `append_to_document`, `edit_document`, `trash_document`.
+- Presence: `set_presence` (what the agent is doing and a passage of the document it is at) and
+  `leave_document`.
+- Tags: `list_tags`, `set_tag_color`, `rename_tag` (merges into an existing tag), `delete_tag`.
+- Links: `list_links`, `save_link`, `delete_link`.
+- Boards: `get_board`, `add_card`, `move_card`, `remove_card`, `rename_column`, `add_column`.
+- Knowledge: `search_knowledge`, `add_knowledge`, `update_knowledge`, `share_knowledge`,
+  `delete_knowledge`, `knowledge_context`.
+- Mind maps: `list_maps`, `get_map`, `create_map`, `add_idea`, `remove_idea`, `rename_idea`.
+- Writing styles: `list_styles`, `get_style`, `create_style`, `update_style`, `copy_style`,
+  `activate_style`, `delete_style`, and `analyze_style_samples`, which measures samples locally with no
+  AI and returns a profile.
+
+Resources: every document as Markdown at `kahku://documents/{id}`, and the active writing style's
+instructions at `kahku://styles/active`.
+
 ## Light mode
 
 Settings > Appearance offers Light, Dark or System. Light mode paints one of the light

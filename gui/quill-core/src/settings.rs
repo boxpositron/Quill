@@ -168,7 +168,11 @@ pub async fn normalize_light_theme(pool: &SqlitePool, theme: &str) -> String {
     .fetch_one(pool)
     .await
     .unwrap_or(0);
-    if known > 0 { id.to_string() } else { default_light_theme() }
+    if known > 0 {
+        id.to_string()
+    } else {
+        default_light_theme()
+    }
 }
 
 fn default_font() -> String {
@@ -808,17 +812,27 @@ mod tests {
         .await
         .expect("save");
         assert_eq!(
-            (saved.appearance.as_str(), saved.light_theme.as_str(), saved.theme.as_str()),
+            (
+                saved.appearance.as_str(),
+                saved.light_theme.as_str(),
+                saved.theme.as_str()
+            ),
             ("system", "sepia", "night")
         );
 
         let dark_row = apply_patch(
             &pool,
-            &SettingsPatch { light_theme: Some("midnight".into()), ..Default::default() },
+            &SettingsPatch {
+                light_theme: Some("midnight".into()),
+                ..Default::default()
+            },
         )
         .await
         .expect("save");
-        assert_eq!(dark_row.light_theme, "light", "a dark theme is not a light one");
+        assert_eq!(
+            dark_row.light_theme, "light",
+            "a dark theme is not a light one"
+        );
 
         let mine = crate::account::save_theme(
             &pool,
@@ -828,7 +842,10 @@ mod tests {
         )
         .await
         .expect("a light theme saves");
-        assert_eq!(normalize_light_theme(&pool, &mine.theme_id).await, "morning");
+        assert_eq!(
+            normalize_light_theme(&pool, &mine.theme_id).await,
+            "morning"
+        );
         assert!(
             crate::account::save_theme(&pool, "Dusk", serde_json::json!({}), "grey")
                 .await

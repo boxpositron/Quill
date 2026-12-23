@@ -115,10 +115,10 @@ pub fn view(t: &Theme, list: &[Version], selected: Option<&str>) -> El {
         .label("Saved versions")
         .w(220.0)
         .gap(4.0)
-        .child(ui::button(t, "version-save", "+ Save a version now", |app, _| crate::editor::save_version_now(app)));
+        .child(ui::button(t, "version-save", "Save version", |app, _| crate::editor::save_version_now(app)));
     if list.is_empty() {
         items = items.child(
-            text("No versions yet. kahku saves one as you write.")
+            text("No versions yet. Versions are saved as you write.")
                 .key("version-empty")
                 .font(ui::SMALL)
                 .color(t.text3)
@@ -165,11 +165,15 @@ pub fn view(t: &Theme, list: &[Version], selected: Option<&str>) -> El {
                     .child(text(format!("{} words", thousands(v.words))).font(ui::SMALL).color(t.text3)),
             )
             .child(
-                text(format!("{}…", if v.excerpt.is_empty() { "This version was empty." } else { v.excerpt.as_str() }))
-                    .font(ui::BODY)
-                    .color(t.text1)
-                    .wrap()
-                    .selectable(true),
+                text(if v.excerpt.is_empty() {
+                    "This version is empty.".to_string()
+                } else {
+                    format!("{}…", v.excerpt)
+                })
+                .font(ui::BODY)
+                .color(t.text1)
+                .wrap()
+                .selectable(true),
             )
             .child(row().child(ui::primary(t, "version-restore", "Restore this version", move |app, tx| {
                 crate::editor::restore_version(app, i, tx)
@@ -177,10 +181,7 @@ pub fn view(t: &Theme, list: &[Version], selected: Option<&str>) -> El {
         None => col().grow(1.0).child(text("Save a version to see a preview here.").font(ui::SMALL).color(t.text3)),
     };
     col().w_full().gap(12.0).child(row().w_full().gap(16.0).child(items).child(preview)).child(
-        text("Versions stay on this machine. Chat transcripts are not part of a version.")
-            .font(ui::SMALL)
-            .color(t.text3)
-            .wrap(),
+        text("Versions are stored on this computer and do not include chats.").font(ui::SMALL).color(t.text3).wrap(),
     )
 }
 

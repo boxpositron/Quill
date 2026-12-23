@@ -55,6 +55,7 @@ impl Ctx {
             .build()
             .map_err(|e| format!("could not start the background runtime: {e}"))?;
         let pool = rt.block_on(db::init_pool_at(&data_dir.join("quill.db"))).map_err(|e| e.to_string())?;
+        rt.block_on(quill_core::workspace::ensure_schema(&pool)).map_err(|e| e.to_string())?;
         let sidecar = sidecar.then(Supervisor::default);
         Ok(Ctx { pool, rt, outbox: Outbox::default(), sidecar, data_dir: data_dir.to_path_buf() })
     }

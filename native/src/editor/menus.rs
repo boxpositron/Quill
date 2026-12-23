@@ -78,18 +78,38 @@ fn format_menu() -> Menu {
         .item(
             item("Underline", "menu-underline", |app, tx| apply_mark(app, tx, Mark::Underline)).shortcut(hint("Mod+U")),
         )
-        .item(item("Strike", "menu-strike", |app, tx| apply_mark(app, tx, Mark::Strike)))
+        .item(item("Strike", "menu-strike", |app, tx| apply_mark(app, tx, Mark::Strike)).shortcut(hint("Shift+Mod+X")))
+        .item(item("Superscript", "menu-superscript", |app, tx| script(app, tx, "superscript")).shortcut(hint("Mod+.")))
+        .item(item("Subscript", "menu-subscript", |app, tx| script(app, tx, "subscript")).shortcut(hint("Mod+=")))
         .separator()
         .item(item("Bulleted list", "menu-bullets", |app, tx| apply_block(app, tx, Block::Bullet(0))))
         .item(item("Numbered list", "menu-numbers", |app, tx| apply_block(app, tx, Block::Numbered(0))))
         .item(item("Quote", "menu-quote", |app, tx| apply_block(app, tx, Block::Quote)))
         .item(item("Code block", "menu-codeblock", |app, tx| apply_block(app, tx, Block::Code)))
         .separator()
-        .item(item("Align left", "menu-align-left", |app, tx| align_to(app, tx, "left")))
-        .item(item("Align centre", "menu-align-center", |app, tx| align_to(app, tx, "center")))
-        .item(item("Align right", "menu-align-right", |app, tx| align_to(app, tx, "right")))
-        .item(item("Justify", "menu-align-justify", |app, tx| align_to(app, tx, "justify")))
+        .item(item("Align left", "menu-align-left", |app, tx| align_to(app, tx, "left")).shortcut(hint("Shift+Mod+L")))
+        .item(
+            item("Align centre", "menu-align-center", |app, tx| align_to(app, tx, "center"))
+                .shortcut(hint("Shift+Mod+E")),
+        )
+        .item(
+            item("Align right", "menu-align-right", |app, tx| align_to(app, tx, "right")).shortcut(hint("Shift+Mod+R")),
+        )
+        .item(
+            item("Justify", "menu-align-justify", |app, tx| align_to(app, tx, "justify")).shortcut(hint("Shift+Mod+J")),
+        )
+        .separator()
+        .item(item("Line spacing 1.0", "menu-spacing-1.0", |app, tx| set_line_height(app, tx, Some("1"))))
+        .item(item("Line spacing 1.15", "menu-spacing-1.15", |app, tx| set_line_height(app, tx, Some("1.15"))))
+        .item(item("Line spacing 1.5", "menu-spacing-1.5", |app, tx| set_line_height(app, tx, Some("1.5"))))
+        .item(item("Line spacing 2.0", "menu-spacing-2.0", |app, tx| set_line_height(app, tx, Some("2"))))
+        .item(item("Default line spacing", "menu-spacing-default", |app, tx| set_line_height(app, tx, None)))
         .separator();
+    for case in Case::ALL {
+        menu =
+            menu.item(item(case.label(), &format!("menu-{}", case.key()), move |app, tx| change_case(app, tx, case)));
+    }
+    menu = menu.separator();
     for (color, name) in HIGHLIGHTS {
         menu = menu.item(item(
             &format!("Highlight · {name}"),
@@ -97,7 +117,9 @@ fn format_menu() -> Menu {
             move |app, tx| toggle_highlight(app, tx, color),
         ));
     }
-    menu.separator().item(item("Clear formatting", "menu-clear", clear_formatting))
+    menu.separator()
+        .item(item("Format painter", "menu-painter", paint_format).shortcut(hint("Shift+Mod+C")))
+        .item(item("Clear formatting", "menu-clear", clear_formatting))
 }
 
 fn tools() -> Menu {

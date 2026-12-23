@@ -2,7 +2,7 @@
   "name": "kahku",
   "private": true,
   "version": "0.35.8",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "description": "kahku — a desktop editor for long-form writing with built-in AI.",
   "scripts": {

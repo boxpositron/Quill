@@ -167,7 +167,7 @@ fn attachment_chips(t: &crate::theme::Theme, a: &Assistant) -> El {
     for (i, file) in a.attachments.iter().enumerate() {
         let mut label = file.name.clone();
         match &file.error {
-            Some(error) => label.push_str(&format!(" — {error}")),
+            Some(error) => label.push_str(&format!(": {error}")),
             None if file.size > 0 => label.push_str(&format!(" · {}", attachments::format_bytes(file.size))),
             None => {}
         }
@@ -175,7 +175,7 @@ fn attachment_chips(t: &crate::theme::Theme, a: &Assistant) -> El {
             label.push_str(if file.outline.is_empty() {
                 " · first 12,000 characters"
             } else {
-                " · body truncated; full outline kept"
+                " · shortened, outline kept"
             });
         }
         let mut chip = row()
@@ -400,7 +400,7 @@ fn picker_view(t: &Theme, a: &Assistant, k: &Kit) -> El {
     if let Some(Err(e)) = &a.models {
         list = list
             .child(text(e.clone()).key("models-error").font(ui::SMALL).color(t.danger).px(10.0).wrap())
-            .child(ui::button(t, "models-retry", "Retry reading models", |app, _| load_models(app)));
+            .child(ui::button(t, "models-retry", "Try again", |app, _| load_models(app)));
     }
     list = list.child(el().h(1.0).w_full().fill(t.border)).child(ui::button(
         t,
@@ -484,7 +484,7 @@ fn sessions_view(t: &Theme, a: &Assistant) -> El {
     let mut list = col()
         .key("session-list")
         .role("listbox")
-        .label("Chat sessions")
+        .label("Chats")
         .w_full()
         .gap(2.0)
         .padding(8.0)
@@ -493,7 +493,7 @@ fn sessions_view(t: &Theme, a: &Assistant) -> El {
             row()
                 .w_full()
                 .justify_between()
-                .child(text("Conversations").font(ui::LABEL).color(t.text1))
+                .child(text("Chats").font(ui::LABEL).color(t.text1))
                 .child(text(ordered.len().to_string()).font(ui::SMALL).color(t.text3)),
         );
     for (i, s) in ordered.iter().enumerate() {
@@ -540,7 +540,7 @@ fn sessions_view(t: &Theme, a: &Assistant) -> El {
         }
         list = list.child(line);
     }
-    list.child(ui::button(t, "session-new", "+ New conversation", |app, _| {
+    list.child(ui::button(t, "session-new", "New chat", |app, _| {
         manage_sessions(app, |s, now| s.start(now));
         app.assistant.sessions_open = false;
     }))
@@ -639,6 +639,8 @@ fn dispatch(app: &mut App, shown: String, prompt: String, tx: &mut Tx) {
 fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<String>, tx: &mut Tx) {
     let readout = concept::wanted(&prompt).then(|| prompt.clone());
     let profile = app.writing.writing_profile.clone();
+    let document = app.editor.as_ref().map(|e| e.id.clone());
+    let query = prompt.clone();
     let Some((turn, draft, history)) = begin_turn(app, shown, prompt, tx) else { return };
     app.run(move |ctx| {
         let _ = ctx.ensure_sidecar();
@@ -659,6 +661,7 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
         ctx.rt.spawn(async move {
             let answered = async {
                 let provider = chat::resolve_provider(&pool).await?;
+                let profile = quill_core::workspace::guidance(&pool, document.as_deref(), &query, &profile).await;
                 let options =
                     ChatOptions { draft: Some(draft), writing_profile: Some(profile), task, ..Default::default() };
                 let payload = chat::chat_payload(provider, &history, options);
@@ -698,9 +701,11 @@ fn open_inspector(app: &mut App) {
         typed
     };
     let profile = app.writing.writing_profile.clone();
+    let document = app.editor.as_ref().map(|e| e.id.clone());
     app.dialog = crate::dialogs::Dialog::Prompt(Box::new(Inspect { prompt: prompt.clone(), state: Ok(None) }));
     app.run(move |ctx| {
         let _ = ctx.ensure_sidecar();
+        let profile = ctx.block(quill_core::workspace::guidance(&ctx.pool, document.as_deref(), &prompt, &profile));
         let got = ctx.block(chat::prompt_info(&prompt, "auto", "", &profile)).map_err(|e| e.to_string());
         Box::new(move |app: &mut App| {
             if let crate::dialogs::Dialog::Prompt(open) = &mut app.dialog
@@ -732,15 +737,13 @@ fn inspector_block(t: &Theme, key: &str, label: &str, meta: Option<String>, valu
 
 pub fn inspector_view(t: &Theme, inspect: &Inspect) -> El {
     let mut c = col().w_full().gap(12.0).child(
-        text("Read-only. These are the type rule and writing profile this request carries, plus the type it resolves to. Provider keys and the rendered system prompt are never included.")
+        text("The type rule and writing profile sent with this request, and the document type they resolve to. Provider keys and the full system prompt are not shown.")
             .font(ui::SMALL)
             .color(t.text3)
             .wrap(),
     );
     match &inspect.state {
-        Ok(None) => {
-            c = c.child(text("Reading the configuration…").key("prompt-loading").font(ui::SMALL).color(t.text3))
-        }
+        Ok(None) => c = c.child(text("Loading…").key("prompt-loading").font(ui::SMALL).color(t.text3)),
         Err(e) => c = c.child(text(e.clone()).key("prompt-error").role("alert").font(ui::SMALL).color(t.danger).wrap()),
         Ok(Some(data)) => {
             let field = |key: &str| data[key].as_str().map(str::trim).unwrap_or_default().to_string();
@@ -753,7 +756,11 @@ pub fn inspector_view(t: &Theme, inspect: &Inspect) -> El {
                     t,
                     "prompt-type",
                     "Document type",
-                    Some(if inferred.is_empty() { "explicit / kind".into() } else { format!("inferred: {inferred}") }),
+                    Some(if inferred.is_empty() {
+                        "set explicitly or by kind".into()
+                    } else {
+                        format!("inferred: {inferred}")
+                    }),
                     if doc_type.is_empty() { "auto".into() } else { doc_type },
                 ))
                 .child(inspector_block(
@@ -761,23 +768,18 @@ pub fn inspector_view(t: &Theme, inspect: &Inspect) -> El {
                     "prompt-rule",
                     "Type rule",
                     None,
-                    if rule.is_empty() { "No structural type rule applies to this request.".into() } else { rule },
+                    if rule.is_empty() { "No type rule applies.".into() } else { rule },
                 ))
                 .child(inspector_block(
                     t,
                     "prompt-profile",
                     "Writing profile",
                     Some(if source.is_empty() { "none".into() } else { source }),
-                    if profile.is_empty() { "No writing profile is applied to this request.".into() } else { profile },
+                    if profile.is_empty() { "No writing profile applies.".into() } else { profile },
                 ));
         }
     }
-    c.child(
-        row()
-            .w_full()
-            .justify_end()
-            .child(ui::button(t, "prompt-done", "Done", |app, _| app.dialog = crate::dialogs::Dialog::None)),
-    )
+    c
 }
 
 /// `askQuestions`: the same history, answered with a questionnaire instead of prose.
@@ -804,7 +806,7 @@ fn ask_questions(app: &mut App, shown: String, prompt: String, tx: &mut Tx) {
                     m.card = Some(interview::Card::new(questions));
                 }
                 Err(_) => {
-                    m.text = "I could not prepare the questions.".into();
+                    m.text = "Could not prepare the questions. Try sending the request again.".into();
                     m.error = true;
                 }
             }
@@ -1184,7 +1186,9 @@ fn thoughts(t: &Theme, i: usize, m: &Message) -> El {
             .expanded(open)
             .focusable(true)
             .gap(6.0)
-            .py(2.0)
+            .px(6.0)
+            .py(3.0)
+            .radius(4.0)
             .hover(t.hover)
             .focus_ring(2.0, 1.0, t.focus)
             .pressable_app(move |app: &mut App| {
@@ -1308,7 +1312,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     let a = &app.assistant;
     let k = Kit::neutral(app.theme.dark);
     let label = match (&a.provider, &a.provider_error) {
-        (None, Some(e)) => format!("Providers unavailable: {e}"),
+        (None, Some(e)) => format!("Could not load providers: {e}"),
         _ => trigger_label(a),
     };
     let open = a.picker.is_some();
@@ -1371,7 +1375,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     }
 
     let composer = TextArea::new(&a.composer)
-        .placeholder("Ask about this draft…")
+        .placeholder("Message the assistant")
         .label("Message the assistant")
         .auto_grow(2, 8)
         .on_edit(|app: &mut App| &mut app.assistant.composer)
@@ -1421,7 +1425,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
                         t,
                         "composer-mention",
                         None,
-                        "↑↓ choose · ↵ insert",
+                        "↑↓ to choose · ↵ to insert",
                         items,
                         *active,
                         pick_mention,
@@ -1482,7 +1486,10 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
                         })),
                 )
                 .child(
-                    text("Assistant sees the current draft · can make mistakes").font(ui::SMALL).color(t.text3).wrap(),
+                    text("The assistant can see this draft and can make mistakes.")
+                        .font(ui::SMALL)
+                        .color(t.text3)
+                        .wrap(),
                 ),
         )
 }

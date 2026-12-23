@@ -875,7 +875,8 @@ pub fn format_hidden(
 }
 
 /// `setMark('textStyle', { [field]: value })`: one field of each run's `textStyle` mark,
-/// the others (colour, font family, size) kept.
+/// the others (colour, font family, size) kept. A `null` value takes the field away
+/// (`unsetColor`), and a mark left with no field goes too (`removeEmptyTextStyle`).
 pub fn set_text_style(
     txn: &mut TransactionMut,
     fragment: &impl XmlFragment,
@@ -886,13 +887,18 @@ pub fn set_text_style(
 ) -> Outcome {
     format_runs(txn, fragment, segment, ranges, "textStyle", |current| {
         let mut style = current.and_then(Value::as_object).cloned().unwrap_or_default();
-        style.insert(field.to_string(), value.clone());
-        Value::Object(style)
+        if value.is_null() {
+            style.remove(field);
+        } else {
+            style.insert(field.to_string(), value.clone());
+        }
+        if style.is_empty() { Value::Null } else { Value::Object(style) }
     })
 }
 
 /// Sets an attribute of the paragraph or heading holding each of `lines` (TipTap's
-/// `textAlign`, say); code lines are skipped, as TextAlign's `types` skip code blocks.
+/// `textAlign`, say), or takes it away when `value` is `null`; code lines are skipped, as
+/// TextAlign's `types` skip code blocks.
 pub fn set_node_attr(
     txn: &mut TransactionMut,
     fragment: &impl XmlFragment,
@@ -904,7 +910,11 @@ pub fn set_node_attr(
     let mut target = segment.lines.clone();
     for &i in lines {
         if let Some(line) = target.get_mut(i).filter(|l| l.kind != Kind::Code) {
-            line.node_attrs.insert(key.to_string(), value.clone());
+            if value.is_null() {
+                line.node_attrs.remove(key);
+            } else {
+                line.node_attrs.insert(key.to_string(), value.clone());
+            }
         }
     }
     if target == segment.lines {
@@ -912,6 +922,64 @@ pub fn set_node_attr(
     }
     rebuild(txn, fragment, segment, &target);
     Outcome::Rebuilt
+}
+
+/// Replaces the characters of each range with `map`'s of them, one character for one
+/// (a change of case), every character keeping its marks. Inline atoms stay as they are.
+/// A `map` that changes the count of a range's characters leaves that range alone.
+pub fn map_chars(
+    txn: &mut TransactionMut,
+    fragment: &impl XmlFragment,
+    segment: &Segment,
+    ranges: &[(usize, Range<usize>)],
+    map: impl Fn(&str) -> String,
+) -> Outcome {
+    let mut target = segment.lines.clone();
+    for (line, chars) in ranges {
+        let Some(line) = target.get_mut(*line) else { continue };
+        let mut flat: Vec<(char, &AttrMap)> =
+            line.runs.iter().flat_map(|r| r.text.chars().map(move |c| (c, &r.attrs))).collect();
+        let end = chars.end.min(flat.len());
+        if chars.start >= end {
+            continue;
+        }
+        let picked: String = flat[chars.start..end].iter().map(|(c, _)| *c).collect();
+        let mapped: Vec<char> = map(&picked).chars().collect();
+        if mapped.len() != end - chars.start {
+            continue;
+        }
+        for (slot, new) in flat[chars.start..end].iter_mut().zip(mapped) {
+            if !slot.1.contains_key(ATOM) {
+                slot.0 = new;
+            }
+        }
+        let runs =
+            merge_runs(flat.iter().map(|(c, attrs)| Run { text: c.to_string(), attrs: (*attrs).clone() }).collect());
+        if runs != line.runs {
+            line.runs = runs;
+            line.loc = None;
+        }
+    }
+    if target == segment.lines {
+        return Outcome::Unchanged;
+    }
+    rebuild(txn, fragment, segment, &target);
+    Outcome::Rebuilt
+}
+
+/// The attributes of the character before character `chars` of `line` (the one typing
+/// there continues), of the first when `chars` is 0; none for an empty line.
+pub fn attrs_before(segment: &Segment, line: usize, chars: usize) -> AttrMap {
+    let at = chars.saturating_sub(1);
+    let mut seen = 0;
+    for run in segment.lines.get(line).map(|l| l.runs.as_slice()).unwrap_or_default() {
+        let n = run.text.chars().count();
+        if at < seen + n {
+            return run.attrs.clone();
+        }
+        seen += n;
+    }
+    AttrMap::new()
 }
 
 /// Replaces characters `chars` of one line with an inline atom, followed by a space when

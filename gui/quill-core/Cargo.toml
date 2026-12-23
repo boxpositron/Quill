@@ -3,7 +3,7 @@ name = "quill-core"
 version = "0.35.8"
 description = "Quill's persistence, credentials, export, import and provider core, shared by the Tauri and native apps"
 authors = ["Quill"]
-license = "MIT"
+license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.88"
 

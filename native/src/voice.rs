@@ -72,7 +72,7 @@ pub fn start(app: &mut App) {
     app.voice.state = match spawn_recorder(&app.voice.recorders, &path) {
         Some(child) => State::Recording { child, path },
         None => State::Error(
-            "No audio recorder was found. kahku records with PipeWire (pw-record), PulseAudio (parecord) or ALSA (arecord).".into(),
+            "No audio recorder was found. Install PipeWire (pw-record), PulseAudio (parecord) or ALSA (arecord) to record.".into(),
         ),
     };
 }
@@ -97,7 +97,9 @@ pub fn stop(app: &mut App) {
         let heard = if bytes.len() <= 44 {
             Err("No audio was captured.".to_string())
         } else if let Err(reason) = ctx.ensure_sidecar() {
-            Err(format!("the local writing service could not start, so the voice note was not transcribed: {reason}"))
+            Err(format!(
+                "Could not transcribe the voice note because the local writing service did not start: {reason}"
+            ))
         } else {
             ctx.block(chat::transcribe(&ctx.pool, &BASE64.encode(&bytes), "audio/wav", "quill-voice.wav"))
                 .map(|v| v["text"].as_str().unwrap_or_default().trim().to_string())

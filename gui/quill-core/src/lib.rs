@@ -6,8 +6,10 @@
 //! two front ends share one source of truth for every stored byte.
 
 pub mod account;
+pub mod backup;
 pub mod chat;
 pub mod cli_tools;
+pub mod collab;
 pub mod connectors_dropbox;
 pub mod connectors_orcid;
 pub mod connectors_zotero;
@@ -25,4 +27,6 @@ pub mod providers;
 pub mod secrets;
 pub mod settings;
 pub mod sidecar;
+pub mod style;
+pub mod workspace;
 pub mod ydoc;

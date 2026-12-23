@@ -1,5 +1,6 @@
 #[macro_use]
 mod i18n;
+mod agents;
 mod app;
 #[cfg(test)]
 mod app_tests;
@@ -7,7 +8,13 @@ mod assistant;
 mod attachments;
 mod backend;
 mod backgrounds;
+mod backup;
+mod board;
+mod brands;
+mod cards;
 mod chats;
+mod collab;
+mod collect;
 mod comments;
 mod concept;
 mod connectors;
@@ -17,20 +24,32 @@ mod dialogs;
 mod doc;
 mod editor;
 mod fonts;
+mod forms;
+mod guided;
 mod icons;
 mod images;
 mod import;
 mod interview;
+mod layout;
 mod library;
 mod local;
+mod maps;
 mod math;
+mod mcp;
 mod mention;
 mod onboarding;
 mod orb;
+#[cfg(test)]
+mod overflow_tests;
+mod preview;
 mod profile;
+mod provider_setup;
 mod readonly;
 mod reveal;
 mod settings;
+mod source;
+mod styles;
+mod tags;
 mod theme;
 mod theme_editor;
 mod transfer;
@@ -47,9 +66,10 @@ use rune::AppSpec;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     updates::handle_cli(&args);
+    mcp::handle_cli(&args);
     let saved = backend::data_dir(&args).ok().and_then(|dir| window_state::load(&dir));
     let spec = AppSpec {
-        min_size: Some((900.0, 600.0)),
+        min_size: Some((600.0, 520.0)),
         fonts: fonts::FONTS,
         families: (fonts::SANS, fonts::MONO),
         setup: Some(app::setup),

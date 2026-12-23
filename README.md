@@ -1,289 +1,193 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/quill-inverse.svg">
-    <img src="brand/logo/quill-color.svg" alt="Quill" width="230">
+    <source media="(prefers-color-scheme: dark)" srcset="web/public/assets/brand/kahku-horizontal-inverse.svg">
+    <img src="gui/public/brand/kahku-horizontal-color.svg" alt="kahku" width="260">
   </picture>
 </p>
 
-<h1 align="center">Quill</h1>
-
 <p align="center">
-  A desktop editor for long-form writing, with AI inside the text instead of in a separate chat window.
+  A desktop editor for long-form writing, with the AI assistant inside the text instead of in a separate chat window.
 </p>
 
 <p align="center">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1A1A1A">
-  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-1A1A1A">
-  <img alt="React 18" src="https://img.shields.io/badge/React-18-1A1A1A">
-  <img alt="Local-first" src="https://img.shields.io/badge/local--first-yes-1A1A1A">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-1A1A1A"></a>
+  <a href="https://github.com/mars-shal/Quill/actions/workflows/native.yml"><img alt="Native build" src="https://github.com/mars-shal/Quill/actions/workflows/native.yml/badge.svg"></a>
+  <a href="https://github.com/mars-shal/Quill/actions/workflows/linux.yml"><img alt="Linux build" src="https://github.com/mars-shal/Quill/actions/workflows/linux.yml/badge.svg"></a>
+  <a href="https://github.com/mars-shal/Quill/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/mars-shal/Quill/actions/workflows/windows.yml/badge.svg"></a>
+  <img alt="Platforms: Linux, macOS, Windows" src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-1A1A1A">
 </p>
 
----
+<p align="center">
+  <img src="docs/media/editor-light.png" alt="The kahku editor open on a draft called Field Notes on Tidal Light, with the section outline on the left and the assistant on the right" width="900">
+</p>
 
-## Why Quill
+## Why kahku
 
-Most writing tools split the page and the assistant into two worlds. Quill keeps
-them together: the library is a shelf, the editor is a page, and the assistant
-can read the draft you have open. Everything is stored locally, and the app is
-still a perfectly good offline editor when no model is connected.
+Most writing tools keep the page and the assistant in two places. You copy a
+paragraph out, paste an answer back and lose your place. kahku puts the
+assistant next to the draft it is helping with: it reads the document you have
+open, and you decide what goes back into the page.
 
-## What is in it
+Your documents stay on your machine, and the editor works fine offline when no
+model is connected. You choose the model: a local one such as Ollama, or a
+hosted provider with your own key.
 
-- **A real library.** Documents live on a shelf, with collections, status
-  filters, grid/list views, word counts and designed empty states.
-- **A focused editor.** Tiptap/ProseMirror with headings, lists, quotes,
-  highlights, images, formulas, tables and per-selection typography.
-- **Editable tables.** Add or remove rows and columns, resize columns, and
-  reshape an existing table from the toolbar.
-- **An assistant that sees the draft.** Per-document conversations, streaming
-  stages, attachments read as text, and optional write-back into the page.
-- **Themes with taste.** Light, Paper and Dark built in, plus curated presets
-  including Catppuccin Latte/Mocha, Nord, Dracula, Tokyo Night, Gruvbox, Rose
-  Pine and Everforest. The picker groups them by light and dark.
-- **Local-first storage.** SQLite, Yjs documents, settings and credentials stay
-  on the machine. Export to Markdown, HTML, PDF, DOCX and EPUB.
-- **Small details.** A skeleton shelf that decodes in through
-  [`ascii-reveal`](https://github.com/mars-shal/ascii-reveal), a branded
-  onboarding card, a real 404, and reduced-motion support throughout.
-- **Natural-voice review.** The originality report includes a craft signal for
-  flat rhythm, repeated openings, stock transitions and uniform paragraphs. It
-  is a readability report, not an authorship probability or a detector score.
-  Pipeline runs write it beside the draft as `output/<session>.style.md`.
+## Features
 
-## A look at the shelf
+- **Library.** Documents sit in a shelf with labels, status filters, search, grid and list views. Every page that starts empty says what it is for and offers its one next step.
+- **Editor.** Headings, lists, quotes, tables, images, formulas, a document outline, and Editing, Suggesting and Viewing modes, with a toolbar grouped like Word's: font colour and highlight palettes, superscript and subscript, change case, alignment, line spacing, indent and a format painter.
+- **Markdown.** Edit any document as Markdown, or keep it in step with a `.md` file on disk.
+- **Boards and mind maps.** Each document has a board of cards with notes, links, colours and pictures, and mind maps lay ideas out around a central thought.
+- **Links and knowledge.** Save references and notes, sources and quotes, per document or shared, and the assistant draws on them as it writes.
+- **Assistant.** Per-document conversations that see the current draft, accept attachments and voice notes, write in your own writing style and can write back into the page.
+- **Agents and collaboration.** A built-in MCP server lets outside agents read and edit your library. When one edits the open document you see its cursor, its changes as they land, and a word-by-word review to keep or undo them.
+- **Any provider.** Local CLIs and servers such as Ollama, or hosted keys for OpenAI, Groq, OpenRouter, Puter, DeepSeek and Mistral, each set up step by step. Keys are kept in the operating system's credential store.
+- **Connectors.** Zotero, ORCID and Dropbox.
+- **Version history, comments and suggestions.**
+- **Local-first storage.** SQLite and Yjs, with export to PDF, EPUB, DOCX, HTML and Markdown, and whole-library backups you can restore.
+- **Long-form generation.** An optional Python pipeline researches sources, plans sections, writes a draft and audits its claims and citations.
+- **Themes.** Light, dark or system, with curated presets (Paper, Sepia, Nord, Dracula, Catppuccin, Rose Pine and more) and your own themes, made with a live preview.
 
-![Quill on the web](brand/mockups/quill-website.png)
+The native app adds five interface languages, including right-to-left Arabic, and works down to a 600-point window.
 
-More of the brand kit lives in [`brand/`](brand/).
+<p align="center">
+  <img src="docs/media/library-light.png" alt="The kahku library showing six documents as cards" width="440">
+  <img src="docs/media/settings-appearance-dark.png" alt="Settings, Appearance page in dark mode with the dark theme list" width="440">
+</p>
 
-## Stack
+<p align="center">
+  <img src="docs/media/board-light.png" alt="A document's board with Ideas, Research and Drafting columns of cards with pictures, notes and links" width="440">
+  <img src="docs/media/mind-map-light.png" alt="A mind map with a central idea, coloured branches and ideas with pictures" width="440">
+</p>
 
-| Layer | Technology |
-| --- | --- |
-| Desktop shell | Tauri 2; a native [Rune](https://github.com/anomalyco/rune) app in `native/` beside it |
-| UI | React 18, Vite, Tailwind bridge |
-| Editor | Tiptap 3 / ProseMirror |
-| Collaboration state | Yjs |
-| Storage | SQLite via the Rust core |
-| Export | Rust renderer for PDF/EPUB/DOCX, Tiptap Markdown for `.md` |
-| Assistant | Provider-agnostic chat layer with local and hosted models |
+<p align="center">
+  <img src="docs/media/editor-colours-light.png" alt="The editor's font colour palette open over the toolbar, with theme colours, standard colours and a hex field" width="440">
+  <img src="docs/media/provider-setup-light.png" alt="The guided setup for Groq, on its Connect step, with a link to the key page and a field for the key" width="440">
+</p>
 
-## Getting started
+## Download
 
-The native app has its own instructions in [`native/README.md`](native/README.md).
+Builds are published on [GitHub Releases](https://github.com/mars-shal/Quill/releases)
+by the CI workflows on every push to `main`. They are numbered by CI run, not
+versioned, and there is no stable release yet.
 
-Requirements:
+| App | Release tags | Packages |
+| --- | --- | --- |
+| Native (Rune) | `native-build-<run>`, `native-latest` | Linux AppImage and `.deb`; macOS (Apple Silicon) `.dmg`; Windows `.zip` |
+| Tauri | `linux-build-<run>`, `windows-build-<run>` | Linux AppImage, `.deb` and `.rpm`; Windows `.msi` and `.exe` installer |
 
-- Node.js 20+ and npm
-- Rust 1.88+ ([rustup](https://rustup.rs))
-- [uv](https://docs.astral.sh/uv/) for the Python pipeline sidecar
-- Linux only: `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`,
-  `librsvg2-dev`
+The Tauri app has no macOS build in CI. Automatic updates in the native app
+turn on only when the maintainers have configured the signing keys described in
+[`native/README.md`](native/README.md). Local builds never check for updates.
+
+To build from source, follow the next section.
+
+## Quick start
+
+You need Node.js 20+, [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/).
+Linux also needs a few system libraries, listed in [`docs/development.md`](docs/development.md).
+
+**Tauri app** (React frontend, Rust 1.88+):
 
 ```bash
-uv sync                  # Python 3.14 + pipeline dependencies
+uv sync                  # Python 3.14 and the pipeline dependencies
 cd gui
 npm install
 npm run tauri:dev
 ```
 
-That starts Vite, compiles the Rust core and opens the Quill window. For a
-browser-only preview:
+**Native app** (drawn with Rune, Rust 1.99.1):
 
 ```bash
-cd gui
-npm run dev
+bash native/scripts/vendor-rune.sh                      # fetch Rune once
+cd native
+QUILL_DATA_DIR=/tmp/quill-try RUSTUP_TOOLCHAIN=1.99.1 cargo run -- --seed-demo
 ```
 
-Useful commands:
+The second command opens a throwaway library with sample documents. Leave out
+`QUILL_DATA_DIR` and `--seed-demo` to open your real library.
 
-```bash
-npm run build            # production frontend build
-npm run sidecar:build    # package the Python pipeline as a sidecar binary
-npm run build:desktop    # frontend + sidecar, the packaged-build path
-npm test                 # unit + mocked + real-motion JS suites
-npm run check:contrast   # theme and cover contrast gate
-npm run check:rust       # rustfmt, clippy and cargo tests
-npm run tauri:build      # platform installers, sidecar included
-```
+**Python sidecar.** The assistant and the long-form pipeline run behind
+`api.py`. Packaged builds bundle it, and the desktop apps start it when they
+need it. To build it yourself, run `npm run sidecar:build` in `gui/`.
 
-## The sidecar
+[`docs/development.md`](docs/development.md) has every command, the sidecar and
+search setup, Docker, generation metrics and the verification checks.
 
-The assistant and the long-form pipeline run behind `api.py`. Packaged builds
-carry it as a PyInstaller sidecar (`quill-sidecar-<target-triple>`) through
-Tauri's `externalBin`; the Rust supervisor starts it with the app's data
-directory as its workspace. Chat starts it on first use if it is not already
-answering, so the assistant does not silently fall through to the direct
-provider. Embeddings run locally through `fastembed`/ONNX,
-using the same `all-MiniLM-L6-v2` model as before. The model is fetched once
-into the app-data `fastembed` cache, then all inference stays on the machine.
+## Architecture
 
-## Running it on another machine
+Two desktop apps share one Rust backend and one SQLite database, so a document
+written in either opens in the other.
 
-Quill is a desktop app plus two optional services, and only the first of those
-travels inside the AppImage. Knowing which is which is the difference between a
-five-minute first run and a support thread.
-
-| Layer | Ships with the app | Where it lives |
-| --- | --- | --- |
-| App, Python sidecar, SearXNG server | yes | inside the AppImage |
-| Documents, settings, keys | no | per-user app-data directory |
-| Convex (telemetry) | yes (official builds) | URL and write token baked in; overridable by env |
-
-**First run, in order:**
-
-1. Open Quill. The Rust supervisor starts the bundled pipeline sidecar on a
-   loopback port and waits for `/health`; nothing has to be started by hand.
-2. Connect a provider in onboarding, or enter an API key on
-   **Settings → Assistant**. A local model or a CLI tool needs no key at all.
-3. Search needs no setup. If nothing answers on `127.0.0.1:8080`, Quill starts
-   its bundled SearXNG (`quill-searxng`, an unmodified upstream build) and points
-   the pipeline at it. The settings file that enables `format=json` is written
-   into the app-data directory on demand.
-4. **Settings → System** reports the three pieces separately: the writing
-   service, the search backend, and the generation ledger. Each row says what is
-   wrong and offers the one action that fixes it — restart the service, re-probe
-   search, or point at where the ledger is written.
-5. Official builds report to Convex with no setup: the deployment URL is
-   compiled in and the write token is injected at build time from a CI secret.
-   Development runs can set `QUILL_CONVEX_URL` and `QUILL_CONVEX_TOKEN`; without
-   them, every run still records to `generations.jsonl` locally.
-
-Docker is still supported, as a fallback rather than a requirement: a machine
-without the bundled binary but with Docker gets the old `quill-searxng`
-container, started or created on demand. With neither, research falls back to
-the DuckDuckGo and Bing scrapers and the rest of the app is unaffected.
-
-Nothing machine-specific is baked into the build: keys live in the OS credential
-store, the workspace is under the user's app-data directory, and the search
-server is built from a pinned upstream commit. The AppImage itself is the same
-file everywhere.
-
-For a shared or headless install, use the Compose stack instead — it runs the
-sidecar and SearXNG together with restart policies, and the desktop app can drive
-it through `QUILL_API_URL`:
-
-```bash
-cp .env.example .env        # provider key + optional telemetry
-docker compose up --build
-```
-
-## Generation metrics
-
-Every long-form `WRITE` records one metadata row in
-`output-api/generations.jsonl`. It answers what ran, on which model, how long
-each stage took, what evidence it had, and how much it produced. The prompt is
-never copied into the ledger: the record stores its SHA-256 hash and length, and
-only includes a 280-character preview when `QUILL_TELEMETRY_PROMPT=1`.
-
-The same record is POSTed to the Convex HTTP action in
-[`convex/http.ts`](convex/http.ts) and is queryable in the dashboard. Official
-builds carry the production URL and a write token injected from the
-`QUILL_CONVEX_TOKEN` CI secret; development runs fall back to
-`build/convex_token.txt` (gitignored) or the two environment variables. See
-[`convex/README.md`](convex/README.md) for the deployment. Without a token the
-ledger stays local; a failed Convex POST is logged and never fails the
-generation.
-
-A real run (2026-11-23, the distributed student-records book):
-
-| Metric | Value |
+| Layer | Technology |
 | --- | --- |
-| Research | **15m 27s** |
-| Writing (10 sections) | **2m 33s** |
-| End-to-end | **26m 48s** |
-| Corpus | **103,378 chars** |
-| Sources | **32 retrieved, 21 relevant** |
-| Research quality | **0.599** |
-| Output | **2,527 words / 17,237 chars** |
-| Writing model | `opencode-go/gpt-5.6-luna` |
-
-The first pass used `opencode/big-pickle`, which took about 2m49s for the first
-217-word section; with a 32-section plan that was roughly 90 minutes. It was
-stopped after that section and its completed research corpus was reused for the
-10-section run above. The end-to-end figure includes the aborted pass and the
-model switch; the final writing pass itself was 2m33s.
-
-## Verification
-
-Long-form runs are checked after (and partly during) generation; everything here
-is advisory unless noted, so a doubtful claim or citation is flagged, never
-silently rewritten or dropped.
-
-- **Claim audit.** Each sentence-level claim is matched against the research
-  corpus and labelled `consensus` (several sources agree), `single-source`,
-  `unsupported` or `contradicted`. It is flag-only: the report keeps the
-  original prose and shows the verdicts alongside it. `QUILL_CLAIM_JUDGE=1`
-  adds a model pass (supported / partial / contradicted / not-found) on top of
-  the lexical match.
-- **Citation and reference quality.** Report, thesis and paper drafts get a
-  References section built from the deduplicated research sources, preferring
-  DOI-bearing and full-text sources and collapsing mirrors. The body cites the
-  same numbered list, so an inline citation points at an entry that exists;
-  citations pointing at a number the list does not carry are reported. DOI
-  entries are resolved through Crossref and OpenAlex (work, authors,
-  institutions); URL-only entries are matched by title and reported as
-  probable, separately from resolved DOIs. Both carry the OpenAlex retraction
-  flag and the journal's `2yr_mean_citedness` as an influence signal.
-  `QUILL_CITATION_CHECK=1` enables the check for every report type; thesis and
-  paper runs always run it.
-- **Thinking, not just output.** The library exposes a thought-process trace,
-  a prompt inspector for the exact prompt sent to each stage, and a concept
-  card summarising what the run understood the brief to be.
-- **Structure validation.** Before writing, the planned report skeleton is
-  validated (required sections present, ordering and depth sane) so a
-  malformed plan fails early instead of producing a padded document. The plan
-  is also told which top-level headings the document type requires, so the
-  draft is built to that shape rather than checked against it afterwards.
-  After writing, the draft is checked against the same schema; a missing
-  section is recorded in the write gate and shown in the trace, never filled
-  with invented prose.
-- **Research floor.** `QUILL_MIN_PDF_SOURCES` (default `6`) sets how many PDF
-  sources research tries to fetch; `QUILL_DORK=0` turns off the dork-style
-  query expansion used to reach primary documents.
-
-OCR (used for scanned PDFs) is not installed by default. It lives in the
-optional `ocr` extra:
-
-```bash
-uv sync --extra ocr      # rapidocr, pypdfium2, pytesseract
-```
-
-The OCR tests skip themselves when no backend is installed, so the suite stays
-green on a bare checkout.
-
-## Repository map
+| Tauri app | Tauri 2, React 18, Vite, Tailwind |
+| Native app | [Rune](https://github.com/anomalyco/rune), pinned and patched by `native/scripts/vendor-rune.sh` |
+| Editor | Tiptap 3 and ProseMirror, bound to a Yjs document |
+| Storage | SQLite through `gui/quill-core`, with an append-only Yjs update log |
+| Export | A Rust renderer for PDF, EPUB, DOCX and HTML; Markdown through Tiptap |
+| Long-form pipeline | Python 3.14 behind `api.py`, packaged with PyInstaller |
+| Search | A bundled [SearXNG](https://github.com/searxng/searxng) |
+| Marketing site | Vue 3 and Vite |
 
 ```text
-gui/                 Tauri app (React frontend + Rust core)
-  src/               library, editor, assistant, settings, themes
-  src-tauri/         commands, SQLite, Yjs store, export, migrations
-  quill-core/        the Rust backend both desktop apps share
-  tests/             JS suites and shared DOM harness
-native/              native desktop app drawn with Rune, with signed auto-updates
-brand/               brand book, logo kit, mockups and the palette of record
+gui/                 Tauri app
+  src/               React frontend: library, editor, assistant, settings, themes
+  src-tauri/         Tauri commands and SQLite migrations
+  quill-core/        Rust backend shared by both desktop apps
+  tests/             JS suites
+native/              Native app drawn with Rune, with signed auto-updates
+  locales/           Interface languages
+web/                 Marketing site
 components/          Python long-form generation pipeline
-api.py               HTTP/SSE wrapper around the pipeline
+api.py               HTTP and SSE wrapper around the pipeline
 main.py              CLI entry point for a generated thesis run
+convex/              Generation metrics endpoint
+brand/               Brand book, logo kit and mockups
+docs/                Developer docs and launch media
 ```
 
-The Python pipeline is the long-form generation service the desktop app can
-drive; it is optional for everyday writing. See `gui/README.md` for the full
-architecture and data locations.
+[`gui/README.md`](gui/README.md) covers the Tauri app's export pipeline and data
+model. [`native/docs/parity.md`](native/docs/parity.md) tracks the native app
+against it.
 
-## Brand
+## Roadmap
 
-The mark, wordmark and palette are documented in [`brand/README.md`](brand/README.md).
-Runtime copies live in [`gui/public/brand/`](gui/public/brand/).
+Open work for the Tauri app is tracked in [`gui/TODO.md`](gui/TODO.md), and the
+native app's gaps are in [`native/docs/parity.md`](native/docs/parity.md).
+Feature ideas go in [issues](https://github.com/mars-shal/Quill/issues).
+
+## Contributing
+
+Bug reports, fixes and new interface languages are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and the pull request
+checklist, and follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Community and support
+
+Questions and bug reports go to [GitHub Issues](https://github.com/mars-shal/Quill/issues).
+[SUPPORT.md](SUPPORT.md) says which place fits which question.
+
+## Security
+
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+Please don't open a public issue for them.
 
 ## License
 
-[MIT](LICENSE) © 2026 Quill contributors.
+[Apache-2.0](LICENSE), copyright 2026 kahku contributors. kahku began as a fork
+of Quill, whose code stays under its [MIT licence](LICENSE-MIT); [`NOTICE`](NOTICE)
+has the details. Packaged builds also bundle SearXNG under AGPL-3.0-or-later; see
+[`docs/development.md`](docs/development.md#third-party-licenses).
 
-Packaged builds also carry **[SearXNG](https://github.com/searxng/searxng)**, the
-search backend, under **AGPL-3.0-or-later**. It is bundled unmodified: Quill only
-starts it and writes its settings file. The exact upstream commit and the SHA-256
-of the source archive are pinned in
-[`gui/scripts/build-searxng.py`](gui/scripts/build-searxng.py), which is the
-corresponding-source reference for any binary built from it; the settings Quill
-writes at run time are in `gui/src-tauri/src/search.rs`.
+## Acknowledgements
+
+kahku stands on a lot of open-source work, including
+[Tauri](https://tauri.app), [Rune](https://github.com/anomalyco/rune),
+[Tiptap](https://tiptap.dev) and [ProseMirror](https://prosemirror.net),
+[Yjs](https://yjs.dev), [React](https://react.dev), [Vite](https://vitejs.dev),
+[SQLite](https://sqlite.org), [SearXNG](https://github.com/searxng/searxng),
+[fastembed](https://github.com/qdrant/fastembed) and
+[PyInstaller](https://pyinstaller.org). The interface uses
+[Inter](https://rsms.me/inter/), [DM Mono](https://fonts.google.com/specimen/DM+Mono)
+and [Funnel Display](https://fonts.google.com/specimen/Funnel+Display).

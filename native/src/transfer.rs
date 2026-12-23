@@ -28,8 +28,11 @@ pub fn import_path(app: &mut App, path: String, tx: &mut Tx) {
     tx.instant();
     app.run(move |_| {
         let read = read_text_file(&path).map_err(|e| e.to_string());
+        let markdown = std::path::Path::new(&path)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"));
         Box::new(move |app: &mut App| match read.map(|file| import::to_document(&file)) {
-            Ok(doc) => app.create(doc),
+            Ok(doc) => app.create_with_file(doc, markdown.then_some(path)),
             Err(e) => app.toast(format!("The file could not be read: {e}"), true),
         })
     });

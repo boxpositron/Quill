@@ -164,9 +164,20 @@ fn texture(app: &App) -> Option<(rune::Pixels, [f32; 2])> {
 /// The page with its texture behind it: the tile on a wrapper, and the veil of
 /// `--main` at `1 - wash` on the page itself, so the words sit on the veil.
 pub fn behind_page(app: &App, page: El) -> El {
+    textured(app, page, "page-texture", Some(720.0))
+}
+
+/// `page` over the paper texture under the key `key`, as wide as `max` at most: the tile on a
+/// wrapper and the veil of `--main` at `1 - wash` on the page itself, so the words sit on
+/// the veil. The page as it is when there is no texture.
+pub fn textured(app: &App, page: El, key: &str, max: Option<f32>) -> El {
     let Some((pixels, tile)) = texture(app) else { return page };
     let veil = app.theme.main.alpha((1.0 - app.writing.wash(app.theme.dark)) as f32);
-    col().key("page-texture").w_full().max_w(720.0).pixels_tile(&pixels, tile).child(page.fill(veil))
+    let mut wrapper = col().key(key.to_string()).w_full().pixels_tile(&pixels, tile);
+    if let Some(max) = max {
+        wrapper = wrapper.max_w(max);
+    }
+    wrapper.child(page.fill(veil))
 }
 
 /// `SAMPLE_SIZE`: the side of the square an image is reduced to before it is measured.
@@ -359,21 +370,27 @@ pub fn surface(app: &App, colour: rune::Color) -> rune::Color {
 /// The app over its wallpaper: the picture covering the window, the dim over it
 /// (more of it while Settings is open), then the panels.
 pub fn behind_app(app: &App, body: El) -> El {
+    over_wallpaper(app, body, "wallpaper", if app.settings.open { SETTINGS_DIM_BOOST } else { 0.0 })
+}
+
+/// `body` over the wallpaper under the key `key`: the picture covering it, the reader's dim
+/// plus `boost` over that, then the panels. The body as it is when no wallpaper shows.
+pub fn over_wallpaper(app: &App, body: El, key: &str, boost: f32) -> El {
     if wallpaper_shown(app).is_none() {
         return body;
     }
     let crate::images::Picture::Shown(pixels, _) = app.images.get(app.writing.wallpaper.trim()) else { return body };
-    let dim = app.writing.scrim.clamp(0, 100) as f32 / 100.0 + if app.settings.open { SETTINGS_DIM_BOOST } else { 0.0 };
-    let mut over = col().key("wallpaper-dim").w_full().h_full();
+    let dim = app.writing.scrim.clamp(0, 100) as f32 / 100.0 + boost;
+    let mut over = col().key(format!("{key}-dim")).w_full().h_full();
     if dim > 0.0 {
         over = over.fill(rune::Color::BLACK.alpha(dim.min(1.0)));
     }
     col()
-        .key("wallpaper")
+        .key(key.to_string())
         .w_full()
         .h_full()
         .child(
-            el().key("wallpaper-picture")
+            el().key(format!("{key}-picture"))
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
@@ -488,7 +505,7 @@ fn chip(
     pick: impl Fn(&mut App, &mut rune::Tx) + 'static,
 ) -> El {
     let t = &app.theme;
-    let mut swatch = el().w_full().h(44.0).radius(4.0).fill(t.text1).a11y_hidden();
+    let mut swatch = el().w_full().h(44.0).radius(4.0).fill(t.main).border(1.0, t.border).a11y_hidden();
     if let Some((pixels, tile)) = &preview {
         swatch = swatch.pixels_tile(pixels, *tile);
     }
@@ -505,9 +522,11 @@ fn chip(
         .border(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border })
         .hover(t.hover)
         .focus_ring(2.0, 1.0, t.focus)
+        .press_scale(0.97)
         .pressable(pick)
         .child(swatch)
-        .child(text(name).font(ui::LABEL).color(t.text1).a11y_hidden());
+        .child(text(name).font(ui::LABEL).color(t.text1).a11y_hidden())
+        .child(ui::check_badge(t, on).absolute(78.0, 14.0));
     if let Some(hint) = hint {
         chip = chip.child(text(hint).font(ui::SMALL).color(t.text3).wrap().a11y_hidden());
     }

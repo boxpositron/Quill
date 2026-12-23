@@ -141,26 +141,59 @@ fn block_attrs(attrs: &[(String, String)]) -> Option<Map<String, Value>> {
     Some(out)
 }
 
+/// A colour as TipTap's Color and Highlight keep it: `#rgb` or `#rrggbb`. Named colours and
+/// `rgb()` are refused rather than guessed at.
+fn hex_colour(v: &str) -> bool {
+    v.strip_prefix('#').is_some_and(|h| matches!(h.len(), 3 | 6) && h.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
 /// TextStyle's mark on a `span[style]`: font family, size and letter spacing, read as
-/// TipTap reads them (`""` for a family or size the span does not set). A colour is
-/// refused, since no extension keeps it.
+/// TipTap reads them (`""` for a family or size the span does not set), and Color's
+/// `color` when the span sets a hex one.
 fn text_style(attrs: &[(String, String)]) -> Option<Value> {
-    let (mut family, mut size, mut spacing) = (String::new(), String::new(), Value::Null);
+    let (mut family, mut size, mut spacing, mut color) = (String::new(), String::new(), Value::Null, None);
     for (prop, v) in style_of(attrs)? {
         match prop.as_str() {
             "font-family" if !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => family = v,
             "font-size" if plain_length(&v) => size = v,
             "letter-spacing" if plain_length(&v) => spacing = json!(v),
+            "color" if hex_colour(&v) => color = Some(v),
             _ => return None,
         }
     }
-    Some(json!({"type": "textStyle", "attrs": {"fontFamily": family, "fontSize": size, "letterSpacing": spacing}}))
+    let mut style = json!({"fontFamily": family, "fontSize": size, "letterSpacing": spacing});
+    if let Some(color) = color {
+        style["color"] = json!(color);
+    }
+    Some(json!({"type": "textStyle", "attrs": style}))
+}
+
+/// Highlight's mark on a `mark` with a colour, as its `multicolor` option writes it:
+/// `data-color` and the matching background. Any other attribute is refused.
+fn highlight(attrs: &[(String, String)]) -> Option<Value> {
+    let (mut color, mut style) = (None, None);
+    for (name, v) in attrs {
+        match name.as_str() {
+            "data-color" if hex_colour(v) => color = Some(v.as_str()),
+            "style" => style = Some(v.as_str()),
+            _ => return None,
+        }
+    }
+    let color = color?;
+    let expected = format!("background-color: {color}; color: inherit");
+    if style.is_some_and(|s| s.trim().trim_end_matches(';') != expected) {
+        return None;
+    }
+    Some(json!({"type": "highlight", "attrs": {"color": color}}))
 }
 
 fn mark_for(tag: &str, attrs: &[(String, String)]) -> Option<Option<Value>> {
     let simple = |name: &str| (attrs.is_empty()).then(|| Some(json!({"type": name})));
     match tag {
-        "mark" => simple("highlight"),
+        "mark" if attrs.is_empty() => simple("highlight"),
+        "mark" => highlight(attrs).map(Some),
+        "sup" => simple("superscript"),
+        "sub" => simple("subscript"),
         "span" if attrs.iter().any(|(n, _)| n == "style") => text_style(attrs).map(Some),
         "strong" | "b" => simple("bold"),
         "em" | "i" => simple("italic"),
@@ -686,10 +719,13 @@ mod tests {
     fn anything_it_cannot_map_exactly_is_refused() {
         assert_eq!(to_prosemirror("<p style=\"color:red\">x</p>"), None);
         // TipTap would seed these, but losing something: a heading below level 3, a
-        // highlight's colour, a text colour.
+        // colour that is not hex, a highlight whose background is not its colour.
         assert_eq!(to_prosemirror("<h4>x</h4>"), None);
-        assert_eq!(to_prosemirror("<p><mark data-color=\"#fde68a\">x</mark></p>"), None);
-        assert_eq!(to_prosemirror("<p><span style=\"color: #dc2626\">x</span></p>"), None);
+        assert_eq!(
+            to_prosemirror("<p><mark data-color=\"#fde68a\" style=\"background-color: red\">x</mark></p>"),
+            None
+        );
+        assert_eq!(to_prosemirror("<p><span style=\"color: red\">x</span></p>"), None);
         assert_eq!(to_prosemirror("<p style=\"text-align: start\">x</p>"), None);
         assert_eq!(to_prosemirror("<p><span style=\"font-family: 'Times New Roman'\">x</span></p>"), None);
         assert_eq!(to_prosemirror("<table><tr><td style=\"width:4em\">x</td></tr></table>"), None);

@@ -3,7 +3,7 @@ name = "quill"
 version = "0.35.8"
 description = "kahku — a desktop editor for long-form writing with built-in AI"
 authors = ["kahku"]
-license = "MIT"
+license = "Apache-2.0"
 edition = "2021"
 # Export dependencies (printpdf, zip via docx-rs) require 1.88. Tauri v2 has no
 # requirement to stay on the 1.77 baseline.

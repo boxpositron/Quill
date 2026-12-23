@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in kahku doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For security problems, don't use this form. Follow SECURITY.md instead.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      options:
+        - Native (Rune)
+        - Tauri
+        - Both
+        - Python pipeline
+        - Marketing site
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Build or version
+      description: The release tag (for example native-build-12), or the commit if you built from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a document
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove API keys and personal text first.

@@ -9,18 +9,19 @@ use serde_json::{Value, json};
 use crate::app::{self, App, Screen};
 use crate::editor::Body;
 
-struct Harness {
-    rt: Runtime<App>,
+pub(crate) struct Harness {
+    pub(crate) rt: Runtime<App>,
     woken: Receiver<()>,
     clock: f64,
 }
 
 impl Harness {
-    fn new(dir: &std::path::Path, seed: bool) -> Harness {
+    pub(crate) fn new(dir: &std::path::Path, seed: bool) -> Harness {
+        quill_core::secrets::use_memory_store();
         Self::with(App::open(Ok(dir.to_path_buf()), seed, false))
     }
 
-    fn first_launch(dir: &std::path::Path) -> Harness {
+    pub(crate) fn first_launch(dir: &std::path::Path) -> Harness {
         let app = App::open(Ok(dir.to_path_buf()), false, false);
         let open = app.onboarding.open;
         let mut h = Self::with(app);
@@ -30,7 +31,7 @@ impl Harness {
 
     /// The app as `main` builds its window, with panic recovery and the crash page, over
     /// `dir`'s data: the runtime from `App::headless_runtime`.
-    fn recovering(dir: &std::path::Path) -> Harness {
+    pub(crate) fn recovering(dir: &std::path::Path) -> Harness {
         let dir = dir.to_path_buf();
         let spec = rune::AppSpec {
             setup: Some(app::setup),
@@ -51,7 +52,7 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
-    fn with(mut app: App) -> Harness {
+    pub(crate) fn with(mut app: App) -> Harness {
         app.onboarding.open = false;
         let (tx, woken) = mpsc::channel();
         app::setup(
@@ -66,7 +67,18 @@ impl Harness {
         Harness { rt, woken, clock: 0.0 }
     }
 
-    fn step(&mut self, dt: f64) {
+    /// Opens document `id` from its tile: the preview first, then Open in editor.
+    pub(crate) fn open_doc(&mut self, id: &str) {
+        self.click(&format!("open-{id}"));
+        self.click("preview-open");
+    }
+
+    /// Goes to All documents, the grid view, from Recent where the library opens.
+    pub(crate) fn browse_all(&mut self) {
+        self.click("nav-all");
+    }
+
+    pub(crate) fn step(&mut self, dt: f64) {
         self.clock += dt;
         let now = self.clock;
         self.rt.update(|s, tx| {
@@ -77,7 +89,7 @@ impl Harness {
 
     /// Steps frames until `done` holds, waking on the backend's signal
     /// rather than sleeping; fails after five seconds.
-    fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
+    pub(crate) fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.step(1.0 / 60.0);
@@ -93,7 +105,7 @@ impl Harness {
     /// Presses the element's centre once it has stopped moving (entrances
     /// animate), so the press lands where the element rests; scrolled into view
     /// first, as a reader scrolls to a control below the fold.
-    fn click(&mut self, key: &str) {
+    pub(crate) fn click(&mut self, key: &str) {
         let target = key.to_string();
         self.rt.update(|_, tx| tx.scroll_into_view(target.clone()));
         let mut at = self.rt.find(key);
@@ -112,12 +124,12 @@ impl Harness {
     }
 
     /// Opens the menu bar's `menu` and chooses `item` from it.
-    fn menu(&mut self, menu: &str, item: &str) {
+    pub(crate) fn menu(&mut self, menu: &str, item: &str) {
         self.click(&format!("{menu}-trigger"));
         self.click(item);
     }
 
-    fn right_click(&mut self, key: &str) {
+    pub(crate) fn right_click(&mut self, key: &str) {
         self.step(1.0 / 60.0);
         let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("no element keyed {key}"));
         self.rt.secondary_down(x, y);
@@ -125,22 +137,22 @@ impl Harness {
         self.step(1.0 / 60.0);
     }
 
-    fn key(&mut self, key: Key, mods: Mods) {
+    pub(crate) fn key(&mut self, key: Key, mods: Mods) {
         self.rt.key(KeyEvent { key, mods });
         self.step(1.0 / 60.0);
     }
 
-    fn type_text(&mut self, s: &str) {
+    pub(crate) fn type_text(&mut self, s: &str) {
         for c in s.chars() {
             self.key(Key::Text(c.to_string()), Mods::default());
         }
     }
 
-    fn primary(&mut self, c: char) {
+    pub(crate) fn primary(&mut self, c: char) {
         self.key(Key::Command(c), Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     }
 
-    fn body(&self) -> Value {
+    pub(crate) fn body(&self) -> Value {
         match self.rt.state.editor.as_ref().map(|e| &e.body) {
             Some(Body::Editable { ydoc, .. }) => ydoc.to_prosemirror(),
             _ => Value::Null,
@@ -253,13 +265,17 @@ fn settings_choices_persist_and_apply_on_the_next_launch() {
     h.until("word count to turn off", |a| a.settings.settings.as_ref().is_some_and(|s| !s.word_count));
 
     h.click("settings-tab-assistant");
-    h.rt.state.settings.new_label = rune::TextEdit::new("Local test");
-    h.rt.state.settings.new_url = rune::TextEdit::new("http://127.0.0.1:9/v1");
-    h.rt.state.settings.new_model = rune::TextEdit::new("tiny");
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
     h.step(1.0 / 60.0);
-    h.click("add-provider-submit");
-    h.until("the provider to be added", |a| a.settings.providers.iter().any(|(p, _)| p.id == "local-test"));
-    h.click("activate-local-test");
+    h.click("preset-custom");
+    h.click("provider-flow-name");
+    h.type_text("Local test");
+    h.click("provider-flow-url");
+    h.type_text("http://127.0.0.1:9/v1");
+    h.click("provider-flow-next");
+    h.click("provider-flow-model");
+    h.type_text("tiny");
+    finish_setup(&mut h);
     h.until("the provider to become active", |a| {
         a.settings.providers.iter().any(|(p, _)| p.id == "local-test" && p.is_active)
     });
@@ -279,6 +295,7 @@ fn settings_choices_persist_and_apply_on_the_next_launch() {
 fn templates_details_and_trash_follow_the_web_app() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
 
     h.click("new-doc");
     h.click("template-essay");
@@ -679,7 +696,7 @@ fn tiles_select_from_the_menu_and_bulk_actions_confirm_first() {
     h.until("the Trash to empty", |a| a.library.trashed.is_empty());
     assert_eq!(h.rt.state.library.docs.len(), total - 2, "purged, not restored");
 
-    h.click("nav-home");
+    h.click("nav-recent");
     h.right_click(&format!("doc-{}", ids[2]));
     assert!(h.rt.state.library.menu.is_some());
     h.rt.state.library.menu = None;
@@ -695,6 +712,7 @@ fn tiles_select_from_the_menu_and_bulk_actions_confirm_first() {
 fn the_menu_key_and_shift_f10_open_a_focused_tiles_menu() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| !a.library.docs.is_empty());
     let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
     let target = format!("open-{id}");
@@ -798,7 +816,7 @@ fn the_model_picker_lists_chat_models_and_saves_the_choice() {
 }
 
 #[test]
-fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
+fn highlight_colours_set_the_tiptap_highlight_mark_and_no_colour_takes_it_off() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -809,19 +827,24 @@ fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
         h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
         h.key(Key::End, Mods { shift: true, ..Mods::default() });
     };
+    let pick = |h: &mut Harness, swatch: &str| {
+        h.click("fmt-highlight-menu");
+        h.click(swatch);
+    };
     let runs = |h: &Harness| h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default();
     let idea = json!([{"type": "highlight", "attrs": {"color": "#fde68a"}}]);
 
     select_line(&mut h);
-    h.click("fmt-highlight-1");
+    pick(&mut h, "highlight-tag-0");
     assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})]);
+    assert!(h.rt.find("highlight-tag-0").is_none(), "choosing a colour closes the palette");
 
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     for _ in 0..3 {
         h.key(Key::Right, Mods { shift: true, ..Mods::default() });
     }
-    h.click("fmt-highlight-3");
+    pick(&mut h, "highlight-tag-2");
     let quote = json!([{"type": "highlight", "attrs": {"color": "#e9d5ff"}}]);
     assert_eq!(
         runs(&h),
@@ -833,23 +856,42 @@ fn highlight_swatches_toggle_the_tiptap_highlight_mark() {
     );
 
     select_line(&mut h);
-    h.click("fmt-highlight-1");
+    pick(&mut h, "highlight-tag-0");
     assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": idea})], "mixed colours become one");
-    h.click("fmt-highlight-1");
-    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section"})], "a second press removes it");
+
+    select_line(&mut h);
+    pick(&mut h, "highlight-swatch-2");
+    let turquoise = json!([{"type": "highlight", "attrs": {"color": "#00ffff"}}]);
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section", "marks": turquoise})], "Word's turquoise");
+    assert_eq!(h.rt.state.inks.highlight, "#00ffff", "the button remembers it");
+
+    select_line(&mut h);
+    pick(&mut h, "highlight-none");
+    assert_eq!(runs(&h), [json!({"type": "text", "text": "New section"})], "No colour takes it off");
+
+    select_line(&mut h);
+    h.click("fmt-highlight");
+    assert_eq!(
+        runs(&h),
+        [json!({"type": "text", "text": "New section", "marks": turquoise})],
+        "one press of the button applies the last colour again"
+    );
+    h.click("fmt-highlight-menu");
+    assert!(h.rt.find("highlight-recent-0").is_some(), "the recent row shows the colours used");
+    h.key(Key::Escape, Mods::default());
 
     select_line(&mut h);
     h.click("fmt-bold");
     assert_eq!(
         runs(&h),
-        [json!({"type": "text", "text": "New section", "marks": [{"type": "bold"}]})],
+        [json!({"type": "text", "text": "New section", "marks": [{"type": "bold"}, turquoise[0].clone()]})],
         "toolbar presses keep the selection"
     );
     drop(dir);
 }
 
 #[test]
-fn align_cycles_textalign_on_the_line_and_survives_typing() {
+fn the_align_buttons_set_textalign_on_the_line_and_survive_typing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -858,9 +900,9 @@ fn align_cycles_textalign_on_the_line_and_survives_typing() {
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     let first = |h: &Harness| h.body()["content"][0].clone();
-    h.click("fmt-align");
+    h.click("fmt-align-center");
     assert_eq!(first(&h)["attrs"]["textAlign"], "center");
-    h.click("fmt-align");
+    h.click("fmt-align-right");
     let heading = first(&h);
     assert_eq!(heading["attrs"]["textAlign"], "right");
     assert_eq!(heading["type"], "heading");
@@ -883,7 +925,7 @@ fn align_cycles_textalign_on_the_line_and_survives_typing() {
 }
 
 #[test]
-fn the_colour_field_sets_the_selection_text_colour() {
+fn the_colour_picker_hex_field_sets_the_selection_text_colour() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -893,7 +935,8 @@ fn the_colour_field_sets_the_selection_text_colour() {
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     h.key(Key::End, Mods { shift: true, ..Mods::default() });
 
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#B3261E");
     h.key(Key::Enter, Mods::default());
@@ -902,7 +945,8 @@ fn the_colour_field_sets_the_selection_text_colour() {
         json!([{"type": "text", "text": "New section", "marks": [{"type": "textStyle", "attrs": {"color": "#b3261e"}}]}])
     );
 
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("red");
     h.key(Key::Enter, Mods::default());
@@ -950,7 +994,8 @@ fn font_selects_set_family_and_size_and_keep_the_colour() {
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
     h.key(Key::End, Mods { shift: true, ..Mods::default() });
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#b3261e");
     h.key(Key::Enter, Mods::default());
@@ -965,6 +1010,264 @@ fn font_selects_set_family_and_size_and_keep_the_colour() {
         json!([{"type": "textStyle", "attrs": {"color": "#b3261e", "fontFamily": "Calibri", "fontSize": "14pt"}}])
     );
     assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.font_menu.is_none()), "choosing closes the select");
+    drop(dir);
+}
+
+fn primary_mods() -> Mods {
+    Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() }
+}
+
+fn shift() -> Mods {
+    Mods { shift: true, ..Mods::default() }
+}
+
+/// Opens a blank document with its first line, "New section", selected.
+fn open_and_select_line(h: &mut Harness) {
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    select_line(h);
+}
+
+fn select_line(h: &mut Harness) {
+    h.click("seg-0");
+    h.key(Key::Home, primary_mods());
+    h.key(Key::End, shift());
+}
+
+/// Selects the first `n` characters of the first run, leaving focus in the text.
+fn select_first(h: &mut Harness, n: usize) {
+    h.click("seg-0");
+    h.key(Key::Home, primary_mods());
+    for _ in 0..n {
+        h.key(Key::Right, shift());
+    }
+}
+
+fn first_runs(h: &Harness) -> Vec<Value> {
+    h.body()["content"][0]["content"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn the_font_colour_picker_applies_remembers_and_automatic_takes_the_colour_off() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    let red = json!([{"type": "textStyle", "attrs": {"color": "#ff0000"}}]);
+    let gray = json!([{"type": "textStyle", "attrs": {"color": "#7f7f7f"}}]);
+
+    h.click("fmt-colour-menu");
+    for key in ["colour-auto", "colour-theme-0-0", "colour-theme-5-9", "colour-standard-9", "fmt-colour-hex"] {
+        assert!(h.rt.find(key).is_some(), "the palette has {key}");
+    }
+    h.click("colour-standard-1");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section", "marks": red})]);
+    assert!(h.rt.find("colour-auto").is_none(), "choosing a colour closes the palette");
+    assert_eq!(h.rt.state.inks.text, "#ff0000");
+    assert_eq!(h.rt.state.inks.recent_text, ["#ff0000"]);
+
+    select_first(&mut h, 3);
+    h.click("fmt-colour-menu");
+    h.click("colour-theme-1-1");
+    assert_eq!(
+        first_runs(&h),
+        [
+            json!({"type": "text", "text": "New", "marks": gray}),
+            json!({"type": "text", "text": " section", "marks": red})
+        ],
+        "the shade of black Word offers, on the selection only"
+    );
+    assert_eq!(h.rt.state.inks.recent_text, ["#7f7f7f", "#ff0000"], "the newest leads the recent row");
+
+    select_line(&mut h);
+    h.click("fmt-colour");
+    assert_eq!(
+        first_runs(&h),
+        [json!({"type": "text", "text": "New section", "marks": gray})],
+        "one press of the button applies the last colour again"
+    );
+    h.click("fmt-colour-menu");
+    assert!(h.rt.find("colour-recent-1").is_some(), "the recent row shows both colours");
+    h.key(Key::Escape, Mods::default());
+    assert!(h.rt.find("colour-auto").is_none(), "Escape closes the palette");
+
+    select_line(&mut h);
+    h.click("fmt-colour-menu");
+    h.click("colour-auto");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section"})], "Automatic takes it off");
+    drop(dir);
+}
+
+#[test]
+fn superscript_and_subscript_exclude_each_other_and_the_format_keys_work() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the document to open", editable);
+    let marks = |h: &Harness| first_runs(h)[0]["marks"].clone();
+
+    select_first(&mut h, 3);
+    h.click("fmt-superscript");
+    assert_eq!(marks(&h), json!([{"type": "superscript"}]));
+    h.click("fmt-subscript");
+    assert_eq!(marks(&h), json!([{"type": "subscript"}]), "one takes the other off");
+    h.click("fmt-subscript");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "New section"})], "and a second press toggles it off");
+
+    select_first(&mut h, 3);
+    h.primary('.');
+    assert_eq!(marks(&h), json!([{"type": "superscript"}]), "Ctrl/Cmd+.");
+    h.primary('=');
+    assert_eq!(marks(&h), json!([{"type": "subscript"}]), "Ctrl/Cmd+=");
+    h.key(Key::Command('x'), Mods { shift: true, ..primary_mods() });
+    assert_eq!(marks(&h), json!([{"type": "strike"}, {"type": "subscript"}]), "Ctrl/Cmd+Shift+X is strikethrough");
+
+    for (letter, align) in [('e', "center"), ('r', "right"), ('j', "justify"), ('l', "left")] {
+        h.key(Key::Command(letter), Mods { shift: true, ..primary_mods() });
+        assert_eq!(h.body()["content"][0]["attrs"]["textAlign"], align, "Ctrl/Cmd+Shift+{letter}");
+    }
+    drop(dir);
+}
+
+#[test]
+fn the_align_buttons_reach_each_paragraph_and_heading_alignment() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    for (key, value) in [
+        ("fmt-align-center", "center"),
+        ("fmt-align-right", "right"),
+        ("fmt-align-justify", "justify"),
+        ("fmt-align-left", "left"),
+    ] {
+        h.click(key);
+        let first = h.body()["content"][0].clone();
+        assert_eq!(first["type"], "heading", "{key} keeps the heading");
+        assert_eq!(first["attrs"]["textAlign"], value, "{key}");
+    }
+    drop(dir);
+}
+
+#[test]
+fn clear_formatting_keeps_links_and_change_case_keeps_marks() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let link = json!({"type": "link", "attrs": {"href": "https://example.org/", "target": "_blank", "rel": "noopener noreferrer nofollow", "class": null}});
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "plain "},
+        {"type": "text", "text": "marked", "marks": [
+            {"type": "textStyle", "attrs": {"color": "#c00000"}}, {"type": "bold"},
+            {"type": "highlight", "attrs": {"color": "#ffff00"}}, {"type": "superscript"}
+        ]},
+        {"type": "text", "text": " link", "marks": [link.clone(), {"type": "bold"}]}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 0);
+    h.primary('a');
+    h.click("fmt-clear");
+    assert_eq!(
+        crate::doc::as_stored(h.body()["content"][0]["content"].clone()),
+        json!([
+            {"type": "text", "text": "plain marked"},
+            {"type": "text", "text": " link", "marks": [crate::doc::as_stored(link)]}
+        ]),
+        "every mark off but the link"
+    );
+
+    h.click("seg-0");
+    h.primary('a');
+    h.click("fmt-case");
+    h.click("case-upper");
+    let texts = |h: &Harness| {
+        first_runs(h).iter().map(|r| r["text"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&h), ["PLAIN MARKED", " LINK"], "UPPERCASE, the link still on its text");
+    assert!(first_runs(&h)[1]["marks"][0]["type"] == "link");
+    h.click("fmt-case");
+    h.click("case-title");
+    assert_eq!(texts(&h), ["PLAIN MARKED", " LINK"], "Capitalize Each Word leaves capitals as they are");
+    h.click("fmt-case");
+    h.click("case-lower");
+    h.click("fmt-case");
+    h.click("case-title");
+    assert_eq!(texts(&h), ["Plain Marked", " Link"]);
+    h.click("fmt-case");
+    h.click("case-toggle");
+    assert_eq!(texts(&h), ["pLAIN mARKED", " lINK"]);
+    drop(dir);
+}
+
+#[test]
+fn change_case_with_a_caret_takes_the_word_it_is_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "alpha beta gamma"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 8);
+    h.click("fmt-case");
+    h.click("case-upper");
+    assert_eq!(first_runs(&h), [json!({"type": "text", "text": "alpha BETA gamma"})]);
+    drop(dir);
+}
+
+#[test]
+fn the_format_painter_carries_the_marks_at_the_caret_to_the_next_selection() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    let red_bold = json!([{"type": "textStyle", "attrs": {"color": "#c00000"}}, {"type": "bold"}]);
+    let body = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
+        {"type": "text", "text": "Bold red", "marks": red_bold},
+        {"type": "text", "text": " then plain text"}
+    ]}]});
+    open_body_with_caret(&mut h, &body, 4);
+    h.click("fmt-painter");
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.painter.is_some()), "the painter picked the marks up");
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    for _ in 0..5 {
+        h.key(Key::Left, shift());
+    }
+    h.click("fmt-painter");
+    assert_eq!(
+        first_runs(&h),
+        [
+            json!({"type": "text", "text": "Bold red", "marks": red_bold}),
+            json!({"type": "text", "text": " then plain"}),
+            json!({"type": "text", "text": " text", "marks": red_bold}),
+        ]
+    );
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| e.painter.is_none()), "and it is put down");
+    drop(dir);
+}
+
+#[test]
+fn line_spacing_is_stored_as_the_webs_lineheight_and_indent_nests_list_items() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    open_and_select_line(&mut h);
+    h.click("fmt-spacing");
+    h.click("spacing-1.5");
+    assert_eq!(h.body()["content"][0]["attrs"]["lineHeight"], "1.5");
+    h.click("fmt-spacing");
+    h.click("spacing-default");
+    assert!(h.body()["content"][0]["attrs"].get("lineHeight").is_none(), "the default stores nothing");
+
+    let item = |t: &str| json!({"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": t}]}]});
+    let after = json!({"type": "paragraph", "content": [{"type": "text", "text": "after"}]});
+    let body =
+        json!({"type": "doc", "content": [{"type": "bulletList", "content": [item("one"), item("two")]}, after]});
+    drop(h);
+    let list_dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(list_dir.path(), false);
+    open_body_with_caret(&mut h, &body, 5);
+    h.click("fmt-indent");
+    let list = h.body()["content"][0].clone();
+    assert_eq!(list["content"].as_array().map(Vec::len), Some(1), "the second item went under the first: {list}");
+    assert_eq!(list["content"][0]["content"][1]["type"], "bulletList");
+    h.click("fmt-outdent");
+    assert_eq!(h.body()["content"][0]["content"].as_array().map(Vec::len), Some(2), "and back out");
+    drop(list_dir);
     drop(dir);
 }
 
@@ -1385,7 +1688,7 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
     for key in ["prompt-type", "prompt-rule", "prompt-profile"] {
         assert!(h.rt.find(key).is_some(), "{key}");
     }
-    h.click("prompt-done");
+    h.click("prompt-inspector-close");
     assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
     assert_eq!(h.rt.state.assistant.composer.text, "  Draft a thesis chapter  ", "opening it sent nothing");
 
@@ -1413,46 +1716,50 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
         let c = &a.connectors;
         c.dropbox.status.is_some() && c.orcid.status.is_some() && c.zotero.status.is_some()
     });
-    assert_eq!(h.rt.state.connectors.connected(), 0, "nothing stored in a new library");
     for key in [
         "connector-summary",
-        "connector-drive",
-        "connector-dropbox",
-        "connector-zotero",
-        "connector-orcid",
-        "zotero-form",
+        "connector-add-openrouter",
+        "connector-add-puter",
+        "connector-add-dropbox",
+        "connector-add-zotero",
+        "connector-add-orcid",
+        "connector-add-drive",
     ] {
         assert!(h.rt.find(key).is_some(), "{key}");
     }
+    assert!(h.rt.find("connector-dropbox").is_none(), "nothing connected, so no status cards");
 
-    h.rt.update(|_, tx| tx.scroll_into_view("dropbox-connect"));
-    h.step(1.0 / 60.0);
+    h.click("connector-add-dropbox");
+    assert_eq!(h.rt.state.connectors.flow.map(|f| f.1), Some(0), "the setup starts with what it is for");
+    h.click("connector-flow-next");
     h.click("dropbox-connect");
     h.until("Dropbox to refuse", |a| a.connectors.dropbox.error.is_some() && a.connectors.dropbox.busy.is_none());
-    h.rt.update(|_, tx| tx.scroll_into_view("orcid-connect"));
-    h.step(1.0 / 60.0);
-    h.click("orcid-connect");
-    h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
-    assert!(h.rt.find("dropbox-error").is_some() && h.rt.find("orcid-error").is_some());
+    assert!(h.rt.find("dropbox-error").is_some());
     let dropbox = h.rt.state.connectors.dropbox.error.clone().unwrap_or_default();
     assert!(dropbox.contains("QUILL_DROPBOX_APP_KEY"), "the configuration it needs: {dropbox}");
-    assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
+    h.click("connector-flow-next");
+    assert_eq!(h.rt.state.connectors.flow.map(|f| f.1), Some(1), "it cannot finish before it is connected");
+    h.click("connector-flow-cancel");
 
-    h.rt.update(|_, tx| tx.scroll_into_view("zotero-connect"));
-    h.step(1.0 / 60.0);
+    h.click("connector-add-orcid");
+    h.click("connector-flow-next");
+    h.click("orcid-connect");
+    h.until("ORCID to refuse", |a| a.connectors.orcid.error.is_some() && a.connectors.orcid.busy.is_none());
+    assert!(h.rt.find("orcid-error").is_some());
+    assert!(h.rt.take_url_requests().is_empty(), "no browser opened for a sign-in that cannot finish");
+    h.click("connector-flow-cancel");
+
+    h.click("connector-add-zotero");
+    h.click("connector-flow-next");
     h.click("zotero-connect");
     assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("Enter your Zotero API key."));
     h.click("zotero-group");
     h.click("zotero-key");
     h.type_text("abc");
     h.click("zotero-connect");
-    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some("A Zotero group library needs a numeric group ID."));
+    assert_eq!(h.rt.state.connectors.zotero.error.as_deref(), Some(t!("connectors.a_zotero_group_library_needs")));
     assert!(h.rt.find("zotero-group-id").is_some());
-
-    h.rt.update(|_, tx| tx.scroll_into_view("drive-open"));
-    h.step(1.0 / 60.0);
-    h.click("drive-open");
-    assert_eq!(h.rt.take_url_requests(), vec!["https://drive.google.com".to_string()]);
+    h.click("connector-flow-cancel");
     drop(dir);
 }
 
@@ -1460,6 +1767,7 @@ fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_
 fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1493,7 +1801,7 @@ fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
 
     h.click("back-to-library");
     h.until("the library", |a| a.editor.is_none() || matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{id}"));
+    h.open_doc(&id);
     h.until("the document to reopen", editable);
     assert_eq!(h.body(), kept, "the restore was saved like any edit");
     assert_eq!(h.rt.state.editor.as_ref().map(|e| e.versions.len()), Some(2), "history read back from its file");
@@ -1504,6 +1812,7 @@ fn versions_are_kept_on_save_restored_whole_and_read_back_after_reopening() {
 fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1542,7 +1851,7 @@ fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening
 
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(
         h.rt.state.editor.as_ref().map(|e| e.comments.clone()),
@@ -1677,6 +1986,7 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     let (_sidecar, _requests) =
         fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
@@ -1700,7 +2010,9 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     drop(h);
 
     let mut h = Harness::new(dir.path(), false);
-    h.click(&format!("open-{doc}"));
+
+    h.browse_all();
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert!(crate::assistant::messages(&h.rt.state.assistant).is_empty(), "the active conversation is the new one");
     h.click("assistant-sessions");
@@ -1720,6 +2032,7 @@ fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
 fn table_cells_are_edited_in_place_undone_and_kept() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let page = dir.path().join("survey.html");
     std::fs::write(&page, "<h1>Survey</h1><table><thead><tr><th>Beach</th><th>Terns</th></tr></thead><tbody><tr><td>North</td><td>41</td></tr></tbody></table>").expect("page");
     let path = page.to_string_lossy().into_owned();
@@ -1756,7 +2069,7 @@ fn table_cells_are_edited_in_place_undone_and_kept() {
 
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(table(&h), expected, "kept across a reopen");
     drop(dir);
@@ -1905,15 +2218,17 @@ fn the_formatting_toolbar_acts_on_the_table_cell_with_the_caret() {
 
     h.click("fmt-bold");
     assert_eq!(cell(&h)["content"][0]["marks"], json!([{"type": "bold"}]), "bold on the cell's text");
-    h.click("fmt-highlight-1");
+    h.click("fmt-highlight-menu");
+    h.click("highlight-tag-0");
     let marks = cell(&h)["content"][0]["marks"].clone();
     assert!(
         marks.as_array().is_some_and(|m| m.contains(&json!({"type": "highlight", "attrs": {"color": "#fde68a"}}))),
         "{marks}"
     );
-    h.click("fmt-align");
+    h.click("fmt-align-center");
     assert_eq!(cell(&h)["attrs"]["textAlign"], "center");
-    h.click("fmt-colour");
+    h.click("fmt-colour-menu");
+    h.click("fmt-colour-hex");
     h.primary('a');
     h.type_text("#aa3300");
     h.key(Key::Enter, Mods::default());
@@ -2168,15 +2483,16 @@ fn keyboard_audit(h: &mut Harness, screen: &str) -> Vec<String> {
 fn every_screen_is_named_and_walkable_with_tab() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| a.library.docs.len() >= 3);
     let library = keyboard_audit(&mut h, "library");
-    for key in ["nav-home", "nav-trash", "open-settings", "new-doc", "new-doc-tile"] {
+    for key in ["nav-recent", "nav-trash", "open-settings", "new-doc", "new-doc-tile"] {
         assert!(library.iter().any(|s| s == key), "library: Tab reaches {key}: {library:?}");
     }
     assert!(library.iter().any(|s| s.starts_with("details-")), "every tile's own Details button");
 
     let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
-    h.click(&format!("open-{id}"));
+    h.open_doc(&id);
     h.until("the demo document", editable);
     let editor = keyboard_audit(&mut h, "editor");
     for key in ["back-to-library", "fmt-bold", "fmt-table", "toggle-assistant", "menu-file-button"] {
@@ -2213,6 +2529,16 @@ fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
     let before = rows(&h).len();
 
     h.click("preset-groq");
+    assert_eq!(
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("provider-flow-title"))
+            .and_then(|e| e.text)
+            .as_deref(),
+        Some("Groq"),
+        "the setup is titled with the provider"
+    );
+    finish_setup(&mut h);
     h.until("the Groq row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     let groq = rows(&h).into_iter().find(|p| p.id == "groq").expect("groq");
     assert_eq!((groq.label.as_str(), groq.vendor, groq.protocol), ("Groq", Vendor::Compatible, Protocol::OpenaiChat));
@@ -2221,25 +2547,33 @@ fn provider_presets_create_or_reuse_a_row_and_make_it_active() {
         ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")
     );
     h.click("preset-groq");
+    finish_setup(&mut h);
     h.until("the second choice to settle", |a| a.settings.providers.len() == before + 1);
     assert_eq!(rows(&h).iter().filter(|p| p.base_url.contains("groq")).count(), 1, "chosen twice, created once");
 
-    {
-        let s = &mut h.rt.state.settings;
-        s.new_label = rune::TextEdit::new("My OpenAI");
-        s.new_url = rune::TextEdit::new("https://api.openai.com/v1/");
-        s.new_model = rune::TextEdit::new("gpt-4o");
-    }
-    // Below the active provider's rows: scrolled to, as a reader would.
-    h.rt.update(|_, tx| tx.scroll_into_view("add-provider-submit"));
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
     h.step(1.0 / 60.0);
-    h.click("add-provider-submit");
+    h.click("preset-custom");
+    h.click("provider-flow-name");
+    h.type_text("My OpenAI");
+    h.click("provider-flow-url");
+    h.type_text("https://api.openai.com/v1/");
+    h.click("provider-flow-next");
+    h.click("provider-flow-model");
+    h.type_text("gpt-4o");
+    finish_setup(&mut h);
     h.until("my OpenAI row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai"));
+    assert!(
+        h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active),
+        "a server saved without a key does not take over"
+    );
     h.click("preset-openai");
+    finish_setup(&mut h);
     h.until("my OpenAI to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "my-openai" && p.is_active));
     assert!(!rows(&h).iter().any(|p| p.id == "openai"), "the saved row with that endpoint is reused, not copied");
 
     h.click("preset-puter");
+    finish_setup(&mut h);
     h.until("the Puter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
     let puter = rows(&h).into_iter().find(|p| p.id == "puter").expect("puter");
     assert_eq!(puter.models.first().map(String::as_str), Some("gpt-5.4-nano"));
@@ -2254,6 +2588,7 @@ fn the_active_providers_model_roles_and_endpoint_are_edited_in_settings() {
     h.primary(',');
     h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
     h.click("preset-groq");
+    finish_setup(&mut h);
     h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     let groq = |h: &Harness| {
         h.rt.state.settings.providers.iter().find(|(p, _)| p.id == "groq").map(|(p, _)| p.clone()).expect("groq")
@@ -2309,6 +2644,8 @@ fn a_focused_button_takes_enter_as_well_as_space() {
         h.rt.update(|_, tx| tx.focus(target.clone(), true));
         h.step(1.0 / 60.0);
         h.key(key, Mods::default());
+        assert!(h.rt.state.settings.flow.is_some(), "the key opens the guided setup");
+        finish_setup(&mut h);
         h.until("the preset to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == preset));
     }
     drop(dir);
@@ -2325,9 +2662,15 @@ fn enter_activates_tiles_template_cards_list_options_and_tabs() {
     }
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
+    h.browse_all();
     h.until("the seeded library", |a| a.library.docs.len() >= 3);
     let id = crate::library::visible(&h.rt.state.library)[0].id.clone();
     enter_on(&mut h, &format!("open-{id}"));
+    assert!(
+        matches!(&h.rt.state.dialog, crate::dialogs::Dialog::Preview { id: shown, .. } if *shown == id),
+        "Enter on a tile previews it"
+    );
+    enter_on(&mut h, "preview-open");
     h.until("the tile's document to open", |a| a.editor.as_ref().is_some_and(|e| e.id == id));
 
     enter_on(&mut h, "menu-file-button");
@@ -2357,11 +2700,11 @@ fn openrouter_sign_in_opens_the_browser_and_a_cancelled_sign_in_can_be_retried()
     h.primary(',');
     h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
     h.click("preset-openrouter");
-    h.until("OpenRouter without a key", |a| a.settings.providers.iter().any(|(p, has)| p.id == "openrouter" && !has));
+    assert!(h.rt.state.settings.flow.is_some(), "OpenRouter opens its guided setup");
     let label = |h: &Harness| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("openrouter-connect")).and_then(|e| e.label)
     };
-    assert_eq!(label(&h).as_deref(), Some("Connect to OpenRouter"));
+    assert_eq!(label(&h).as_deref(), Some(t!("assistant.openrouter.connect")));
 
     h.click("openrouter-connect");
     assert_eq!(h.rt.state.settings.openrouter, crate::settings::SignIn::Waiting);
@@ -2413,12 +2756,12 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
     let label = |h: &Harness, key: &str| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label)
     };
-    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
-    assert_eq!(pill(&h, "connector-puter-pill").as_deref(), Some("Not connected"));
-    assert_eq!(label(&h, "openrouter-connect-cta").as_deref(), Some("Connect with OpenRouter"));
-    assert_eq!(label(&h, "puter-setup").as_deref(), Some("Set up Puter"));
+    assert_eq!(label(&h, "connector-add-openrouter").as_deref(), Some("Connect OpenRouter"));
+    assert_eq!(label(&h, "connector-add-puter").as_deref(), Some("Connect Puter"));
 
-    h.click("puter-setup");
+    h.click("connector-add-puter");
+    assert!(h.rt.state.settings.flow.is_some(), "Set up Puter opens its guided setup");
+    finish_setup(&mut h);
     h.until("Puter to be set up", |a| a.settings.providers.iter().any(|(p, _)| p.id == "puter" && p.is_active));
     assert_eq!(h.rt.state.settings.tab, crate::settings::Tab::Assistant, "Set up Puter opens Assistant");
     h.click("settings-tab-connectors");
@@ -2426,6 +2769,7 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
 
     h.click("settings-tab-assistant");
     h.click("preset-openrouter");
+    finish_setup(&mut h);
     h.until("an OpenRouter row", |a| a.settings.providers.iter().any(|(p, _)| p.id == "openrouter"));
     h.click("settings-tab-connectors");
     // A stored key, as the page last read it (tests cannot write the system keyring).
@@ -2453,7 +2797,8 @@ fn the_model_account_cards_set_up_puter_test_and_disconnect_openrouter() {
     h.until("OpenRouter to read as disconnected", |a| {
         a.settings.providers.iter().any(|(p, key)| p.id == "openrouter" && !key)
     });
-    assert_eq!(pill(&h, "connector-openrouter-pill").as_deref(), Some("Not connected"));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("connector-add-openrouter").is_some(), "back to a tile to connect again");
     assert!(h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "openrouter"), "the row stays for a reconnect");
     drop(dir);
 }
@@ -2541,7 +2886,7 @@ fn onboarding_sets_up_a_hosted_account_with_a_key_or_openrouter() {
             .into_iter()
             .find(|e| e.key.as_deref() == Some("onboarding-openrouter-signin"))
             .and_then(|e| e.label);
-    assert_eq!(label.as_deref(), Some("Connect with OpenRouter"));
+    assert_eq!(label.as_deref(), Some(t!("connectors.connect_with_openrouter")));
     drop(dir);
 }
 
@@ -2753,12 +3098,13 @@ fn the_provider_page_lists_local_tools_and_shows_the_session_key_masked() {
     h.step(1.0 / 60.0);
     assert_eq!(text_of(&h, "local-tool-opencode").as_deref(), Some("Refresh models"));
     assert_eq!(text_of(&h, "provider-auth").as_deref(), Some("Login required"), "a CLI's own login is its credential");
-    assert!(!shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"), "no key card for a CLI");
+    assert!(!shown(&h).iter().any(|t| t == t!("assistant.note.vault")), "no key card for a CLI");
 
     press(&mut h, "preset-groq");
+    finish_setup(&mut h);
     h.until("Groq to be active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
     h.step(1.0 / 60.0);
-    assert!(shown(&h).iter().any(|t| t == "Your keys are encrypted at rest"));
+    assert!(shown(&h).iter().any(|t| t == t!("assistant.note.vault")));
     let mask = "sk-".to_string() + &"\u{2022}".repeat(12);
     assert_eq!(text_of(&h, "stored-key"), Some(mask), "nothing saved this session");
     assert!(h.rt.find("stored-key-copy").is_none());
@@ -2791,8 +3137,10 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     let (name, tokens) = draft(&h).expect("an editor");
     assert_eq!(name, "Dark copy", "Dark is copied, never edited in place");
     assert_eq!(tokens["--text-3"], "#9ca3af");
+    assert!(h.rt.find("theme-base-night").is_some(), "the first step picks where to start");
+    h.click("theme-flow-next");
     let shown = |h: &Harness| h.rt.elements().into_iter().filter_map(|e| e.text).collect::<Vec<_>>();
-    assert!(shown(&h).iter().any(|t| t == "Every text and indicator pair clears its threshold."));
+    assert!(shown(&h).iter().any(|t| t == t!("theme.contrast.ok")));
 
     h.click("knob-0");
     assert!(h.rt.find("knob-picker-0").is_some(), "the swatch opens a colour picker");
@@ -2805,20 +3153,21 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     let lines = shown(&h);
     assert!(lines.iter().any(|t| t == "Not readable yet"), "{lines:?}");
     assert!(lines.iter().any(|t| t == "--text-3 on --main is 1.79:1, needs 4.5:1"), "the web's sentence: {lines:?}");
-    h.click("theme-save");
+    h.click("theme-flow-next");
     h.step(1.0 / 60.0);
     assert!(
-        draft(&h).is_some() && h.rt.state.settings.themes.iter().all(|t| t.theme_id != "dark-copy"),
-        "an unreadable theme is not saved"
+        h.rt.state.settings.theme_editor.draft.as_ref().is_some_and(|d| d.step == 1),
+        "an unreadable theme cannot go on to be named and saved"
     );
 
     h.click("knob-hex-5");
     h.primary('a');
     h.type_text("#bfbfbf");
+    h.click("theme-flow-next");
     h.click("theme-name");
     h.primary('a');
     h.type_text("Quiet ink");
-    h.click("theme-save");
+    h.click("theme-flow-next");
     h.until("the theme to be saved and chosen", |a| {
         a.settings.settings.as_ref().is_some_and(|s| s.theme == "quiet-ink") && a.settings.theme_editor.draft.is_none()
     });
@@ -2826,7 +3175,7 @@ fn a_theme_is_made_refused_while_unreadable_saved_chosen_and_deleted() {
     assert_eq!(saved.tokens["--text-3"], "#bfbfbf");
     assert_eq!(h.rt.state.theme.text3, crate::theme::css("#bfbfbf").expect("colour"), "applied at once");
     h.step(1.0 / 60.0);
-    assert!(shown(&h).iter().any(|t| t == "Quiet ink is yours, so it can be changed or removed."));
+    assert!(shown(&h).iter().any(|t| *t == t!("theme.yours", name = "Quiet ink")));
     h.click("theme-delete");
     h.until("the theme to be deleted", |a| a.settings.themes.iter().all(|t| t.theme_id != "quiet-ink"));
     h.until("Dark to come back", |a| a.settings.settings.as_ref().is_some_and(|s| s.theme == "night"));
@@ -2839,6 +3188,7 @@ fn density_is_saved_from_settings_and_the_toolbar_only_changes_this_session() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().to_path_buf();
     let mut h = Harness::new(&path, false);
+    h.browse_all();
     let width = |h: &Harness| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("new-doc-tile")).expect("the new tile").target[2]
     };
@@ -2866,6 +3216,8 @@ fn density_is_saved_from_settings_and_the_toolbar_only_changes_this_session() {
     drop(h);
 
     let mut again = Harness::new(&path, false);
+
+    again.browse_all();
     assert!(again.rt.state.library.compact, "the saved density is applied at launch");
     again.step(1.0 / 60.0);
     assert!(width(&again) < comfortable);
@@ -3788,17 +4140,17 @@ fn the_toolbar_labels_its_buttons_above_them_as_the_web_does() {
         h.rt.help_tooltip().map(|(text, rect)| (text.to_string(), rect))
     };
     let (text, tip) = hover(&mut h, "fmt-bold").expect("a tooltip at once on the first hover");
-    assert_eq!(text, "Bold");
+    assert!(text.starts_with("Bold"), "the label, then its keys: {text}");
     let button = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("fmt-bold")).expect("bold").rect;
     assert!(tip[1] + tip[3] <= button[1] + 0.5, "above the button: {tip:?} {button:?}");
-    assert_eq!(hover(&mut h, "fmt-strike").map(|t| t.0).as_deref(), Some("Strikethrough"), "and on to the next");
+    assert!(hover(&mut h, "fmt-strike").is_some_and(|t| t.0.starts_with("Strikethrough")), "and on to the next");
     assert_eq!(hover(&mut h, "fmt-quote").map(|t| t.0).as_deref(), Some("Blockquote"));
-    assert_eq!(hover(&mut h, "fmt-align").map(|t| t.0).as_deref(), Some("Align left"));
+    assert!(hover(&mut h, "fmt-align-left").is_some_and(|t| t.0.starts_with("Align left")));
     drop(dir);
 }
 
 #[test]
-fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
+fn the_library_decodes_in_on_launch_and_shows_a_new_view_at_once() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), true);
     let title = h.rt.state.library.docs.first().expect("the seeded library").title.clone();
@@ -3818,17 +4170,10 @@ fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
     assert_eq!(shades(&h), 0, "every character has landed");
     assert!(readable(&h));
 
-    h.click("layout-list");
-    run(&mut h, 0.2);
-    assert!(shades(&h) > 0, "a new view decodes in again");
-    run(&mut h, crate::reveal::LENGTH);
-    assert_eq!(shades(&h), 0);
-
-    h.rt.state.writing.reduce_motion = true;
-    h.click("layout-grid");
-    for _ in 0..12 {
-        h.step(1.0 / 60.0);
-        assert_eq!(shades(&h), 0, "reduced motion fades the grid in instead");
+    for view in ["nav-all", "layout-list", "layout-grid", "density-compact"] {
+        h.click(view);
+        assert_eq!(shades(&h), 0, "{view}: a new view is shown at once, not decoded again");
+        assert!(readable(&h), "{view}: its titles are there on the next frame");
     }
     drop(dir);
 }
@@ -3837,6 +4182,7 @@ fn the_library_decodes_in_on_launch_and_again_on_a_new_view() {
 fn a_quote_holding_a_table_is_edited_around_and_inside_the_table() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let p = |s: &str| serde_json::json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
     let cell = |kind: &str, s: &str| serde_json::json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
     let row = |cells: Vec<Value>| serde_json::json!({ "type": "tableRow", "content": cells });
@@ -3891,7 +4237,7 @@ fn a_quote_holding_a_table_is_edited_around_and_inside_the_table() {
     let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(quoted(&h), after, "kept across a reopen");
     assert_eq!(shape(&h)[1..4], ["run [1]", "table [1, 1]", "run [1]"]);
@@ -4002,6 +4348,7 @@ fn typing_markdown_shortcuts_makes_what_tiptaps_input_rules_make() {
 fn a_list_item_holding_a_table_is_edited_around_and_inside_it() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
     let p = |s: &str| json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] });
     let cell = |kind: &str, s: &str| json!({ "type": kind, "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null }, "content": [p(s)] });
     let table = json!({ "type": "table", "content": [
@@ -4055,7 +4402,7 @@ fn a_list_item_holding_a_table_is_edited_around_and_inside_it() {
     let doc = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
     h.click("back-to-library");
     h.until("the library", |a| matches!(a.screen, crate::app::Screen::Library));
-    h.click(&format!("open-{doc}"));
+    h.open_doc(&doc);
     h.until("the document to reopen", editable);
     assert_eq!(crate::doc::as_stored(h.body()), crate::doc::as_stored(edited), "kept across a reopen");
 
@@ -4168,4 +4515,746 @@ fn light_mode_paints_the_light_theme_and_follows_the_system_when_asked() {
     let reopened = Harness::new(dir.path(), false);
     assert_eq!(reopened.rt.state.looks.appearance, crate::theme::Appearance::System);
     assert_eq!(reopened.rt.state.looks.light, crate::theme::Theme::paper(), "the light theme is kept");
+}
+
+#[test]
+fn a_tile_previews_its_document_changes_its_status_and_copies_it_as_markdown() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, true);
+    h.browse_all();
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
+
+    h.click(&format!("open-{id}"));
+    assert!(h.rt.state.editor.is_none(), "a tile opens a preview, not the editor");
+    h.until("the preview to load the body", |a| {
+        matches!(&a.dialog, crate::dialogs::Dialog::Preview { body: Some(_), .. })
+    });
+    let crate::dialogs::Dialog::Preview { body: Some(body), .. } = &h.rt.state.dialog else { unreachable!() };
+    let kinds: Vec<&str> =
+        body["content"].as_array().into_iter().flatten().filter_map(|n| n["type"].as_str()).collect();
+    assert!(kinds.contains(&"table") && kinds.contains(&"bulletList"), "the body the editor would open: {kinds:?}");
+
+    let board = rune::clipboard::memory();
+    h.rt.use_clipboard(&board);
+    h.click("preview-copy");
+    h.step(1.0 / 60.0);
+    let copied = board.text().map(|s| s.to_string()).unwrap_or_default();
+    assert!(copied.starts_with("# Field Notes on Tidal Light"), "Markdown, heading first: {copied}");
+
+    h.click("preview-status-Published");
+    h.until("the saved status to come back", |a| a.library.docs.iter().any(|d| d.id == id && d.status == "Published"));
+    drop(h);
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    assert_eq!(rt.block_on(documents::get(&pool, &id)).expect("row").status, "Published");
+    drop(dir);
+}
+
+#[test]
+fn the_tag_manager_renames_recolours_and_removes_a_tag_on_every_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let carrying =
+        |a: &App, tag: &str| a.library.docs.iter().filter(|d| d.collections.iter().any(|c| c == tag)).count();
+    let essays = carrying(&h.rt.state, "Essays");
+    assert!(essays >= 2, "the demo has essays to rename");
+
+    h.click("manage-tags");
+    h.click("tag-name-Essays");
+    h.primary('a');
+    h.type_text("Long reads");
+    h.key(Key::Enter, Mods::default());
+    h.until("the rename to reach every document", |a| {
+        carrying(a, "Long reads") == essays && carrying(a, "Essays") == 0
+    });
+
+    h.click("tag-color-Long reads");
+    h.click("tag-palette-Long reads-#3d6fd1");
+    h.until("the colour to be saved", |a| crate::tags::color_of(a, "Long reads").is_some());
+
+    h.click("tag-remove-Long reads");
+    assert_eq!(carrying(&h.rt.state, "Long reads"), essays, "the first press only asks");
+    h.click("tag-remove-Long reads");
+    h.until("the tag to leave every document", |a| carrying(a, "Long reads") == 0);
+    drop(dir);
+}
+
+#[test]
+fn a_document_keeps_a_board_notes_links_and_a_map_of_its_own() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, true);
+    h.browse_all();
+    h.until("the seeded library", |a| a.library.docs.len() >= 3);
+    let id = h.rt.state.library.docs.iter().find(|d| d.title.contains("Tidal")).map(|d| d.id.clone()).expect("demo");
+    h.open_doc(&id);
+    h.until("the editor", |a| a.editor.is_some());
+
+    h.click("doc-view-board");
+    h.until("the board", |a| a.board.is_some());
+    h.click("board-new-0");
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::Card), "Add card opens the card modal");
+    h.click("card-title");
+    h.type_text("Draft the ending");
+    h.click("card-color-2e8a55");
+    h.click("card-dialog-next");
+    h.click("card-note");
+    h.type_text("Close on the tide turning.");
+    let png = dir.path().join("tide.png");
+    std::fs::write(&png, PIXEL_PNG).expect("picture");
+    h.click("card-picture-empty");
+    h.rt.resolve_file_dialog(Some(png)).expect("the picture is chosen");
+    h.until("the picture in the form", |a| {
+        a.card_form.as_ref().and_then(|f| f.image.as_deref()).is_some_and(|s| s.starts_with("data:image/png;base64,"))
+    });
+    h.click("card-dialog-next");
+    let card = |a: &App| {
+        a.board
+            .as_ref()
+            .and_then(|b| b.board.columns.iter().flat_map(|c| &c.cards).find(|k| k.title == "Draft the ending"))
+            .cloned()
+    };
+    h.until("the new card", |a| card(a).is_some());
+    let made = card(&h.rt.state).expect("card");
+    assert_eq!((made.note.as_str(), made.color.as_deref()), ("Close on the tide turning.", Some("#2e8a55")));
+    h.click(&format!("card-{}", made.id));
+    h.click("card-title");
+    h.primary('a');
+    h.type_text("Draft the last scene");
+    h.click("card-dialog-next");
+    h.click("card-dialog-next");
+    h.until("the card renamed in place", |a| {
+        a.board.as_ref().is_some_and(|b| {
+            b.board.columns[0].cards.iter().any(|k| k.id == made.id && k.title == "Draft the last scene")
+        })
+    });
+    let card_id = made.id.clone();
+    h.click(&format!("card-right-{card_id}"));
+    h.until("the card in Research", |a| {
+        a.board.as_ref().is_some_and(|b| b.board.columns[1].cards.iter().any(|k| k.id == card_id))
+    });
+
+    h.click("doc-view-notes");
+    h.click("note-add");
+    h.click("form-kind-quote");
+    h.click("form-title");
+    h.type_text("Moonlit flats");
+    h.click("note-form-next");
+    h.click("note-form-next");
+    h.until("the entry", |a| a.collect.knowledge.iter().any(|k| k.title == "Moonlit flats" && k.kind == "quote"));
+    h.click("link-add");
+    h.click("form-url");
+    h.type_text("example.org/tides");
+    h.click("link-form-next");
+    h.click("form-body");
+    h.type_text("March numbers");
+    h.click("link-form-next");
+    h.click("link-form-next");
+    h.until("the link", |a| a.collect.links.iter().any(|l| l.url == "https://example.org/tides"));
+
+    h.click("doc-view-map");
+    h.click("map-create-doc");
+    h.click("new-map-next");
+    h.click("new-map-next");
+    h.until("the map", |a| a.map_editor.as_ref().is_some_and(|m| !m.map.id.is_empty()));
+    h.click("map-add");
+    h.click("card-title");
+    h.type_text("Low water");
+    h.click("card-dialog-next");
+    h.click("card-dialog-next");
+    h.until("a second idea", |a| a.collect.maps.iter().any(|m| m.nodes.len() == 2 && m.nodes[1].text == "Low water"));
+    drop(h);
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    use quill_core::workspace;
+    let board = rt.block_on(workspace::get_board(&pool, &id)).expect("board");
+    let stored = board.columns[1].cards.iter().find(|k| k.title == "Draft the last scene").expect("the move was saved");
+    assert!(
+        stored.image.as_deref().is_some_and(|s| s.starts_with("data:image/png")),
+        "the picture travels with the card"
+    );
+    let notes = rt.block_on(workspace::list_knowledge(&pool, workspace::Scope::All, "Moonlit")).expect("knowledge");
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].document_id.as_deref(), notes[0].global), (Some(id.as_str()), false), "kept to its document");
+    assert_eq!(rt.block_on(workspace::list_links(&pool, Some(&id), "tides")).expect("links").len(), 1);
+    let maps = rt.block_on(workspace::list_maps(&pool, Some(&id))).expect("maps");
+    assert_eq!(maps.len(), 1);
+    assert_eq!(maps[0].nodes.len(), 2);
+    drop(dir);
+}
+
+#[test]
+fn the_agent_server_starts_from_settings_answers_only_with_its_token_and_stops() {
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-system");
+    h.click("mcp-http");
+    h.until("the agent server", |a| a.mcp_server.is_some());
+    let (port, token) = {
+        let s = h.rt.state.mcp_server.as_ref().expect("server");
+        (s.handle.port(), s.token.clone())
+    };
+    assert_eq!(token.len(), 48, "24 random bytes as hex");
+    let status = |auth: &str| {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}"#;
+        write!(
+            stream,
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("write");
+        let mut head = [0u8; 12];
+        stream.read_exact(&mut head).expect("status line");
+        String::from_utf8_lossy(&head[9..12]).to_string()
+    };
+    assert_eq!(status(""), "401");
+    assert_eq!(status("Authorization: Bearer wrong\r\n"), "401");
+    assert_eq!(status(&format!("Authorization: Bearer {token}\r\n")), "200");
+    h.click("mcp-http");
+    h.until("the server stopped", |a| a.mcp_server.is_none());
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err()
+            || status(&format!("Authorization: Bearer {token}\r\n")) != "200",
+        "nothing answers once it is switched off"
+    );
+}
+
+#[test]
+fn the_markdown_view_edits_the_body_and_the_change_is_saved() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the new document to open", editable);
+    h.click("seg-0");
+    h.type_text("Hello");
+
+    h.click("doc-view-markdown");
+    assert!(h.rt.state.source.as_ref().is_some_and(|s| s.lossless), "a plain draft round-trips");
+    h.click("source-text");
+    h.primary('a');
+    h.type_text("# Tides");
+    h.key(Key::Enter, Mods::default());
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Two a **day**.");
+    h.click("source-apply");
+    let expected = json!({"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Tides"}]},
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "Two a "},
+            {"type": "text", "text": "day", "marks": [{"type": "bold"}]},
+            {"type": "text", "text": "."}
+        ]}
+    ]});
+    assert_eq!(h.body(), expected);
+    assert!(h.rt.state.editor.as_ref().is_some_and(|e| !e.versions.is_empty()), "the draft before was kept");
+
+    h.click("back-to-library");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+    drop(h);
+    let mut again = Harness::new(&path, false);
+    crate::editor::open(&mut again.rt.state, id);
+    again.until("the document to reopen", editable);
+    assert_eq!(again.body(), expected, "the applied Markdown was stored");
+    drop(dir);
+}
+
+#[test]
+fn markdown_is_read_only_for_a_body_it_cannot_hold() {
+    let plain =
+        json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Plain"}]}]});
+    assert!(crate::source::round_trips(&plain));
+    let odd = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": "Before"}]},
+        {"type": "quillWidget", "attrs": {"kind": "chart"}}
+    ]});
+    assert!(!crate::source::round_trips(&odd), "an unknown node keeps the view read-only");
+}
+
+#[test]
+fn an_opened_markdown_file_is_kept_in_step_with_its_document() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let files = tempfile::tempdir().expect("files dir");
+    let mut h = Harness::new(dir.path(), false);
+    let source = files.path().join("tides.md");
+    std::fs::write(&source, "# Tides\n\nTwo a day.\n").expect("write fixture");
+    h.click("import");
+    h.rt.resolve_file_dialog(Some(source.clone())).expect("the open dialog takes the path");
+    h.until("the imported document to open", editable);
+    let wanted = source.to_string_lossy().into_owned();
+    h.until("the file to be linked", |a| a.linked_file.as_deref() == Some(wanted.as_str()));
+
+    h.click("doc-view-markdown");
+    assert!(text_of_key(&h, "source-file").is_some());
+    h.click("source-text");
+    h.primary('a');
+    h.type_text("# Tides");
+    h.key(Key::Enter, Mods::default());
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Two a day, and **springs** at the full moon.");
+    h.click("source-apply");
+    h.click("back-to-library");
+    h.until("the file to follow the save", |_| {
+        std::fs::read_to_string(&source).is_ok_and(|t| t.contains("**springs** at the full moon"))
+    });
+    assert_eq!(
+        std::fs::read_to_string(&source).expect("file"),
+        "# Tides\n\nTwo a day, and **springs** at the full moon.\n"
+    );
+    drop(dir);
+}
+
+fn text_of_key(h: &Harness, key: &str) -> Option<String> {
+    h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.text.or(e.label).unwrap_or_default())
+}
+
+#[test]
+fn a_writing_style_is_found_from_samples_tuned_and_put_to_use() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-writing");
+    h.click("style-new");
+    h.click("style-sample");
+    h.type_text("I keep it short. You get the point fast. We don't pad sentences, and we cut what drags.");
+    h.click("style-add-sample");
+    assert!(
+        h.rt.state.styles.draft.as_ref().is_some_and(|d| d.samples.len() == 1 && d.traits["formality"].is_number()),
+        "the sample was measured"
+    );
+    h.click("style-flow-next");
+    assert!(h.rt.find("style-voice").is_some(), "the voice step shows what was measured");
+    h.click("style-flow-next");
+    h.click("style-rule");
+    h.type_text("Open with the finding");
+    h.key(Key::Enter, Mods::default());
+    h.click("style-flow-next");
+    h.click("style-name");
+    h.type_text("Plain field notes");
+    h.click("style-flow-next");
+    h.until("the style in the list", |a| a.styles.list.iter().any(|s| s.name == "Plain field notes" && s.active));
+    drop(h);
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    let active = rt.block_on(quill_core::workspace::active_style(&pool)).expect("read").expect("an active style");
+    assert_eq!(active.samples.len(), 1);
+    assert!(active.profile["rules"].as_array().is_some_and(|r| r.iter().any(|x| x == "Open with the finding")));
+    let guidance = rt.block_on(quill_core::workspace::guidance(&pool, None, "", ""));
+    assert!(guidance.contains("Open with the finding"), "the assistant is told: {guidance}");
+    drop(dir);
+}
+
+#[test]
+fn an_agents_edits_stream_into_the_open_document_and_can_be_reviewed_and_reverted() {
+    use quill_core::collab;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().to_path_buf();
+    let mut h = Harness::new(&path, false);
+    h.click("new-doc");
+    h.click("template-blank");
+    h.until("the new document to open", editable);
+    h.click("seg-0");
+    h.primary('a');
+    h.type_text("The flats hold the light.");
+    h.until("the save to finish", idle);
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).expect("open");
+
+    let rt = tokio::runtime::Runtime::new().expect("runtime");
+    let pool = rt.block_on(quill_core::db::init_pool_at(&path.join("quill.db"))).expect("pool");
+    let stored = rt.block_on(quill_core::ydoc::load(&pool, &id)).expect("state");
+    let theirs = crate::doc::QuillDoc::from_state(&stored).expect("their copy");
+    assert!(crate::mcp::edit::replace_once(&theirs, "the light", "the morning light").is_ok(), "their targeted edit");
+    let update = theirs.take_update().expect("their change");
+    use base64::Engine as _;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(update);
+    rt.block_on(quill_core::ydoc::append_update(&pool, &id, &encoded, &collab::agent_client_id("Claude")))
+        .expect("stored");
+    rt.block_on(collab::set_presence(&pool, &id, "Claude", "Tightening the opening", "morning light"))
+        .expect("presence");
+
+    h.until("their change in the window", |a| a.collab.session.is_some() && a.collab.presence.len() == 1);
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    assert!(text.contains("The flats hold the morning light."), "{text}");
+    let marked: Vec<String> =
+        h.rt.state.collab.session.as_ref().unwrap().tracker.added.iter().map(|r| text[r.clone()].to_string()).collect();
+    assert_eq!(marked, vec!["morning".to_string()], "only their words are marked");
+    assert_eq!(crate::collab::marks(&h.rt.state, 0, text.len()).len(), 1, "their cursor is drawn");
+    assert_eq!(crate::collab::agent_name(&h.rt.state).as_deref(), Some("Claude"));
+    let chip =
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("collab-review"))
+            .and_then(|e| e.label)
+            .unwrap_or_default();
+    assert!(chip.contains("Claude") && chip.contains("Tightening the opening"), "{chip}");
+
+    h.click("seg-0");
+    h.key(Key::End, Mods::default());
+    h.type_text(" Mine.");
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    let s = h.rt.state.collab.session.as_ref().unwrap();
+    assert_eq!(&text[s.tracker.added[0].clone()], "morning", "the mark stays on their words while I type");
+
+    h.click("collab-review");
+    assert_eq!(h.rt.state.doc_view, crate::editor::DocView::Review);
+    assert_eq!(h.rt.state.collab.hunks.len(), 1);
+    h.click("review-revert-all");
+    let text = crate::editor::joined_text(&h.rt.state).expect("text").0;
+    assert!(!text.contains("morning"), "reverted: {text}");
+    assert!(h.rt.state.collab.session.is_none(), "nothing left to review");
+    assert!(text.contains("Mine."), "my own words stay: {text}");
+    h.until("the revert to be saved", idle);
+    drop(h);
+    let mut again = Harness::new(&path, false);
+    crate::editor::open(&mut again.rt.state, id);
+    again.until("the document to reopen", editable);
+    let text = crate::editor::joined_text(&again.rt.state).expect("text").0;
+    assert!(!text.contains("morning") && text.contains("Mine."), "the revert was stored: {text}");
+    drop(dir);
+}
+
+/// A 1 by 1 PNG.
+const PIXEL_PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49,
+    0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d,
+    0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[test]
+fn the_sidebar_folds_to_icons_remembers_it_and_folds_itself_when_narrow() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let width = |h: &Harness| {
+        h.rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("sidebar"))
+            .map(|e| e.target[2])
+            .unwrap_or_default()
+    };
+    let mut h = Harness::new(dir.path(), false);
+    h.rt.set_viewport((1280.0, 840.0), 1.0);
+    h.step(1.0 / 60.0);
+    assert!(width(&h) > 200.0, "expanded at full width");
+    h.click("sidebar-toggle");
+    h.step(1.0 / 60.0);
+    assert!(width(&h) < 80.0, "folded to its rail");
+    let rail_item = h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some("nav-all")).expect("All documents");
+    assert_eq!(rail_item.label.as_deref(), Some("All documents"), "the rail keeps each item's name");
+    drop(h);
+
+    let mut again = Harness::new(dir.path(), false);
+    again.rt.set_viewport((1280.0, 840.0), 1.0);
+    again.step(1.0 / 60.0);
+    assert!(width(&again) < 80.0, "the fold is remembered");
+    again.click("sidebar-toggle");
+    again.step(1.0 / 60.0);
+    assert!(width(&again) > 200.0);
+    drop(again);
+
+    std::fs::remove_file(dir.path().join("layout.json")).expect("layout file");
+    let mut narrow = Harness::new(dir.path(), false);
+    narrow.rt.set_viewport((720.0, 560.0), 1.0);
+    narrow.step(1.0 / 60.0);
+    narrow.step(1.0 / 60.0);
+    assert!(width(&narrow) < 80.0, "a narrow window shows the rail by itself");
+    drop(dir);
+}
+
+/// Presses Continue until the guided provider setup finishes and closes.
+fn finish_setup(h: &mut Harness) {
+    let needs_key =
+        h.rt.state
+            .settings
+            .flow
+            .as_ref()
+            .is_some_and(|f| f.key.text.is_empty() && !crate::settings::local(&f.url.text) && !f.url.text.is_empty());
+    if needs_key && h.rt.find("provider-flow-key").is_some() {
+        h.click("provider-flow-key");
+        h.type_text("sk-synthetic-test");
+    }
+    for _ in 0..3 {
+        if h.rt.state.settings.flow.as_ref().is_some_and(|f| !f.busy) {
+            h.click("provider-flow-next");
+        }
+    }
+    h.until("the setup to finish", |a| a.settings.flow.is_none());
+}
+
+#[test]
+fn a_provider_is_removed_with_a_confirmation_and_the_next_one_takes_over() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    for preset in ["mistral", "groq"] {
+        h.rt.update(move |_, tx| tx.scroll_into_view(format!("preset-{preset}")));
+        h.step(1.0 / 60.0);
+        h.click(&format!("preset-{preset}"));
+        finish_setup(&mut h);
+    }
+    h.until("Groq active", |a| a.settings.providers.iter().any(|(p, _)| p.id == "groq" && p.is_active));
+    h.rt.update(|_, tx| tx.scroll_into_view("provider-groq"));
+    h.step(1.0 / 60.0);
+    h.click("remove-provider-groq");
+    assert!(h.rt.find("remove-provider-confirm").is_some(), "removing asks first");
+    h.click("remove-provider-cancel");
+    assert!(h.rt.find("remove-provider-confirm").is_none());
+    assert!(h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "groq"), "cancel keeps it");
+
+    h.click("remove-provider-groq");
+    h.click("remove-provider-confirm");
+    h.until("Groq gone and Mistral active", |a| {
+        !a.settings.providers.iter().any(|(p, _)| p.id == "groq")
+            && a.settings.providers.iter().any(|(p, _)| p.id == "mistral" && p.is_active)
+    });
+    assert_eq!(h.rt.state.assistant.provider.as_ref().map(|p| p.id.as_str()), Some("mistral"));
+    drop(dir);
+}
+
+#[test]
+fn the_guided_setup_asks_for_what_it_needs_and_steps_back() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-custom"));
+    h.step(1.0 / 60.0);
+    h.click("preset-custom");
+    let step = |h: &Harness| h.rt.state.settings.flow.as_ref().map(|f| f.step);
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Connect), "a server needs a name and an address");
+    h.click("provider-flow-name");
+    h.type_text("Studio box");
+    h.click("provider-flow-url");
+    h.type_text("http://127.0.0.1:9/v1");
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model));
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model), "a model is needed");
+    h.click("provider-flow-model");
+    h.type_text("tiny");
+    h.click("provider-flow-next");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Review));
+    h.click("provider-flow-back");
+    assert_eq!(step(&h), Some(crate::provider_setup::Step::Model));
+    h.click("provider-flow-next");
+    h.click("provider-flow-use");
+    h.click("provider-flow-next");
+    h.until("the server saved", |a| a.settings.providers.iter().any(|(p, _)| p.id == "studio-box"));
+    assert!(
+        h.rt.state
+            .settings
+            .providers
+            .iter()
+            .any(|(p, _)| p.id == "studio-box" && !p.is_active && p.default_model == "tiny"),
+        "saved with its model, not made active"
+    );
+    assert!(h.rt.state.settings.flow.is_none(), "finishing closes the setup");
+    drop(dir);
+}
+
+#[test]
+fn a_provider_without_a_key_is_saved_but_cannot_be_made_active() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open && a.settings.settings.is_some());
+    h.rt.update(|_, tx| tx.scroll_into_view("preset-mistral"));
+    h.step(1.0 / 60.0);
+    h.click("preset-mistral");
+    for _ in 0..3 {
+        h.click("provider-flow-next");
+    }
+    h.until("the setup to close", |a| a.settings.flow.is_none());
+    h.until("Mistral saved", |a| a.settings.providers.iter().any(|(p, _)| p.id == "mistral"));
+    assert!(
+        h.rt.state.settings.providers.iter().any(|(p, _)| p.id == "mistral" && !p.is_active),
+        "no key, so not active"
+    );
+    h.rt.update(|_, tx| tx.scroll_into_view("provider-mistral"));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("activate-mistral").is_none(), "no Use this before it is set up");
+    h.click("finish-mistral");
+    assert!(h.rt.state.settings.flow.is_some(), "Finish setup reopens the setup");
+    h.click("provider-flow-key");
+    h.type_text("sk-synthetic-test");
+    for _ in 0..3 {
+        if h.rt.state.settings.flow.is_some() {
+            h.click("provider-flow-next");
+        }
+    }
+    h.until("Mistral active with its key", |a| {
+        a.settings.providers.iter().any(|(p, k)| p.id == "mistral" && *k && p.is_active)
+    });
+    drop(dir);
+}
+
+#[test]
+fn a_library_is_exported_from_settings_and_restored_from_the_zip_it_made() {
+    use quill_core::workspace;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let files = tempfile::tempdir().expect("files dir");
+    let mut h = Harness::new(dir.path(), true);
+    h.until("the library", |a| a.library.loaded && !a.library.docs.is_empty());
+    h.rt.update(|app, _| {
+        app.run(|ctx| {
+            ctx.block(workspace::save_tag(&ctx.pool, "kept", Some("#336699"))).expect("tag");
+            Box::new(|app: &mut App| crate::library::refresh(app))
+        })
+    });
+    h.until("the tag", |a| a.library.tags.iter().any(|t| t.name == "kept"));
+    crate::local::store(dir.path(), "versions", "d1", &["kept version"]).expect("versions file");
+    let ids = |a: &App| {
+        let mut ids: Vec<String> = a.library.docs.iter().map(|d| d.id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    let (docs, tags) = (ids(&h.rt.state), h.rt.state.library.tags.clone());
+    assert!(docs.len() > 1, "the demo library has several documents");
+
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-system");
+    let zip = files.path().join("kahku-backup-test.zip");
+    h.click("backup-export");
+    assert!(h.rt.file_dialog().is_some(), "Export a backup asks where to save");
+    h.rt.resolve_file_dialog(Some(zip.clone())).expect("the save dialog takes the path");
+    h.until("the backup to be written", |a| zip.exists() && !a.settings.backup.busy);
+    let made = quill_core::backup::inspect(&zip).expect("the app's own backup reads back");
+    assert_eq!(made.counts.documents, docs.len() as u64);
+    assert!(
+        h.rt.state.toasts.iter().any(|t| !t.error && t.text.contains("kahku-backup-test.zip")),
+        "the toast names the file"
+    );
+
+    // Change the library: trash a document, add a tag, lose a file.
+    let doomed = docs[0].clone();
+    h.rt.update(|app, _| crate::library::trash(app, doomed.clone()));
+    h.rt.update(|app, _| {
+        app.run(|ctx| {
+            ctx.block(workspace::save_tag(&ctx.pool, "extra", None)).expect("tag");
+            Box::new(|app: &mut App| crate::library::refresh(app))
+        })
+    });
+    h.until("the changes", |a| a.library.trashed.len() == 1 && a.library.tags.iter().any(|t| t.name == "extra"));
+    std::fs::remove_file(dir.path().join("versions").join("d1.json")).expect("remove");
+
+    h.click("backup-restore");
+    assert!(h.rt.file_dialog().is_some(), "Restore asks for a backup");
+    h.rt.resolve_file_dialog(Some(zip.clone())).expect("the open dialog takes the path");
+    h.until("the backup to be read", |a| a.settings.backup.pending.is_some());
+    assert!(h.rt.find("backup-restore-confirm").is_some(), "restoring asks first");
+    assert_eq!(ids(&h.rt.state).len(), docs.len() - 1, "reading a backup changes nothing");
+    h.click("backup-restore-confirm");
+    h.until("the library to come back", |a| {
+        !a.settings.backup.busy && ids(a) == docs && a.library.trashed.is_empty() && a.library.tags == tags
+    });
+    assert!(
+        h.rt.state.toasts.iter().any(|t| !t.error && t.text.starts_with("Restored ")),
+        "{:?}",
+        describe(&h.rt.state)
+    );
+    assert!(dir.path().join("versions").join("d1.json").exists(), "the files come back too");
+    let saved: Vec<_> = std::fs::read_dir(dir.path().join("backups"))
+        .expect("backups folder")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    let before = quill_core::backup::inspect(&saved[0]).expect("the safety backup reads back");
+    assert_eq!(before.counts.documents, docs.len() as u64 - 1, "it holds the library as it was before the restore");
+    drop(dir);
+}
+
+#[test]
+fn a_map_is_made_step_by_step_previewed_and_deleted_after_asking() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("nav-maps");
+    h.click("map-new");
+    h.click("new-map-next");
+    assert_eq!(h.rt.state.collect.new_map.as_ref().map(|n| n.step), Some(0), "a map needs a name");
+    h.click("new-map-name");
+    h.type_text("Tidal light");
+    h.click("new-map-next");
+    h.click("new-map-branches");
+    h.type_text("Timing");
+    h.key(Key::Enter, Mods::default());
+    h.type_text("Birds");
+    h.click("new-map-next");
+    h.until("the map saved with its ideas", |a| {
+        a.collect.maps.iter().any(|m| m.title == "Tidal light" && m.nodes.len() == 3)
+    });
+    h.click("map-back");
+    let id = h.rt.state.collect.maps[0].id.clone();
+    h.click(&format!("map-{id}"));
+    assert!(
+        matches!(&h.rt.state.dialog, crate::dialogs::Dialog::MapPreview { id: shown, .. } if *shown == id),
+        "a click previews"
+    );
+    assert!(h.rt.find("map-preview-ideas").is_some());
+    h.click("map-delete");
+    assert!(h.rt.find("map-delete-confirm").is_some(), "deleting asks first");
+    h.click("map-delete-cancel");
+    assert!(h.rt.state.collect.maps.iter().any(|m| m.id == id));
+    h.click("map-delete");
+    h.click("map-delete-yes");
+    h.until("the map gone", |a| a.collect.loaded && a.collect.maps.is_empty());
+    assert!(matches!(h.rt.state.dialog, crate::dialogs::Dialog::None));
+    drop(dir);
+}
+
+#[test]
+fn a_link_needs_an_address_and_gains_a_scheme() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.click("nav-links");
+    h.click("link-add");
+    h.click("link-form-next");
+    assert_eq!(h.rt.state.collect.form.as_ref().map(|f| f.step), Some(0), "no address, no next step");
+    h.click("form-url");
+    h.type_text("example.org/tides");
+    h.click("link-form-next");
+    h.click("link-form-next");
+    assert!(h.rt.find("form-review").is_some(), "a review before saving");
+    h.click("link-form-next");
+    h.until("the link saved", |a| a.collect.links.iter().any(|l| l.url == "https://example.org/tides"));
+    let id = h.rt.state.collect.links[0].id.clone();
+    h.click(&format!("link-edit-{id}"));
+    assert_eq!(h.rt.state.collect.form.as_ref().and_then(|f| f.editing.clone()), Some(id), "edit opens the same modal");
+    drop(dir);
+}
+
+#[test]
+fn document_actions_show_only_on_document_pages_and_empty_pages_offer_one_way_forward() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.browse_all();
+    assert!(h.rt.find("new-doc").is_some() && h.rt.find("import").is_some(), "on a document list");
+    for (nav, empty, add) in [
+        ("nav-links", "links-empty", "link-add"),
+        ("nav-knowledge", "knowledge-empty", "note-add"),
+        ("nav-maps", "maps-empty", "map-new"),
+    ] {
+        h.click(nav);
+        assert!(h.rt.find("new-doc").is_none() && h.rt.find("import").is_none(), "{nav}: no document actions");
+        assert!(h.rt.find(empty).is_some(), "{nav}: an empty state");
+        let adds = h.rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(add)).count();
+        assert_eq!(adds, 1, "{nav}: one add button");
+    }
+    h.click("nav-trash");
+    assert!(h.rt.find("new-doc").is_none(), "Trash has no document actions");
+    drop(dir);
 }

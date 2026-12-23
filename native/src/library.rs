@@ -14,15 +14,22 @@ use crate::ui;
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum Nav {
+    /// The documents edited last, newest first: where the library opens.
     #[default]
-    Home,
+    Recent,
     All,
     Status(&'static str),
     Label(String),
     Trash,
+    Links,
+    Knowledge,
+    Maps,
 }
 
 const STATUSES: [&str; 3] = ["Drafts", "Revising", "Published"];
+
+/// How many documents Recent shows: two rows of the grid at a usual window size.
+const RECENT: usize = 8;
 const DEFAULT_LABELS: [&str; 3] = ["Essays", "Chapters", "Notes"];
 
 pub struct Library {
@@ -42,8 +49,8 @@ pub struct Library {
     /// When the grid's entrance (`crate::reveal`) started; `None` starts it on the next
     /// frame, as the web's grid remounting on its key does.
     pub reveal_at: Option<f64>,
-    /// The web's remount key: the layout, the density and whether this is the trash.
-    pub reveal_key: (bool, bool, bool),
+    /// Every tag with its colour and document count (`workspace::list_tags`).
+    pub tags: Vec<quill_core::workspace::Tag>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +73,7 @@ impl Default for Library {
         Library {
             docs: Vec::new(),
             trashed: Vec::new(),
-            nav: Nav::Home,
+            nav: Nav::Recent,
             search: TextEdit::new(""),
             oldest_first: false,
             list_layout: false,
@@ -76,23 +83,18 @@ impl Default for Library {
             selected: BTreeSet::new(),
             menu: None,
             reveal_at: None,
-            reveal_key: (false, false, false),
+            tags: Vec::new(),
         }
     }
 }
 
-/// Starts the grid's entrance when the library comes back or its key changes, and
-/// keeps the frames coming while it runs.
+/// Starts the grid's entrance the first time the library shows, and keeps the frames
+/// coming while it runs. Switching views, filters or Trash shows the grid at once.
 pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app.screen != crate::app::Screen::Library {
         return false;
     }
     let lib = &mut app.library;
-    let key = (lib.list_layout, lib.compact, lib.nav == Nav::Trash);
-    if key != lib.reveal_key {
-        lib.reveal_key = key;
-        lib.reveal_at = None;
-    }
     let since = now - *lib.reveal_at.get_or_insert(now);
     if since < reveal::LENGTH {
         tx.wake_at(now + 1.0 / 30.0);
@@ -107,6 +109,7 @@ fn split(all: Vec<Document>) -> (Vec<Document>, Vec<Document>) {
 }
 
 pub fn load_now(app: &mut App, ctx: &Ctx) {
+    app.library.tags = ctx.block(quill_core::workspace::list_tags(&ctx.pool)).unwrap_or_default();
     match ctx.block(documents::list(&ctx.pool, true)) {
         Ok(all) => {
             (app.library.docs, app.library.trashed) = split(all);
@@ -119,16 +122,21 @@ pub fn load_now(app: &mut App, ctx: &Ctx) {
 pub fn refresh(app: &App) {
     app.run(|ctx| {
         let listed = ctx.block(documents::list(&ctx.pool, true));
-        Box::new(move |app: &mut App| match listed {
-            Ok(all) => {
-                let before = app.library.docs.len();
-                (app.library.docs, app.library.trashed) = split(all);
-                app.library.loaded = true;
-                if app.library.docs.len() != before {
-                    crate::profile::automatic(app);
+        let tags = ctx.block(quill_core::workspace::list_tags(&ctx.pool)).unwrap_or_default();
+        Box::new(move |app: &mut App| {
+            app.library.tags = tags;
+            crate::tags::follow(app);
+            match listed {
+                Ok(all) => {
+                    let before = app.library.docs.len();
+                    (app.library.docs, app.library.trashed) = split(all);
+                    app.library.loaded = true;
+                    if app.library.docs.len() != before {
+                        crate::profile::automatic(app);
+                    }
                 }
+                Err(e) => app.toast(format!("Could not read the library: {e}"), true),
             }
-            Err(e) => app.toast(format!("Could not read the library: {e}"), true),
         })
     });
 }
@@ -245,7 +253,7 @@ fn press_tile(app: &mut App, id: &str, tx: &mut Tx) {
         restore(app, id.to_string());
     } else {
         tx.instant();
-        editor::open(app, id.to_string());
+        crate::preview::open(app, id);
     }
 }
 
@@ -365,14 +373,6 @@ fn selection_bar(t: &Theme, lib: &Library) -> El {
     bar.child(ui::button(t, "select-cancel", "Cancel", |app, _| end_selection(&mut app.library)))
 }
 
-pub fn labels(lib: &Library) -> Vec<String> {
-    let mut set: BTreeSet<String> = DEFAULT_LABELS.iter().map(|s| s.to_string()).collect();
-    for d in &lib.docs {
-        set.extend(d.collections.iter().cloned());
-    }
-    set.into_iter().collect()
-}
-
 /// `html` with its headings taken out, for a card's excerpt: a heading run into the text
 /// after it reads as one sentence, and the first one usually repeats the title.
 fn without_headings(html: &str) -> String {
@@ -414,13 +414,16 @@ pub fn visible(lib: &Library) -> Vec<&Document> {
     let mut docs: Vec<&Document> = source
         .iter()
         .filter(|d| match &lib.nav {
-            Nav::Home | Nav::All | Nav::Trash => true,
+            Nav::Recent | Nav::All | Nav::Trash => true,
+            Nav::Links | Nav::Knowledge | Nav::Maps => false,
             Nav::Status(s) => d.status == *s,
             Nav::Label(l) => d.collections.iter().any(|c| c == l),
         })
         .filter(|d| matches(d, query))
         .collect();
-    if lib.oldest_first {
+    if lib.nav == Nav::Recent {
+        docs.truncate(RECENT);
+    } else if lib.oldest_first {
         docs.reverse();
     }
     docs
@@ -428,27 +431,33 @@ pub fn visible(lib: &Library) -> Vec<&Document> {
 
 fn nav_title(nav: &Nav) -> String {
     match nav {
-        Nav::Home => "Library".into(),
+        Nav::Recent => "Recent".into(),
         Nav::All => "All documents".into(),
         Nav::Status(s) => s.to_string(),
         Nav::Label(l) => l.clone(),
         Nav::Trash => "Trash".into(),
+        Nav::Links => "Links".into(),
+        Nav::Knowledge => "Knowledge".into(),
+        Nav::Maps => "Mind maps".into(),
     }
 }
 
-fn nav_item(t: &Theme, key: String, label: String, count: usize, nav: Nav, current: &Nav) -> El {
+/// One place in the sidebar: what marks it (an icon, or a status's dot), its name, and how
+/// many documents it holds when that is worth saying (never for Recent, never zero).
+fn nav_item(app: &App, key: String, mark: El, label: String, count: Option<usize>, nav: Nav, current: &Nav) -> El {
+    let (t, rail) = (&app.theme, crate::layout::rail(app));
     let on = *current == nav;
-    row()
+    let item = row()
         .key(key)
         .role("tab")
         .label(label.clone())
         .checked(on)
         .focusable(true)
-        .h(30.0)
+        .h(32.0)
         .px(10.0)
+        .gap(10.0)
         .center_y()
-        .justify_between()
-        .radius(3.0)
+        .radius(6.0)
         .fill(if on { t.active } else { rune::Color::TRANSPARENT })
         .hover(t.hover)
         .press(t.active)
@@ -458,48 +467,188 @@ fn nav_item(t: &Theme, key: String, label: String, count: usize, nav: Nav, curre
             app.library.menu = None;
             end_selection(&mut app.library);
         })
-        .child(text(label).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).a11y_hidden())
-        .child(text(count.to_string()).font(ui::SMALL).color(t.text3).a11y_hidden())
+        .child(row().size(16.0, 16.0).center().a11y_hidden().child(mark));
+    if rail {
+        return item.w(40.0).h(36.0).px(0.0).center().help(label);
+    }
+    item.child(text(label).font(ui::LABEL).color(if on { t.text1 } else { t.text2 }).grow(1.0).truncate().a11y_hidden())
+        .children(count.filter(|n| *n > 0).map(|n| text(n.to_string()).font(ui::SMALL).color(t.text3).a11y_hidden()))
 }
 
-fn group(t: &Theme, title: &str) -> El {
-    text(title.to_uppercase()).font(ui::SMALL).color(t.text3).pl(10.0).pt(14.0).pb(4.0)
+fn nav_icon(t: &Theme, icon: &'static rune::Icon, on: bool) -> El {
+    rune::icon(icon, 16.0).color(if on { t.text1 } else { t.text3 })
+}
+
+/// A status's colour: grey while drafting, the accent while revising, green once published.
+fn status_dot(t: &Theme, status: &str) -> El {
+    let colour = match status {
+        "Revising" => t.accent,
+        "Published" => t.publish,
+        _ => t.text3,
+    };
+    el().size(8.0, 8.0).radius(4.0).fill(colour)
+}
+
+fn group(rail: bool, t: &Theme, title: &str) -> El {
+    if rail {
+        return el().w(24.0).h(1.0).mx(8.0).my(10.0).fill(t.border).a11y_hidden();
+    }
+    text(title.to_string()).font(ui::SMALL).color(t.text3).pl(10.0).pt(16.0).pb(4.0)
 }
 
 fn sidebar(app: &App) -> El {
     let t = &app.theme;
+    let rail = crate::layout::rail(app);
     let lib = &app.library;
     let nav = &lib.nav;
     let mut items = col()
         .key("library-nav")
         .role("tablist")
         .gap(2.0)
-        .child(nav_item(t, "nav-home".into(), "Library".into(), lib.docs.len(), Nav::Home, nav))
-        .child(nav_item(t, "nav-all".into(), "All documents".into(), lib.docs.len(), Nav::All, nav))
-        .child(group(t, "Status"));
+        .child(nav_item(
+            app,
+            "nav-recent".into(),
+            nav_icon(t, &crate::icons::CLOCK, *nav == Nav::Recent),
+            "Recent".into(),
+            None,
+            Nav::Recent,
+            nav,
+        ))
+        .child(nav_item(
+            app,
+            "nav-all".into(),
+            nav_icon(t, &crate::icons::STACK, *nav == Nav::All),
+            "All documents".into(),
+            Some(lib.docs.len()),
+            Nav::All,
+            nav,
+        ))
+        .child(group(rail, t, "Collect"))
+        .child(nav_item(
+            app,
+            "nav-links".into(),
+            nav_icon(t, &crate::icons::LINK, *nav == Nav::Links),
+            "Links".into(),
+            Some(app.collect.links.len()),
+            Nav::Links,
+            nav,
+        ))
+        .child(nav_item(
+            app,
+            "nav-knowledge".into(),
+            nav_icon(t, &crate::icons::BOOK, *nav == Nav::Knowledge),
+            "Knowledge".into(),
+            Some(app.collect.knowledge.len()),
+            Nav::Knowledge,
+            nav,
+        ))
+        .child(nav_item(
+            app,
+            "nav-maps".into(),
+            nav_icon(t, &crate::icons::MAP, *nav == Nav::Maps),
+            "Mind maps".into(),
+            Some(app.collect.maps.len()),
+            Nav::Maps,
+            nav,
+        ))
+        .child(group(rail, t, "Status"));
     for s in STATUSES {
         let n = lib.docs.iter().filter(|d| d.status == s).count();
-        items = items.child(nav_item(t, format!("nav-status-{s}"), s.into(), n, Nav::Status(s), nav));
+        items = items.child(nav_item(
+            app,
+            format!("nav-status-{s}"),
+            status_dot(t, s),
+            s.into(),
+            Some(n),
+            Nav::Status(s),
+            nav,
+        ));
     }
-    items = items.child(group(t, "Labels"));
-    for l in labels(lib) {
+    items = items.child(
+        row()
+            .w_full()
+            .center_y()
+            .pr(4.0)
+            .child(group(rail, t, "Labels").grow(1.0))
+            .children((!rail).then(|| crate::tags::manage_button(t))),
+    );
+    for l in crate::tags::sidebar_labels(app, &DEFAULT_LABELS) {
         let n = lib.docs.iter().filter(|d| d.collections.contains(&l)).count();
-        items = items.child(nav_item(t, format!("nav-label-{l}"), l.clone(), n, Nav::Label(l), nav));
+        let on = *nav == Nav::Label(l.clone());
+        let icon = match crate::tags::color_of(app, &l) {
+            Some(c) => rune::icon(&crate::icons::TAG, 16.0).color(c),
+            None => nav_icon(t, &crate::icons::TAG, on),
+        };
+        items = items.child(nav_item(app, format!("nav-label-{l}"), icon, l.clone(), Some(n), Nav::Label(l), nav));
     }
+    let settings = row()
+        .key("open-settings")
+        .role("button")
+        .label("Settings")
+        .focusable(true)
+        .h(32.0)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .hover(t.hover)
+        .press(t.active)
+        .focus_ring(2.0, 1.0, t.focus)
+        .pressable(crate::settings::open)
+        .child(row().size(16.0, 16.0).center().a11y_hidden().child(nav_icon(t, &crate::icons::GEAR, false)))
+        .children((!rail).then(|| text("Settings").font(ui::LABEL).color(t.text2).a11y_hidden()));
+    let settings = if rail { settings.w(40.0).px(0.0).center().help("Settings") } else { settings };
+    let fold = ui::icon_button(
+        t,
+        "sidebar-toggle",
+        &crate::icons::SIDEBAR,
+        if rail { "Show the sidebar" } else { "Fold the sidebar to icons" },
+        |app, _| crate::layout::toggle(app),
+    );
+    let head = if rail {
+        col()
+            .items_center()
+            .gap(10.0)
+            .pt(4.0)
+            .pb(6.0)
+            .child(text("k").font(ui::DISPLAY).color(t.text1).a11y_hidden())
+            .child(fold)
+    } else {
+        row()
+            .w_full()
+            .center_y()
+            .pr(2.0)
+            .child(text("kahku").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0).grow(1.0))
+            .child(fold)
+    };
     col()
         .key("sidebar")
-        .w(256.0)
+        .w(if rail { 64.0 } else { 256.0 })
         .h_full()
         .fill(crate::backgrounds::surface(app, t.sidebar))
         .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
         .padding(12.0)
         .gap(8.0)
-        .child(text("kahku").font(ui::DISPLAY).color(t.text1).pl(10.0).pt(6.0).pb(10.0))
+        .child(head)
         .child(
             col().key("nav-scroll").grow(1.0).min_h(0.0).scroll(rune::ScrollSpec { stick_bottom: false }).child(items),
         )
-        .child(nav_item(t, "nav-trash".into(), "Trash".into(), lib.trashed.len(), Nav::Trash, nav))
-        .child(ui::button(t, "open-settings", "Settings", crate::settings::open))
+        .child(
+            col()
+                .gap(2.0)
+                .pt(8.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+                .child(nav_item(
+                    app,
+                    "nav-trash".into(),
+                    nav_icon(t, &crate::icons::TRASH, *nav == Nav::Trash),
+                    "Trash".into(),
+                    Some(lib.trashed.len()),
+                    Nav::Trash,
+                    nav,
+                ))
+                .child(settings),
+        )
 }
 
 fn cover(doc: &Document) -> rune::Color {
@@ -514,68 +663,90 @@ fn tile(t: &Theme, lib: &Library, doc: &Document, wave: Wave, at: (f32, f32)) ->
     let trash_view = lib.nav == Nav::Trash;
     let chosen = lib.selected.contains(&doc.id);
     let id = doc.id.clone();
-    let words = ui::strip_html(&without_headings(&doc.content));
-    let excerpt = if words.trim().is_empty() { "No text yet".to_string() } else { ui::excerpt(&words, 240) };
-    let edition = if trash_view { format!("Deleted · {}", doc.kind) } else { doc.kind.clone() };
+    let paragraphs = ui::html_paragraphs(&without_headings(&doc.content));
+    let words = paragraphs.iter().map(|p| p.split_whitespace().count()).sum::<usize>();
+    let excerpt =
+        if paragraphs.is_empty() { "No text yet".to_string() } else { ui::excerpt(&paragraphs.join("\n"), 260) };
+    let kind = if trash_view { format!("Deleted · {}", doc.kind) } else { doc.kind.clone() };
     let open_id = id.clone();
     let (w, h) = tile_size(lib);
     let centre = |y: f32| (at.0 + w / 2.0, at.1 + y);
-    let lines = if lib.compact { 4 } else { 7 };
-    let body = col()
-        .key(format!("sheet-{id}"))
+    let lines = if lib.compact { 3 } else { 6 };
+    let menu_id = open_id.clone();
+    let mut body = col()
+        .key(format!("open-{id}"))
+        .role("button")
+        .label(tile_label(lib, doc))
+        .focusable(true)
+        .focus_ring(2.0, -2.0, t.focus)
         .grow(1.0)
         .min_h(0.0)
-        .padding(14.0)
-        .gap(8.0)
-        .child(el().h(3.0).w(36.0).radius(2.0).fill(cover(doc)).a11y_hidden())
-        .child(wave.text(doc.title.clone(), centre(40.0), ui::COVER, t.text1, |e| e.wrap().max_lines(3)))
-        .child(wave.text(excerpt, centre(h / 2.0), ui::SMALL, t.text3, |e| e.wrap().max_lines(lines)).grow(1.0))
-        .child(wave.text(edition, centre(h - 60.0), ui::SMALL, t.text2, |e| e));
-    let mut actions = row().key(format!("tile-actions-{id}")).gap(2.0).px(6.0).pb(6.0);
+        .w_full()
+        .px(16.0)
+        .pt(16.0)
+        .pb(12.0)
+        .gap(10.0)
+        .pressable(move |app: &mut App, tx| press_tile(app, &open_id, tx))
+        .on_secondary_press(move |app: &mut App, p, _| open_menu(app, &menu_id, p.x, p.y))
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .a11y_hidden()
+                .child(el().w(18.0).h(4.0).radius(2.0).fill(cover(doc)))
+                .child(status_dot(t, &doc.status))
+                .child(wave.text(kind, centre(24.0), ui::SMALL, t.text3, |e| e.truncate()).grow(1.0))
+                .children((!trash_view).then(|| wave.text(edited(doc), centre(24.0), ui::SMALL, t.text3, |e| e))),
+        )
+        .child(wave.text(doc.title.clone(), centre(56.0), ui::COVER, t.text1, |e| e.wrap().max_lines(3)))
+        .child(wave.text(excerpt, centre(h / 2.0), ui::SMALL, t.text3, |e| e.wrap().max_lines(lines)).grow(1.0));
+    if lib.selecting {
+        body = body.checked(chosen);
+    }
+    let meta = if words == 1 { "1 word".to_string() } else { format!("{words} words") };
+    let mut footer = row()
+        .key(format!("tile-actions-{id}"))
+        .w_full()
+        .h(40.0)
+        .pl(16.0)
+        .pr(6.0)
+        .gap(2.0)
+        .center_y()
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+        .child(wave.text(meta, centre(h - 20.0), ui::SMALL, t.text3, |e| e.truncate()).grow(1.0));
     if trash_view {
         let (r, p) = (id.clone(), id.clone());
-        actions = actions
-            .child(ui::button(t, &format!("restore-{id}"), "Restore", move |app, _| restore(app, r.clone())))
-            .child(ui::button(t, &format!("purge-{id}"), "Delete forever", move |app, _| {
+        footer = footer
+            .child(ui::quiet(t, &format!("restore-{id}"), "Restore", move |app, _| restore(app, r.clone())))
+            .child(ui::quiet(t, &format!("purge-{id}"), "Delete forever", move |app, _| {
                 crate::dialogs::confirm_purge(app, &p)
             }));
     } else {
         let (d, info) = (id.clone(), id.clone());
-        actions = actions
-            .child(ui::quiet(t, &format!("details-{id}"), "Details", move |app, _| {
-                crate::dialogs::open_details(app, &info)
-            }))
-            .child(ui::quiet(t, &format!("trash-{id}"), "Trash", move |app, _| trash(app, d.clone())));
+        footer = footer
+            .child(ui::icon_button(
+                t,
+                &format!("details-{id}"),
+                &crate::icons::DOTS_THREE_OUTLINE,
+                "Details",
+                move |app, _| crate::dialogs::open_details(app, &info),
+            ))
+            .child(ui::icon_button(t, &format!("trash-{id}"), &crate::icons::TRASH, "Move to Trash", move |app, _| {
+                trash(app, d.clone())
+            }));
     }
-    let mut card = col()
+    col()
         .key(format!("doc-{id}"))
         .w(w)
         .h(h)
-        .radius(3.0)
+        .radius(10.0)
         .fill(t.main)
         .border(if chosen { 2.0 } else { 1.0 }, if chosen { t.accent } else { t.border })
-        .clip_rounded(3.0)
-        .child(body)
-        .child(actions);
-    let menu_id = open_id.clone();
-    let mut press = el()
-        .key(format!("open-{}", doc.id))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h(h - 46.0)
-        .role("button")
-        .label(tile_label(lib, doc))
-        .focusable(true)
-        .focus_ring(2.0, 1.0, t.focus)
         .hover(t.hover)
-        .press(t.active)
-        .pressable(move |app: &mut App, tx| press_tile(app, &open_id, tx))
-        .on_secondary_press(move |app: &mut App, p, _| open_menu(app, &menu_id, p.x, p.y));
-    if lib.selecting {
-        press = press.checked(chosen);
-    }
-    card = card.child(press);
-    card
+        .press_scale(0.99)
+        .clip_rounded(10.0)
+        .child(body)
+        .child(footer)
 }
 
 fn list_row(t: &Theme, lib: &Library, doc: &Document, wave: Wave, y: f32) -> El {
@@ -607,7 +778,17 @@ fn list_row(t: &Theme, lib: &Library, doc: &Document, wave: Wave, y: f32) -> El 
         })
         .child(el().w(4.0).h(24.0).radius(2.0).fill(cover(doc)).a11y_hidden())
         .child(wave.text(doc.title.clone(), (200.0, y + 24.0), ui::LABEL, t.text1, |e| e.truncate()).grow(1.0))
-        .child(wave.text(format!("{} · {} words", doc.kind, words), (600.0, y + 24.0), ui::SMALL, t.text3, |e| e));
+        .child(wave.text(
+            if lib.nav == Nav::Recent {
+                format!("{} · Edited {}", doc.kind, edited(doc))
+            } else {
+                format!("{} · {} words", doc.kind, words)
+            },
+            (600.0, y + 24.0),
+            ui::SMALL,
+            t.text3,
+            |e| e,
+        ));
     if trash_view {
         let (a, b) = (id.clone(), id.clone());
         r = r.child(ui::button(t, &format!("restore-{id}"), "Restore", move |app, _| restore(app, a.clone()))).child(
@@ -627,6 +808,37 @@ fn tile_size(lib: &Library) -> (f32, f32) {
     if lib.compact { (162.0, 224.0) } else { (200.0, 276.0) }
 }
 
+/// When a document was last edited, as Recent says it: "just now", "5m ago", or a date.
+pub fn edited(doc: &Document) -> String {
+    let at = chrono::NaiveDateTime::parse_from_str(&doc.updated_at, "%Y-%m-%d %H:%M:%S")
+        .map(|t| t.and_utc().timestamp_millis())
+        .unwrap_or_default();
+    crate::chats::age(at, chrono::Utc::now().timestamp_millis())
+}
+
+/// Recent's last row: start something new, where the grid has its dashed tile.
+fn new_row(t: &Theme, wave: Wave, y: f32) -> El {
+    row()
+        .key("new-doc-tile")
+        .role("button")
+        .label("New document")
+        .focusable(true)
+        .w_full()
+        .h(48.0)
+        .px(14.0)
+        .gap(12.0)
+        .center_y()
+        .radius(6.0)
+        .border(1.0, t.border)
+        .border_dash(4.0, 4.0)
+        .hover(t.hover)
+        .press(t.active)
+        .focus_ring(2.0, 1.0, t.focus)
+        .pressable_app(|app: &mut App| app.dialog = crate::dialogs::Dialog::Templates)
+        .child(rune::icon(&crate::icons::PLUS, 16.0).color(t.text3).a11y_hidden())
+        .child(wave.text("New document".into(), (200.0, y + 24.0), ui::LABEL, t.text2, |e| e).a11y_hidden())
+}
+
 fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
     let (w, h) = tile_size(lib);
     col()
@@ -638,7 +850,7 @@ fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
         .h(h)
         .center()
         .gap(8.0)
-        .radius(3.0)
+        .radius(10.0)
         .border(1.0, t.border_strong)
         .border_dash(4.0, 4.0)
         .hover(t.hover)
@@ -654,22 +866,48 @@ fn new_tile(t: &Theme, lib: &Library, wave: Wave, at: (f32, f32)) -> El {
         )
 }
 
-fn empty(t: &Theme, lib: &Library, wave: Wave) -> El {
-    let (title, hint) = if lib.nav == Nav::Trash {
-        ("Trash is empty", "Documents you delete wait here until you delete them forever.")
-    } else if !lib.search.text.trim().is_empty() {
-        ("Nothing matches", "Try another word, or clear the search.")
-    } else {
-        ("Nothing here yet", "Documents with this status or label will appear here.")
+fn empty(t: &Theme, lib: &Library) -> El {
+    let hex = |h: &str| crate::theme::css(h).unwrap_or(t.accent);
+    if !lib.search.text.trim().is_empty() {
+        return ui::empty_state(
+            t,
+            "empty",
+            &crate::icons::SEARCH,
+            hex("#0e7f9e"),
+            "Nothing matches",
+            "Try another word, or clear the search to see everything here.",
+            Some(ui::button(t, "empty-clear-search", "Clear search", |app, _| {
+                app.library.search = rune::TextEdit::new("")
+            })),
+        );
+    }
+    let (icon, hue, title, body) = match &lib.nav {
+        Nav::Trash => (
+            &crate::icons::TRASH,
+            hex("#8a8a8a"),
+            "Trash is empty",
+            "Documents you move to Trash wait here until you delete them for good.",
+        ),
+        Nav::Status(_) => (
+            &crate::icons::STACK,
+            hex("#d0661a"),
+            "Nothing with this status",
+            "Set a document's status from its preview or details to see it here.",
+        ),
+        Nav::Label(_) => (
+            &crate::icons::TAG,
+            hex("#6d4ee6"),
+            "Nothing with this label",
+            "Add this label to a document from its preview or details to see it here.",
+        ),
+        _ => (
+            &crate::icons::PEN,
+            t.accent,
+            "Your library is empty",
+            "Start a document with New document, or bring in one you already have with Open a file.",
+        ),
     };
-    col()
-        .key("empty")
-        .w_full()
-        .pt(80.0)
-        .items_center()
-        .gap(8.0)
-        .child(wave.text(title.into(), (400.0, 90.0), ui::HEADING, t.text1, |e| e))
-        .child(wave.text(hint.into(), (400.0, 120.0), ui::BODY, t.text3, |e| e))
+    ui::empty_state(t, "empty", icon, hue, title, body, None)
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -688,79 +926,110 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .center_y()
         .justify_between()
         .child(text(nav_title(&lib.nav)).font(ui::DISPLAY).color(t.text1))
-        .child(
+        .children(matches!(lib.nav, Nav::Recent | Nav::All | Nav::Status(_) | Nav::Label(_)).then(|| {
             row()
                 .gap(8.0)
                 .center_y()
                 .child(ui::button(t, "import", "Open a file", crate::transfer::choose_import))
                 .child(ui::primary(t, "new-doc", "New document", |app, _| {
                     app.dialog = crate::dialogs::Dialog::Templates
-                })),
-        );
+                }))
+        }));
 
-    let toolbar = row().key("library-toolbar").w_full().h(60.0).px(28.0).pb(16.0).gap(8.0).center_y();
+    let toolbar = row()
+        .key("library-toolbar")
+        .instant_changes()
+        .w_full()
+        .min_h(60.0)
+        .px(28.0)
+        .pb(16.0)
+        .gap(8.0)
+        .center_y()
+        .flex_wrap();
     let toolbar = if lib.selecting {
         toolbar.child(selection_bar(t, lib))
     } else {
         toolbar
             .child(
-                TextInput::new(&lib.search)
-                    .placeholder("Search titles, labels and text")
-                    .label("Search the library")
-                    .width(Some(340.0))
-                    .on_edit(|app: &mut App| &mut app.library.search)
-                    .build(&k),
+                col().grow(1.0).min_w(200.0).max_w(340.0).child(
+                    TextInput::new(&lib.search)
+                        .placeholder("Search titles, labels and text")
+                        .label("Search the library")
+                        .width(None)
+                        .on_edit(|app: &mut App| &mut app.library.search)
+                        .build(&k.with_fill_fields(true)),
+                ),
             )
             .child(el().grow(1.0))
-            .child(ui::toggle(
-                t,
-                "sort",
-                if lib.oldest_first { "Oldest" } else { "Recent" },
-                "Sort order",
-                false,
-                |app, _| app.library.oldest_first = !app.library.oldest_first,
-            ))
-            .child(ui::segmented(
-                t,
-                "layout-toggle",
-                "Layout",
-                [
-                    ui::toggle(t, "layout-grid", "Grid", "Grid layout", !lib.list_layout, |app, _| {
-                        app.library.list_layout = false
-                    }),
-                    ui::toggle(t, "layout-list", "List", "List layout", lib.list_layout, |app, _| {
-                        app.library.list_layout = true
-                    }),
-                ],
-            ))
-            // Density only changes the grid, so it shows only there.
-            .child(if lib.list_layout {
-                el()
-            } else {
-                ui::segmented(
+            .children((lib.nav != Nav::Recent).then(|| {
+                ui::toggle(
                     t,
-                    "density-toggle",
-                    "Grid density",
-                    [
-                        ui::toggle(t, "density-comfortable", "Comfortable", "Comfortable", !lib.compact, |app, _| {
-                            app.library.compact = false
-                        }),
-                        ui::toggle(t, "density-compact", "Compact", "Compact", lib.compact, |app, _| {
-                            app.library.compact = true
-                        }),
-                    ],
+                    "sort",
+                    if lib.oldest_first { "Oldest first" } else { "Newest first" },
+                    "Sort order",
+                    false,
+                    |app, _| app.library.oldest_first = !app.library.oldest_first,
                 )
-            })
+            }))
+            // Recent is always a short list, so the view controls belong to the other views.
+            .children((lib.nav != Nav::Recent).then(|| {
+                row()
+                    .gap(8.0)
+                    .center_y()
+                    .child(ui::segmented(
+                        t,
+                        "layout-toggle",
+                        "Layout",
+                        [
+                            ui::segment(t, "layout-toggle", "layout-grid", "Grid", !lib.list_layout, |app, _| {
+                                app.library.list_layout = false
+                            }),
+                            ui::segment(t, "layout-toggle", "layout-list", "List", lib.list_layout, |app, _| {
+                                app.library.list_layout = true
+                            }),
+                        ],
+                    ))
+                    // Density only changes the grid, so it shows only there.
+                    .children((!lib.list_layout).then(|| {
+                        ui::segmented(
+                            t,
+                            "density-toggle",
+                            "Grid density",
+                            [
+                                ui::segment(
+                                    t,
+                                    "density-toggle",
+                                    "density-comfortable",
+                                    "Comfortable",
+                                    !lib.compact,
+                                    |app, _| app.library.compact = false,
+                                ),
+                                ui::segment(
+                                    t,
+                                    "density-toggle",
+                                    "density-compact",
+                                    "Compact",
+                                    lib.compact,
+                                    |app, _| app.library.compact = true,
+                                ),
+                            ],
+                        )
+                    }))
+            }))
     };
 
+    let recent = lib.nav == Nav::Recent;
     let content = if docs.is_empty()
-        && (trash_view || !lib.search.text.trim().is_empty() || !matches!(lib.nav, Nav::Home | Nav::All))
+        && (trash_view || !lib.search.text.trim().is_empty() || !matches!(lib.nav, Nav::Recent | Nav::All))
     {
-        empty(t, lib, wave)
-    } else if lib.list_layout {
+        empty(t, lib)
+    } else if lib.list_layout || recent {
         let mut list = col().key("doc-list").w_full().px(20.0).gap(2.0);
         for (i, d) in docs.iter().enumerate() {
             list = list.child(list_row(t, lib, d, wave, i as f32 * 50.0));
+        }
+        if recent && !lib.selecting && lib.search.text.trim().is_empty() {
+            list = list.child(new_row(t, wave, docs.len() as f32 * 50.0));
         }
         list
     } else {
@@ -778,23 +1047,43 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         grid
     };
 
+    let collecting = match lib.nav {
+        Nav::Links => Some(crate::collect::page(crate::collect::links_panel(app, None))),
+        Nav::Knowledge => Some(crate::collect::page(crate::collect::knowledge_panel(app, None))),
+        Nav::Maps => Some(crate::maps::page(app)),
+        _ => None,
+    };
+    let scroll = |body: El| {
+        col()
+            .key("library-scroll")
+            .instant_changes()
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .scroll(rune::ScrollSpec { stick_bottom: false })
+            .child(body)
+    };
     let main = col()
         .key("library-main")
         .grow(1.0)
         .h_full()
         .min_w(0.0)
         .fill(crate::backgrounds::surface(app, t.main))
-        .child(header)
-        .child(toolbar)
-        .child(
-            col()
-                .key("library-scroll")
-                .grow(1.0)
-                .min_h(0.0)
-                .w_full()
-                .scroll(rune::ScrollSpec { stick_bottom: false })
-                .child(content.pb(40.0).layer_opacity(wave.opacity())),
-        );
+        .child(header);
+    let main = match collecting {
+        Some(page) if lib.nav == Nav::Maps && app.map_editor.is_some() => {
+            main.child(col().key("library-scroll").instant_changes().grow(1.0).min_h(0.0).w_full().child(page))
+        }
+        Some(page) => main.child(scroll(page)),
+        None => {
+            let body = if lib.nav == Nav::Recent && lib.search.text.trim().is_empty() {
+                col().w_full().child(crate::collect::quick_start(app)).child(content)
+            } else {
+                content
+            };
+            main.child(toolbar).child(scroll(body.pb(40.0).layer_opacity(wave.opacity())))
+        }
+    };
 
     let mut root = row().key("library").w_full().h_full().child(sidebar(app)).child(main);
     if let Some(menu) = &lib.menu {

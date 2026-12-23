@@ -9,8 +9,20 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 /// The schema's mark order, which is how nested marks are written outermost first.
-const MARK_RANK: [&str; 10] =
-    ["link", "textStyle", "bold", "code", "italic", "strike", "underline", "highlight", "comment", "suggestion"];
+const MARK_RANK: [&str; 12] = [
+    "link",
+    "textStyle",
+    "bold",
+    "code",
+    "italic",
+    "strike",
+    "underline",
+    "highlight",
+    "superscript",
+    "subscript",
+    "comment",
+    "suggestion",
+];
 const CELL_MIN_WIDTH: u64 = 25;
 
 pub fn to_html(body: &Value) -> String {
@@ -214,11 +226,17 @@ fn mark_open(mark: &Value, out: &mut String) {
             out,
         ),
         "textStyle" => {
-            let style: Vec<String> =
-                [("fontFamily", "font-family"), ("fontSize", "font-size"), ("letterSpacing", "letter-spacing")]
-                    .iter()
-                    .filter_map(|(key, css)| get(key).map(|v| format!("{css}: {v};")))
-                    .collect();
+            // TipTap's Color renders `color` with the other fields, between the size and the
+            // mark's own letter spacing.
+            let style: Vec<String> = [
+                ("fontFamily", "font-family"),
+                ("fontSize", "font-size"),
+                ("color", "color"),
+                ("letterSpacing", "letter-spacing"),
+            ]
+            .iter()
+            .filter_map(|(key, css)| get(key).map(|v| format!("{css}: {v};")))
+            .collect();
             open("span", &[("style", (!style.is_empty()).then(|| style.join(" ")))], out);
         }
         "bold" => out.push_str("<strong>"),
@@ -226,7 +244,20 @@ fn mark_open(mark: &Value, out: &mut String) {
         "italic" => out.push_str("<em>"),
         "strike" => out.push_str("<s>"),
         "underline" => out.push_str("<u>"),
-        "highlight" => out.push_str("<mark>"),
+        // Highlight with `multicolor`: the colour as `data-color` and as the background.
+        "highlight" => match get("color") {
+            Some(color) => open(
+                "mark",
+                &[
+                    ("data-color", Some(color.clone())),
+                    ("style", Some(format!("background-color: {color}; color: inherit"))),
+                ],
+                out,
+            ),
+            None => out.push_str("<mark>"),
+        },
+        "superscript" => out.push_str("<sup>"),
+        "subscript" => out.push_str("<sub>"),
         "comment" => open("span", &[("data-comment-id", get("id")), ("class", Some("comment-mark".into()))], out),
         "suggestion" => {
             open("span", &[("data-suggestion", Some(String::new())), ("class", Some("suggestion-mark".into()))], out)
@@ -244,6 +275,8 @@ fn mark_close(mark: &Value, out: &mut String) {
         "strike" => "</s>",
         "underline" => "</u>",
         "highlight" => "</mark>",
+        "superscript" => "</sup>",
+        "subscript" => "</sub>",
         _ => "</span>",
     });
 }
