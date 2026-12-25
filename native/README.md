@@ -140,9 +140,22 @@ still reads in English.
 
 `.github/workflows/native.yml` builds the app on Linux, macOS and Windows for
 every pull request and push that touches it, after the format, lint and test
-gate. Each build packages the Python pipeline sidecar with the app and bundles
-it with `rune bundle`: an AppImage and a `.deb` on Linux, a `.app` and `.dmg`
-on macOS (Apple Silicon), a folder and `.zip` on Windows.
+gate. Each build packages the Python pipeline sidecar and the local SearXNG
+search server with the app and bundles it with `rune bundle`: an AppImage and a
+`.deb` on Linux, a `.app` and `.dmg` on macOS (Apple Silicon), a folder and
+`.zip` on Windows.
+
+The same two steps build a standalone bundle locally, with no Tauri app needed:
+
+```bash
+RUSTUP_TOOLCHAIN=1.99.1 native/scripts/build-tools.sh   # the pipeline and search server, into native/target/tools
+RUSTUP_TOOLCHAIN=1.99.1 native/scripts/bundle.sh appimage,deb   # app,dmg on macOS; win-dir,win-zip on Windows
+```
+
+The bundled app starts the search server at launch and the pipeline when the
+assistant first needs it, from the bundle's own resources, and stops both on
+exit. A run from `cargo run` has no bundled tools and uses the project's
+`.venv` for the pipeline, as the Tauri app does in development.
 
 A push to `main` publishes `native-build-<run>` and refreshes `native-latest`,
 whose `quill-native.json` is the update manifest. Installed copies check it

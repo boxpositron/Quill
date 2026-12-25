@@ -56,6 +56,16 @@ impl Ctx {
             .map_err(|e| format!("could not start the background runtime: {e}"))?;
         let pool = rt.block_on(db::init_pool_at(&data_dir.join("quill.db"))).map_err(|e| e.to_string())?;
         rt.block_on(quill_core::workspace::ensure_schema(&pool)).map_err(|e| e.to_string())?;
+        if sidecar {
+            // The search server research uses, started off the UI thread as the Tauri
+            // app starts it: the bundled binary, else Docker, else research's scrapers.
+            let dir = data_dir.to_path_buf();
+            rt.spawn(async move {
+                if let Err(reason) = quill_core::search::ensure(&dir).await {
+                    eprintln!("quill-native: local search was not started ({reason}); research keeps its scrapers");
+                }
+            });
+        }
         let sidecar = sidecar.then(Supervisor::default);
         Ok(Ctx { pool, rt, outbox: Outbox::default(), sidecar, data_dir: data_dir.to_path_buf() })
     }
@@ -134,13 +144,14 @@ impl Backend {
         }
     }
 
-    /// Stops the sidecar this app started, as the Tauri app does on exit: waits for
-    /// the worker to kill and reap it, for at most a few seconds.
+    /// Stops the sidecar and the search server this app started, as the Tauri app does
+    /// on exit: waits for the worker to kill and reap them, for at most a few seconds.
     pub fn stop_sidecar(&self) {
         let (done, stopped) = mpsc::channel();
         self.run(move |ctx| {
             if let Some(supervisor) = &ctx.sidecar {
                 ctx.block(supervisor.shutdown());
+                quill_core::search::stop();
             }
             let _ = done.send(());
             Box::new(|_: &mut App| {})

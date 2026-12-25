@@ -24,6 +24,7 @@ pub mod model_catalog;
 pub mod openrouter;
 pub mod pocketbase;
 pub mod providers;
+pub mod search;
 pub mod secrets;
 pub mod settings;
 pub mod sidecar;

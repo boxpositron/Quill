@@ -137,16 +137,15 @@ jobs:
           # The package's own version line, the first in the file.
           perl -0pi -e "s/^version = \"[^\"]+\"/version = \"$version\"/m" native/Cargo.toml
 
-      # The writing pipeline the assistant talks to, as the Tauri build ships it.
+      # The writing pipeline and the local search server the app ships beside
+      # itself, as the Tauri build ships them.
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Build the pipeline sidecar
+      - name: Build the pipeline sidecar and the search server
         run: |
           uv python install 3.14
-          uv sync --frozen --extra ocr
-          cd gui && uv run --frozen python scripts/build-sidecar.py
-          ls -l src-tauri/binaries
+          bash native/scripts/build-tools.sh
 
       - name: Build the app
         working-directory: native
@@ -158,30 +157,7 @@ jobs:
           (cd native/tools/quill-release && cargo build --release --locked)
 
       - name: Bundle
-        run: |
-          exe=native/target/release/quill-native
-          [ "$RUNNER_OS" = Windows ] && exe="$exe.exe"
-          sidecar=$(ls gui/src-tauri/binaries/quill-sidecar-*)
-          sign=()
-          icon=native/assets/icon/kahku.png
-          if [ "$RUNNER_OS" = macOS ]; then
-            icon=native/assets/icon/kahku.icns
-            # Ad-hoc unless a Developer ID is configured; see README.
-            sign=(--sign-identity "${APPLE_SIGN_IDENTITY:--}")
-          fi
-          native/vendor/rune/target/release/rune bundle \
-            --manifest-path native/Cargo.toml \
-            --bin-path "$exe" \
-            --name kahku \
-            --id app.quill.native \
-            --version "$VERSION" \
-            --icon "$icon" \
-            --category Office \
-            --resource "$sidecar:$(basename "$sidecar")" \
-            "${sign[@]}" \
-            --format "${{ matrix.formats }}" \
-            -o dist
-          ls -lR dist | head -50
+        run: bash native/scripts/bundle.sh "${{ matrix.formats }}" dist && ls -lR dist | head -50
         env:
           APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
 
