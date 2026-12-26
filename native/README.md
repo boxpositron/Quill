@@ -140,29 +140,29 @@ still reads in English.
 
 `.github/workflows/native.yml` builds the app on Linux, macOS and Windows for
 every pull request and push that touches it, after the format, lint and test
-gate. Each build packages the Python pipeline sidecar and the local SearXNG
-search server with the app and bundles it with `rune bundle`: an AppImage and a
+gate. Each build packages the embedding and OCR models with the app and bundles it
+with `rune bundle`: an AppImage and a
 `.deb` on Linux, a `.app` and `.dmg` on macOS (Apple Silicon), a folder and
 `.zip` on Windows.
 
 The same two steps build a standalone bundle locally, with no Tauri app needed:
 
 ```bash
-RUSTUP_TOOLCHAIN=1.99.1 native/scripts/build-tools.sh   # the pipeline and search server, into native/target/tools
+RUSTUP_TOOLCHAIN=1.99.1 native/scripts/build-tools.sh   # the embedding and OCR models, into native/target/tools
 RUSTUP_TOOLCHAIN=1.99.1 native/scripts/bundle.sh appimage,deb   # app,dmg on macOS; win-dir,win-zip on Windows
 ```
 
-The bundled app starts the search server at launch and the pipeline when the
-assistant first needs it, from the bundle's own resources, and stops both on
-exit. Most assistant helpers no longer need the pipeline at all: inline
-completion, clarifying questions, the concept card, the prompt inspector, voice
-notes, the writing profile, citation checks and attachments in text, Markdown,
-HTML, DOCX, PDF, CSV or JSON run in Rust (`quill_core::assist`, `llm`,
-`doctype`, `style`, `verify`, `convert`) and call the provider directly. The
-pipeline is still what answers research and long-form writing turns, the claim
-audit (it reads the research passages a run stored) and slide, spreadsheet and
-e-book attachments. A run from `cargo run` has no bundled tools and uses the project's
-`.venv` for the pipeline, as the Tauri app does in development.
+The app starts no other program: no pipeline sidecar and no search server. Every
+assistant turn and helper runs in Rust and calls the provider directly
+(`quill_core::pipeline`, `assist`, `llm`, `doctype`, `style`, `verify`, `audit`,
+`convert`), research searches the web itself (`quill_core::websearch`), and the
+embedding and OCR models are read from the bundle's own resources. Slide,
+spreadsheet and e-book attachments are the one thing the old pipeline read that
+the app does not: they are refused with a message saying so. Token usage is
+recorded per day and model in the library (`quill_core::usage`) and read by
+Settings > Usage; Settings > System checks the web search, the two models and
+where the generation ledger is kept, when the panel opens or **Check again** is
+pressed.
 
 A push to `main` publishes `native-build-<run>` and refreshes `native-latest`,
 whose `quill-native.json` is the update manifest. Installed copies check it

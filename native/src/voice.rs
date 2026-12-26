@@ -1,7 +1,7 @@
 //! Voice notes in the composer (`startVoice`, `stopVoice` and `transcribeBlob`
 //! in ChatPanel.jsx). The web records in the WebView; native records with the
 //! desktop's own recorder as a child process, to 16 kHz mono WAV, which is the
-//! web's fallback format too, and sends it to the sidecar's `/transcribe`. The
+//! web's fallback format too, and sends it to the provider's speech-to-text. The
 //! transcript joins whatever is already in the composer.
 
 use std::path::PathBuf;

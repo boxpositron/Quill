@@ -91,6 +91,16 @@ CREATE TABLE IF NOT EXISTS workspace_research_entities (
     concept TEXT NOT NULL,
     entity TEXT NOT NULL,
     PRIMARY KEY (version, concept)
+);
+CREATE TABLE IF NOT EXISTS usage_daily (
+    day TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt INTEGER NOT NULL DEFAULT 0,
+    completion INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    calls INTEGER NOT NULL DEFAULT 0,
+    estimated_calls INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, model)
 )";
 
 /// Creates the workspace tables when they are missing. Safe to call on every open.

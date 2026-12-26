@@ -63,6 +63,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: native -> target
+      # The embedding and OCR parity tests run against the real bundled models.
+      - uses: actions/cache@v4
+        with:
+          path: native/target/tools
+          key: native-models-${{ hashFiles('native/scripts/build-tools.sh') }}
+      - name: Stage the bundled models
+        run: bash native/scripts/build-tools.sh
       - name: Format
         working-directory: native
         run: cargo fmt --check
@@ -137,15 +144,13 @@ jobs:
           # The package's own version line, the first in the file.
           perl -0pi -e "s/^version = \"[^\"]+\"/version = \"$version\"/m" native/Cargo.toml
 
-      # The writing pipeline and the local search server the app ships beside
-      # itself, as the Tauri build ships them.
-      - uses: astral-sh/setup-uv@v6
+      # The models the app bundles (embeddings and OCR); no Python is built.
+      - uses: actions/cache@v4
         with:
-          enable-cache: true
-      - name: Build the pipeline sidecar and the search server
-        run: |
-          uv python install 3.14
-          bash native/scripts/build-tools.sh
+          path: native/target/tools
+          key: native-models-${{ hashFiles('native/scripts/build-tools.sh') }}
+      - name: Stage the bundled models
+        run: bash native/scripts/build-tools.sh
 
       - name: Build the app
         working-directory: native

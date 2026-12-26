@@ -44,6 +44,7 @@ pub mod secrets;
 pub mod settings;
 pub mod sidecar;
 pub mod style;
+pub mod usage;
 pub mod verify;
 pub mod websearch;
 pub mod workspace;

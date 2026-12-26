@@ -395,9 +395,9 @@ fn export_and_import_go_through_the_file_dialog() {
     drop(dir);
 }
 
-/// Tests that point `QUILL_API_URL` at a mock sidecar take this first: the
-/// variable is process-wide.
-static SIDECAR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Tests that change the process environment (a mock server's address, a model folder) take
+/// this first: the variables are process-wide.
+static PROCESS_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 type Reply = (&'static str, &'static str, &'static str, &'static str);
 
@@ -407,18 +407,18 @@ const HOLD: &str = "<hold>";
 
 static RELEASE: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>> = std::sync::Mutex::new(None);
 
-/// Lets the mock sidecar send what a held stream has after its [`HOLD`].
+/// Lets the mock server send what a held stream has after its [`HOLD`].
 fn release_held_stream() {
     if let Some(release) = RELEASE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         let _ = release.send(());
     }
 }
 
-/// A sidecar answering each `(path, status, content type, body)` once, matched by
+/// A server answering each `(path, status, content type, body)` once, matched by
 /// the request's path, each connection on its own thread so a held stream does not
 /// block the next request; a stream is held open as the real one holds it. Matched
 /// requests reach the channel; any other path is a 404 and does not.
-fn mock_sidecar(replies: &'static [Reply]) -> (String, std::sync::mpsc::Receiver<String>) {
+fn mock_server(replies: &'static [Reply]) -> (String, std::sync::mpsc::Receiver<String>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
@@ -486,7 +486,7 @@ fn mock_sidecar(replies: &'static [Reply]) -> (String, std::sync::mpsc::Receiver
                     let _ = write!(stream, "{later}");
                     let _ = stream.flush();
                 }
-                // A stream stays open, as the sidecar's does, until the client hangs up: a
+                // A stream stays open, as a real one does, until the client hangs up: a
                 // turn ends on its `reply` event, and one sent none runs for as long as
                 // the test holds it.
                 if content_type == "text/event-stream" {
@@ -499,8 +499,8 @@ fn mock_sidecar(replies: &'static [Reply]) -> (String, std::sync::mpsc::Receiver
 }
 
 /// A library at `dir` whose active provider is a local CLI, and `QUILL_API_URL`
-/// pointing at a mock sidecar. Hold the guard for the test: the variable is process-wide.
-fn fake_sidecar(
+/// pointing at a mock server. Hold the guard for the test: the variable is process-wide.
+fn fake_server(
     dir: &std::path::Path,
     replies: &'static [Reply],
 ) -> (std::sync::MutexGuard<'static, ()>, std::sync::mpsc::Receiver<String>) {
@@ -519,28 +519,27 @@ fn fake_sidecar(
         quill_core::providers::set_active(&pool, "codex").await.expect("active");
         pool.close().await;
     });
-    let guard = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
-    let (url, requests) = mock_sidecar(replies);
-    // SAFETY: the tests that read QUILL_API_URL hold SIDECAR while it is set.
+    let guard = PROCESS_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let (url, requests) = mock_server(replies);
+    // SAFETY: the tests that read QUILL_API_URL hold PROCESS_ENV while it is set.
     unsafe { std::env::set_var("QUILL_API_URL", &url) };
     (guard, requests)
 }
 
 /// A library at `dir` whose active provider is an OpenAI-compatible server on loopback (no
-/// key), with that server also standing in for the sidecar at `QUILL_API_URL`: the assist
-/// calls quill-core now makes itself (`/chat/completions`, `/audio/transcriptions`) and the
-/// sidecar's own routes (`/chat/stream`, `/convert`) reach the same mock. Hold the guard.
+/// key), with that server also at `QUILL_API_URL`: the assist calls quill-core makes itself
+/// (`/chat/completions`, `/audio/transcriptions`) reach the same mock. Hold the guard.
 fn fake_services(
     dir: &std::path::Path,
     replies: &'static [Reply],
 ) -> (std::sync::MutexGuard<'static, ()>, std::sync::mpsc::Receiver<String>) {
-    let guard = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
+    let guard = PROCESS_ENV.lock().unwrap_or_else(|e| e.into_inner());
     let _ = crate::backend::TEST_EMBED.set(&Bag);
     // Behind the test's own replies, a few classifier answers: every chat turn is classified in Rust.
     let classified = completion("{\"task\": \"WRITE\", \"confidence\": 0.9}");
     let mut all = replies.to_vec();
     all.extend(std::iter::repeat_n(("/chat/completions", "200 OK", "application/json", classified), 4));
-    let (url, requests) = mock_sidecar(Box::leak(all.into_boxed_slice()));
+    let (url, requests) = mock_server(Box::leak(all.into_boxed_slice()));
     let rt = tokio::runtime::Runtime::new().expect("runtime");
     rt.block_on(async {
         let pool = quill_core::db::init_pool_at(&dir.join("quill.db")).await.expect("pool");
@@ -556,7 +555,7 @@ fn fake_services(
         quill_core::providers::set_active(&pool, "local").await.expect("active");
         pool.close().await;
     });
-    // SAFETY: the tests that read these variables hold SIDECAR while they are set. A turn that
+    // SAFETY: the tests that read these variables hold PROCESS_ENV while they are set. A turn that
     // researches must never reach a public host, so its searches go to the mock too.
     unsafe {
         std::env::set_var("QUILL_API_URL", &url);
@@ -684,9 +683,9 @@ impl Pipeline {
 
 /// A library at `dir` whose active provider is a local OpenAI-compatible server that plays every
 /// persona a turn speaks to (`tide_reply`, with `tweak` answering first), serves the search
-/// providers and the pages behind them, and answers `statics` (the sidecar's `/convert`) once each.
+/// providers and the pages behind them, and answers `statics` once each.
 /// With `hold`, the planner's call waits for [`release_held_stream`], which keeps a turn running.
-/// A chat turn runs in Rust now: it reaches the sidecar for nothing, and the web only here.
+/// A chat turn runs in Rust: this mock is the only thing it reaches, standing in for the web.
 fn fake_pipeline(
     dir: &std::path::Path,
     statics: &'static [Reply],
@@ -698,7 +697,7 @@ fn fake_pipeline(
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     };
-    let guard = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
+    let guard = PROCESS_ENV.lock().unwrap_or_else(|e| e.into_inner());
     let _ = crate::backend::TEST_EMBED.set(&Bag);
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let base = format!("http://127.0.0.1:{}", listener.local_addr().expect("addr").port());
@@ -819,17 +818,12 @@ fn fake_pipeline(
         quill_core::providers::set_active(&pool, "local").await.expect("active");
         pool.close().await;
     });
-    // SAFETY: the tests that read these variables hold SIDECAR while they are set.
+    // SAFETY: the tests that read these variables hold PROCESS_ENV while they are set.
     unsafe {
         std::env::set_var("QUILL_API_URL", &base);
         std::env::set_var("QUILL_WEBSEARCH_BASE", &base);
     }
     Pipeline { log, _guard: guard }
-}
-
-/// The JSON body of a request the mock received.
-fn json_body(request: &str) -> Value {
-    serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body")
 }
 
 #[test]
@@ -846,8 +840,7 @@ fn an_assistant_turn_streams_its_stages_and_writes_into_the_document() {
     h.until("the turn to finish", |a| {
         crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
     });
-    // Rust ran the whole turn: it classified it once, read the concept card once, and the
-    // sidecar was never asked.
+    // Rust ran the whole turn: it classified it once and read the concept card once.
     let calls = pipeline.calls();
     assert_eq!(calls.iter().filter(|(s, _)| s.starts_with("You are a reasoning agent responsible")).count(), 1);
     assert_eq!(calls.iter().filter(|(_, u)| u.starts_with("REQUEST:\n")).count(), 1, "the card");
@@ -1773,12 +1766,7 @@ fn at_in_the_composer_offers_sections_and_inserts_the_label() {
 #[test]
 fn attached_files_reach_the_provider_while_the_transcript_shows_their_names() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let pipeline = fake_pipeline(
-        dir.path(),
-        &[("/convert", "500 Internal Server Error", "text/plain", "MarkItDown is missing")],
-        false,
-        |_, _| None,
-    );
+    let pipeline = fake_pipeline(dir.path(), &[], false, |_, _| None);
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
     h.click("template-blank");
@@ -1793,15 +1781,11 @@ fn attached_files_reach_the_provider_while_the_transcript_shows_their_names() {
     std::fs::write(&file, "# Survey\n\nNorth beach, 41 terns.").expect("survey");
     h.rt.resolve_file_dialog_files(Some(vec![file, broken])).expect("the dialog takes both");
     h.until("both files to be read", |a| a.assistant.attachments.len() == 2 && !a.assistant.attaching);
-    assert!(
-        pipeline.paths().contains(&"/convert".to_string()),
-        "only the format Rust does not read goes to the pipeline: {:?}",
-        pipeline.paths()
-    );
+    assert!(pipeline.paths().is_empty(), "no file reaches a pipeline: {:?}", pipeline.paths());
     let failed = &h.rt.state.assistant.attachments[1];
     assert!(
-        failed.error.as_deref().is_some_and(|e| e.contains("500") && e.contains("MarkItDown is missing")),
-        "{failed:?}"
+        failed.error.as_deref().is_some_and(|e| e.contains("broken.xls") && e.contains("can't read")),
+        "a format Rust does not read says so: {failed:?}"
     );
     assert!(h.rt.find("attachment-1").is_some() && h.rt.find("attachment-remove-0").is_some());
 
@@ -1815,7 +1799,7 @@ fn attached_files_reach_the_provider_while_the_transcript_shows_their_names() {
     h.until("the turn to finish", |a| {
         crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
     });
-    let expected = "Attached file: survey.md\n\n# Survey\n\nNorth beach, 41 terns.\n\n--- end of survey.md ---\n\nAttached file: broken.xls (could not be read: conversion failed (500 Internal Server Error): MarkItDown is missing)";
+    let expected = "Attached file: survey.md\n\n# Survey\n\nNorth beach, 41 terns.\n\n--- end of survey.md ---\n\nAttached file: broken.xls (could not be read: broken.xls is a format this app can't read yet. Save it as PDF, DOCX, HTML, CSV or text first.)";
     assert!(
         pipeline.calls().iter().any(|(_, user)| user.contains(expected)),
         "the provider saw the attachments: {:?}",
@@ -1926,27 +1910,23 @@ fn a_write_request_shows_what_was_understood_while_it_runs_and_keeps_it_on_the_r
     drop(dir);
 }
 
-const AUDIT: &str = "{\"summary\": {\"claims\": 1}, \"claims\": [{\"text\": \"The band follows the water.\", \"verdict\": \"supported\", \"source_count\": 2, \"support\": [{\"title\": \"Survey\"}]}]}";
-
 #[test]
 fn verification_reports_citations_claims_and_passages_without_touching_the_draft() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, requests) = fake_sidecar(
+    let _ = crate::backend::TEST_EMBED.set(&Bag);
+    let (_server, requests) = fake_server(
         dir.path(),
-        &[
-            (
-                "/crossref/works/10.1000/tides*",
-                "200 OK",
-                "application/json",
-                "{\"message\": {\"DOI\": \"10.1000/tides\", \"title\": [\"Tidal bands\"], \"issued\": {\"date-parts\": [[2021]]}}}",
-            ),
-            ("/audit", "200 OK", "application/json", AUDIT),
-        ],
+        &[(
+            "/crossref/works/10.1000/tides*",
+            "200 OK",
+            "application/json",
+            "{\"message\": {\"DOI\": \"10.1000/tides\", \"title\": [\"Tidal bands\"], \"issued\": {\"date-parts\": [[2021]]}}}",
+        )],
     );
     // The citation check runs in Rust against open indexes: point every one at the mock,
     // which answers the first DOI and refuses the rest, so nothing reaches a public host.
     let base = std::env::var("QUILL_API_URL").expect("the mock's address");
-    // SAFETY: held under the SIDECAR guard like QUILL_API_URL, and removed below.
+    // SAFETY: held under the PROCESS_ENV guard like QUILL_API_URL, and removed below.
     unsafe { std::env::set_var("QUILL_VERIFY_BASE", &base) };
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -1958,11 +1938,20 @@ fn verification_reports_citations_claims_and_passages_without_touching_the_draft
         matches!(&a.dialog, crate::dialogs::Dialog::Verify(c) if matches!(c.verify, crate::verify::Load::Failed(_)))
     });
     assert!(h.rt.find("verify-error").is_some());
-    assert!(requests.try_recv().is_err(), "a short draft never reaches the sidecar");
+    assert!(requests.try_recv().is_err(), "a short draft is refused before any request");
     h.rt.state.dialog = crate::dialogs::Dialog::None;
 
     let draft = "The band follows the water along the north beach, where the survey counted 41 terns (doi:10.1000/tides; doi:10.1000/ghost).";
     h.rt.update(|app, tx| crate::editor::insert_markdown(app, draft, tx));
+    // The document's last write kept a passage the claim is about.
+    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).expect("the open document");
+    h.rt.state.run(move |ctx| {
+        let passage = serde_json::json!({"id": "p1", "source_id": "s1", "title": "Survey", "url": "https://example.org/survey",
+            "text": "The band follows the water along the north beach, where the survey counted 41 terns."});
+        ctx.block(quill_core::workspace::save_research(&ctx.pool, &id, &serde_json::json!({"passages": [passage]})))
+            .expect("research kept");
+        Box::new(|_: &mut App| {})
+    });
     let before = h.body();
     h.menu("menu-tools", "doc-verify");
     h.until("both checks to land", |a| {
@@ -1974,11 +1963,10 @@ fn verification_reports_citations_claims_and_passages_without_touching_the_draft
         asked.iter().any(|r| r.starts_with("GET /crossref/works/10.1000/tides")),
         "the DOI was looked up: {asked:?}"
     );
-    let audit = asked.iter().find(|r| r.starts_with("POST /audit")).map(|r| json_body(r)).expect("the audit was asked");
-    let id = h.rt.state.editor.as_ref().map(|e| e.id.clone()).unwrap_or_default();
-    assert_eq!(audit["document_id"], Value::from(id));
-    assert!(audit["text"].as_str().is_some_and(|t| t.contains("41 terns")), "the draft goes as Markdown");
+    assert!(asked.iter().all(|r| !r.contains("/audit")), "the claim audit runs in Rust: {asked:?}");
     let crate::dialogs::Dialog::Verify(check) = &h.rt.state.dialog else { panic!("the report closed") };
+    let crate::verify::Load::Ready(audit) = &check.audit else { panic!("no audit") };
+    assert!(audit["claims"].as_array().is_some_and(|c| !c.is_empty()), "the draft's claim was audited: {audit}");
     let crate::verify::Load::Ready(report) = &check.verify else { panic!("no report") };
     let statuses: Vec<&str> =
         report["citations"].as_array().into_iter().flatten().filter_map(|c| c["status"].as_str()).collect();
@@ -1988,7 +1976,7 @@ fn verification_reports_citations_claims_and_passages_without_touching_the_draft
         assert!(h.rt.find(key).is_some(), "{key}");
     }
     assert_eq!(h.body(), before, "verification never edits the document");
-    // SAFETY: still under the SIDECAR guard.
+    // SAFETY: still under the PROCESS_ENV guard.
     unsafe { std::env::remove_var("QUILL_VERIFY_BASE") };
     drop(dir);
 }
@@ -2000,7 +1988,7 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
     // A thesis checks its citations against open indexes: point them at the mock, which
     // knows none, so nothing reaches a public host.
     let base = std::env::var("QUILL_API_URL").expect("the mock's address");
-    // SAFETY: held under the SIDECAR guard like QUILL_API_URL, and removed below.
+    // SAFETY: held under the PROCESS_ENV guard like QUILL_API_URL, and removed below.
     unsafe { std::env::set_var("QUILL_VERIFY_BASE", &base) };
     let mut h = Harness::new(dir.path(), false);
     h.rt.state.writing.writing_profile = "Short sentences.".into();
@@ -2040,7 +2028,7 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
             .any(|(system, user)| system.starts_with("You are a writing agent") && user.contains("Short sentences.")),
         "the writer was given the writing profile, as dispatch sends writingProfileFor(settings)"
     );
-    // SAFETY: still under the SIDECAR guard.
+    // SAFETY: still under the PROCESS_ENV guard.
     unsafe { std::env::remove_var("QUILL_VERIFY_BASE") };
     drop(dir);
 }
@@ -2048,8 +2036,8 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
 #[test]
 fn connectors_load_their_status_and_refuse_what_cannot_start_without_reaching_a_service() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let _env = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
-    // SAFETY: tests that change the process environment hold SIDECAR while they do.
+    let _env = PROCESS_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: tests that change the process environment hold PROCESS_ENV while they do.
     unsafe {
         for name in ["QUILL_DROPBOX_APP_KEY", "QUILL_ORCID_CLIENT_ID", "QUILL_ORCID_CLIENT_SECRET"] {
             std::env::remove_var(name);
@@ -3337,34 +3325,110 @@ fn an_inline_formula_is_a_typeset_pill_kept_whole_and_saved_as_its_node() {
     drop(dir);
 }
 
-const DIAGNOSTICS: &str = r#"{"search":{"configured":true,"reachable":true,"json":true,"results":3,"url":"http://127.0.0.1:8888"},"telemetry":{"convexConfigured":false,"ledger":"/tmp/synthetic/ledger.db"},"pipeline":{"platform":"Linux","python":"3.12.1","version":"0.35.8","workspace":"/tmp/synthetic/workspace"}}"#;
+/// What DuckDuckGo's HTML page answers a query with: one result the search keeps.
+const SEARCH_PAGE: &str = "<div class=\"result\"><a class=\"result__a\" href=\"https://example.org/tides\">Tides explained</a><a class=\"result__snippet\">How the water moves.</a></div>";
 
 #[test]
-fn the_system_panel_reports_what_the_sidecar_sees_as_the_web_does() {
+fn the_system_panel_reports_what_the_app_depends_on_from_rust() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, requests) = fake_sidecar(dir.path(), &[("/diagnostics", "200 OK", "application/json", DIAGNOSTICS)]);
+    let _guard = PROCESS_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let (answering, asked) = mock_server(&[("/duckduckgo/html/*", "200 OK", "text/html; charset=utf-8", SEARCH_PAGE)]);
+    let (nothing, _) = mock_server(&[]);
+    // The embedding and OCR models are looked for in empty folders, so neither is found
+    // however the machine running the test is set up.
+    let (embed_dir, ocr_dir) = (dir.path().join("embed-models"), dir.path().join("ocr-models"));
+    for models in [&embed_dir, &ocr_dir] {
+        std::fs::create_dir_all(models).expect("an empty model folder");
+    }
+    // SAFETY: the tests that read these variables hold PROCESS_ENV while they are set.
+    unsafe {
+        std::env::set_var("QUILL_WEBSEARCH_BASE", &answering);
+        std::env::set_var(crate::embed::MODEL_DIR_ENV, &embed_dir);
+        std::env::set_var(crate::ocr::MODEL_DIR_ENV, &ocr_dir);
+    }
     let mut h = Harness::new(dir.path(), false);
     h.primary(',');
     h.until("settings", |a| a.settings.open);
     h.click("settings-tab-system");
     h.until("the checks to come back", |a| !a.settings.system.checking && a.settings.system.report.is_some());
-    let asked = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("diagnostics asked");
-    assert!(asked.starts_with("GET /diagnostics"), "{asked}");
+    let request = asked.recv_timeout(std::time::Duration::from_secs(5)).expect("the test search was sent");
+    assert!(request.starts_with("GET /duckduckgo/html/?q=quill+health"), "{request}");
     h.step(1.0 / 60.0);
     let text_of = |h: &Harness, key: &str| {
         h.rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.text.or(e.label))
     };
-    assert_eq!(text_of(&h, "system-service").as_deref(), Some("Not running"), "the harness starts no sidecar");
-    assert_eq!(text_of(&h, "system-search").as_deref(), Some("SearXNG"));
+    assert_eq!(text_of(&h, "system-search").as_deref(), Some("Ready"));
+    assert_eq!(text_of(&h, "system-embedding").as_deref(), Some("Unavailable"), "no model in the folder");
+    assert_eq!(text_of(&h, "system-ocr").as_deref(), Some("Unavailable"), "no model in the folder");
     assert_eq!(text_of(&h, "system-ledger").as_deref(), Some("Local only"));
     assert_eq!(text_of(&h, "system-machine").as_deref(), Some("Reported"));
+    assert!(h.rt.find("system-service").is_none() && h.rt.find("system-restart").is_none(), "no pipeline service");
     let texts: Vec<String> = h.rt.elements().into_iter().filter_map(|e| e.text).collect();
-    for line in
-        ["3 results from http://127.0.0.1:8888", "Linux · Python 3.12.1 · app 0.35.8", "/tmp/synthetic/ledger.db"]
-    {
+    let data = dir.path().display().to_string();
+    let machine = format!("{} · app {}", std::env::consts::OS, env!("CARGO_PKG_VERSION"));
+    let ledger = dir.path().join("quill.db").display().to_string();
+    for line in ["1 result for the test query", machine.as_str(), data.as_str(), ledger.as_str()] {
         assert!(texts.iter().any(|t| t == line), "{line} in {texts:?}");
     }
+    assert!(
+        texts.iter().any(|t| t.contains("embed-models") || t.contains(crate::embed::MODEL_DIR_ENV)),
+        "the reason the embedding model is unavailable is shown: {texts:?}"
+    );
     keyboard_audit(&mut h, "Settings, System");
+
+    // Check again against a search that answers nothing.
+    // SAFETY: still under the PROCESS_ENV guard.
+    unsafe { std::env::set_var("QUILL_WEBSEARCH_BASE", &nothing) };
+    h.click("system-check");
+    h.until("the second check to come back", |a| !a.settings.system.checking);
+    h.step(1.0 / 60.0);
+    assert_eq!(text_of(&h, "system-search").as_deref(), Some("Unavailable"));
+    let texts: Vec<String> = h.rt.elements().into_iter().filter_map(|e| e.text).collect();
+    assert!(texts.iter().any(|t| t == "No provider returned a result for the test query."), "{texts:?}");
+    // SAFETY: still under the PROCESS_ENV guard.
+    unsafe {
+        std::env::remove_var("QUILL_WEBSEARCH_BASE");
+        std::env::remove_var(crate::embed::MODEL_DIR_ENV);
+        std::env::remove_var(crate::ocr::MODEL_DIR_ENV);
+    }
+    drop(dir);
+}
+
+/// Adds one call's tokens to today's row, the way a provider call does.
+fn record_usage(h: &mut Harness, model: &'static str, counts: quill_core::usage::Counts) {
+    h.rt.state.run(move |ctx| {
+        let day: String = ctx.block(sqlx::query_scalar("SELECT date('now')").fetch_one(&ctx.pool)).expect("the date");
+        ctx.block(quill_core::usage::record_on(&ctx.pool, &day, model, counts)).expect("recorded");
+        Box::new(|_: &mut App| {})
+    });
+}
+
+#[test]
+fn the_usage_panel_shows_what_the_app_recorded() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut h = Harness::new(dir.path(), false);
+    h.primary(',');
+    h.until("settings", |a| a.settings.open);
+    h.click("settings-tab-usage");
+    h.until("the report", |a| a.settings.usage.is_some());
+    assert!(h.rt.find("usage-empty").is_some(), "no calls yet");
+    assert_eq!(h.rt.state.settings.usage.as_ref().map(|u| u["history"].as_array().map(Vec::len)), Some(Some(14)));
+
+    use quill_core::usage::Counts;
+    record_usage(&mut h, "gpt-4o", Counts { prompt: 1000, completion: 200, total: 1200, estimated: false });
+    record_usage(&mut h, "local-llama", Counts { prompt: 90, completion: 10, total: 100, estimated: true });
+    h.click("usage-refresh");
+    h.until("the new report", |a| a.settings.usage.as_ref().is_some_and(|u| u["totals"]["total"] == 1300));
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("usage-empty").is_none() && h.rt.find("usage-list").is_some());
+    let texts: Vec<String> = h.rt.elements().into_iter().filter_map(|e| e.text).collect();
+    for line in ["1,300", "1,090 / 210", "gpt-4o", "local-llama", "1*", "$0.0045"] {
+        assert!(texts.iter().any(|t| t == line), "{line} in {texts:?}");
+    }
+    h.click("usage-14-days");
+    h.step(1.0 / 60.0);
+    assert!(h.rt.find("usage-chart").is_some());
+    keyboard_audit(&mut h, "Settings, Usage");
     drop(dir);
 }
 

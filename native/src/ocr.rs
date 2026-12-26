@@ -290,8 +290,19 @@ impl Ocr for LocalOcr {
     }
 }
 
+/// The app-wide recogniser, so the models load once per process.
+fn shared() -> std::sync::Arc<LocalOcr> {
+    static SHARED: OnceLock<std::sync::Arc<LocalOcr>> = OnceLock::new();
+    SHARED.get_or_init(|| std::sync::Arc::new(LocalOcr::new())).clone()
+}
+
 /// The app-wide OCR for PDFs, so the models load once per process.
 pub fn pdf_engine() -> PdfOcr {
     static ENGINE: OnceLock<PdfOcr> = OnceLock::new();
-    ENGINE.get_or_init(|| PdfOcr::new(std::sync::Arc::new(LocalOcr::new()), std::sync::Arc::new(pdf::Hayro))).clone()
+    ENGINE.get_or_init(|| PdfOcr::new(shared(), std::sync::Arc::new(pdf::Hayro))).clone()
+}
+
+/// Whether the bundled models are installed and load: what the System panel reports.
+pub fn ready() -> Result<(), String> {
+    shared().ready()
 }

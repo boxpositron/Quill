@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Bundles the native app with the two programs it ships beside itself, the
-# writing pipeline and the local search server, the sentence-embedding model
+# Bundles the native app with the models it loads, the sentence-embedding model
 # folder (`minilm/`) and the OCR model folder (`ocr/`), as `rune bundle` resources:
-# `Contents/Resources` in the macOS `.app`, `usr/share/quill-native` on Linux
-# and next to the executable on Windows, where `quill_core::sidecar::bundled_tool`
-# finds the tools and `native/src/embed.rs` and `native/src/ocr.rs` the models.
+# `Contents/Resources` in the macOS `.app`, `usr/share/quill-native` on Linux and
+# next to the executable on Windows, where `native/src/embed.rs` and
+# `native/src/ocr.rs` find them. The app needs no Python and no search server.
 #
-#   native/scripts/build-tools.sh        # once, or when the Python side changes
+#   native/scripts/build-tools.sh        # once: stages the models
 #   native/scripts/bundle.sh app,dmg     # macOS; appimage,deb on Linux; win-dir,win-zip on Windows
 #
 # Reads VERSION (default: native/Cargo.toml's) and, on macOS, APPLE_SIGN_IDENTITY
@@ -39,14 +38,6 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 
 resources=()
-for tool in quill-sidecar quill-searxng; do
-  found=$(find "$tools" -maxdepth 1 -type f -name "$tool-*" 2>/dev/null | head -1)
-  if [ -z "$found" ]; then
-    echo "bundle.sh: no $tool in $tools; run native/scripts/build-tools.sh first" >&2
-    exit 1
-  fi
-  resources+=(--resource "$found:$(basename "$found")")
-done
 # `rune bundle --resource` copies a directory recursively, so the model folder goes in whole.
 if [ ! -f "$tools/minilm/model.onnx" ]; then
   echo "bundle.sh: no embedding model in $tools/minilm; run native/scripts/build-tools.sh first" >&2

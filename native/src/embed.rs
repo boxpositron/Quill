@@ -99,7 +99,7 @@ fn locate(explicit: Option<PathBuf>, exe_dir: Option<&Path>, cache: Option<&Path
     ))
 }
 
-/// Development builds fall back to the repository's own sidecar model cache.
+/// Development builds fall back to the repository's own fastembed model cache.
 fn dev_cache() -> Option<PathBuf> {
     cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/fastembed-cache"))
 }

@@ -308,7 +308,16 @@ async fn send(request: &Request<'_>) -> Result<String, Failure> {
         body: format!("the provider's reply was not JSON: {e}"),
         retry_after: None,
     })?;
-    Ok(answer(&provider.protocol, &reply))
+    let text = answer(&provider.protocol, &reply);
+    crate::usage::record_reply(
+        request.model,
+        &reply,
+        request.prompt,
+        &request.instructions,
+        &text,
+    )
+    .await;
+    Ok(text)
 }
 
 fn is_tool_use_error(body: &str) -> bool {
@@ -386,7 +395,9 @@ async fn complete_cli(
             stderr.trim().chars().take(400).collect::<String>()
         )));
     }
-    Ok(cli_answer(&stdout))
+    let answer = cli_answer(&stdout);
+    crate::usage::record_estimated(model, prompt, instructions, &answer).await;
+    Ok(answer)
 }
 
 /// The answer in a CLI's stdout: the text of its JSONL events across the shapes the common

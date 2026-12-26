@@ -51,6 +51,7 @@ mod reveal;
 mod settings;
 mod source;
 mod styles;
+mod system;
 mod tags;
 mod theme;
 mod theme_editor;

@@ -1,6 +1,6 @@
 //! The local writing profile: Settings' `studyWriting` and `useWritingProfile.js`, which
 //! keeps it current without a button. Built in Rust (`quill_core::style`, the statistics the
-//! sidecar's `/profile` computed) from the library's own documents and stored in settings as
+//! web's pipeline computed) from the library's own documents and stored in settings as
 //! the JSON the web stores.
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -81,7 +81,7 @@ pub fn study(app: &mut App) {
 }
 
 /// `useAutomaticWritingProfile`, run at launch and when the number of documents changes,
-/// only in the app itself (tests talk to mock sidecars that expect no extra request).
+/// only in the app itself (tests expect no extra work in the background).
 pub fn automatic(app: &mut App) {
     if !app.automatic || app.settings.study_running {
         return;

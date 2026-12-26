@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
-# Builds the two programs the native app ships beside itself, the way the Tauri
-# app ships them: the writing pipeline (`quill-sidecar`) and the local search
-# server (`quill-searxng`). Both land in `native/target/tools` (or the folder
-# given as the first argument), named with the Rust target triple, where
-# `native/scripts/bundle.sh` picks them up.
+# Stages the models the native app bundles beside itself, in `native/target/tools`
+# (or the folder given as the first argument), where `native/scripts/bundle.sh`
+# picks them up:
 #
-# It also places the sentence-embedding model (all-MiniLM-L6-v2, the ONNX export
-# fastembed runs) in `native/target/tools/minilm/`, where the native app's own
-# embedder (native/src/embed.rs) finds it once `bundle.sh` ships the folder.
+# - `minilm/`: the sentence-embedding model (all-MiniLM-L6-v2, the ONNX export
+#   fastembed runs) that native/src/embed.rs loads;
+# - `ocr/`: PaddleOCR's PP-OCRv6 detector and recogniser and the text-direction
+#   classifier (the ONNX files RapidOCR runs) that native/src/ocr.rs loads.
 #
-# And the OCR models (PaddleOCR's PP-OCRv6 detector and recogniser and the text
-# direction classifier, the ONNX files RapidOCR runs) in `native/target/tools/ocr/`,
-# where the native app's own OCR engine (native/src/ocr.rs) finds them.
-#
-# Needs uv and network access the first time: the Python dependencies, the
-# embedding model, the OCR models and the pinned SearXNG source are downloaded
-# once and cached.
+# Nothing here needs Python. Files are copied from local caches when a checkout
+# already has them (the sidecar build's fastembed cache, the repo's .venv), and
+# downloaded from pinned URLs otherwise; every file is checked against its SHA-256.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -23,14 +18,9 @@ out=${1:-$root/native/target/tools}
 mkdir -p "$out"
 cd "$root"
 
-uv sync --frozen --extra ocr
-uv run --frozen python gui/scripts/build-sidecar.py --out "$out"
-uv run --frozen python gui/scripts/build-searxng.py --out "$out"
-
 # The embedding model: three files of a pinned revision of the Hugging Face repo
-# fastembed loads. The sidecar build above leaves that repo in build/fastembed-cache,
-# so the files are copied from there when the cache holds this revision; otherwise they
-# are downloaded. Either way every file is checked against its SHA-256.
+# fastembed loads, copied from build/fastembed-cache when a sidecar build left it
+# there, downloaded otherwise.
 model_repo=Qdrant/all-MiniLM-L6-v2-onnx
 model_rev=d13954661f83248295ba75c1ed411eef3b7b936e
 model_files=(
@@ -66,16 +56,18 @@ for entry in "${model_files[@]}"; do
 done
 
 # The OCR models: the three files of RapidOCR 3.10.0 (its default_models.yaml pins
-# their URLs and SHA-256). The sidecar build above installed that package with the
-# models inside, so the files are copied from it when they match; otherwise they
-# are downloaded from the same pinned location. Every file is checked.
+# their URLs and SHA-256), copied from the repo's .venv when RapidOCR is installed
+# there, downloaded from the same pinned location otherwise.
 ocr_base=https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx
 ocr_files=(
   "PP-OCRv6_det_small.onnx PP-OCRv6/det/PP-OCRv6_det_small.onnx 090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
   "PP-OCRv6_rec_small.onnx PP-OCRv6/rec/PP-OCRv6_rec_small.onnx 6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
   "ch_ppocr_mobile_v2.0_cls_mobile.onnx PP-OCRv4/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
 )
-rapidocr_dir=$(uv run --frozen python -I -c 'import pathlib, rapidocr; print(pathlib.Path(rapidocr.__file__).parent)' 2>/dev/null || true)
+rapidocr_dir=""
+if [ -x .venv/bin/python ]; then
+  rapidocr_dir=$(.venv/bin/python -I -c 'import pathlib, rapidocr; print(pathlib.Path(rapidocr.__file__).parent)' 2>/dev/null || true)
+fi
 
 mkdir -p "$out/ocr"
 for entry in "${ocr_files[@]}"; do
@@ -97,8 +89,22 @@ for entry in "${ocr_files[@]}"; do
     exit 1
   fi
 done
-# The models' licence record travels with them (Apache-2.0, Baidu and the PaddleOCR authors).
-for licence in "$rapidocr_dir"/../rapidocr-*.dist-info/licenses/MODEL_LICENSES.md; do
-  [ -f "$licence" ] && cp -L "$licence" "$out/ocr/MODEL_LICENSES.md"
-done
+# The models' licence record travels with them (Apache-2.0, Baidu and the PaddleOCR authors):
+# RapidOCR's own copy when it is installed locally, else a short record of the same terms.
+copied=""
+if [ -n "$rapidocr_dir" ]; then
+  for licence in "$rapidocr_dir"/../rapidocr-*.dist-info/licenses/MODEL_LICENSES.md; do
+    [ -f "$licence" ] && cp -L "$licence" "$out/ocr/MODEL_LICENSES.md" && copied=1
+  done
+fi
+if [ -z "$copied" ]; then
+  cat > "$out/ocr/MODEL_LICENSES.md" <<'EOF'
+# OCR models
+
+PP-OCRv6_det_small.onnx, PP-OCRv6_rec_small.onnx and ch_ppocr_mobile_v2.0_cls_mobile.onnx
+are PaddleOCR models (Copyright Baidu and the PaddlePaddle authors), converted to ONNX
+and published by RapidOCR (https://github.com/RapidAI/RapidOCR). They are licensed under
+the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+EOF
+fi
 ls -l "$out"

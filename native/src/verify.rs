@@ -1,6 +1,6 @@
 //! Citations, plagiarism and sources (`VerificationDialog.jsx`): the draft's
-//! citations resolved and its sentences searched through the sidecar's `/verify`,
-//! and its claims checked against the stored research through `/audit`. The two
+//! citations resolved and its sentences searched in Rust (`verify::verify_response`),
+//! and its claims checked against the stored research (`audit::audit_document`). The two
 //! run side by side and report only; the dialog never edits the document.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,11 +51,13 @@ pub fn open(app: &mut App) {
             }));
         });
         // Independent of the citation check, so a slow or failing audit never delays it. The
-        // citation check runs in Rust; the claim audit still reads the pipeline's research
-        // passages, so only it waits for the pipeline to start.
-        let _ = ctx.ensure_sidecar();
+        // audit reads the passages the document's last write kept, with no judge, as the
+        // pipeline's `/audit` ran it.
+        let (pool, embed) = (ctx.pool.clone(), ctx.embed);
         ctx.rt.spawn(async move {
-            let got = chat::audit(&audit_text, &id).await.map_err(|e| e.to_string());
+            let got = quill_core::audit::audit_document(&pool, &audit_text, &id, embed, None)
+                .await
+                .map_err(|e| e.to_string());
             audit_box.post(Box::new(move |app: &mut App| {
                 land(app, run, |check| check.audit = got.map_or_else(Load::Failed, Load::Ready))
             }));

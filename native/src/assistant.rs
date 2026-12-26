@@ -127,28 +127,26 @@ fn choose_attachment(_: &mut App, tx: &mut Tx) {
     });
 }
 
-/// `pickDocument`: each file through the sidecar's `/convert`, in the order picked;
+/// `pickDocument`: each file converted in Rust, in the order picked;
 /// a failure is a chip saying why, and a toast. The chips are added together and the
 /// list kept to `MAX_ATTACHMENTS`.
 pub fn attach_paths(app: &mut App, paths: Vec<std::path::PathBuf>, tx: &mut Tx) {
     app.assistant.attaching = true;
     tx.instant();
-    app.run(move |ctx| {
+    app.run(move |_| {
         let converted: Vec<_> = paths
             .iter()
             .map(|path| {
                 let name = path
                     .file_name()
                     .map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
-                // Text, HTML, DOCX, PDF, CSV and JSON convert here; only the formats Rust
-                // does not read (slides, spreadsheets, e-books) wake the pipeline.
-                // Scanned PDFs are read with the bundled OCR model.
+                // Text, HTML, DOCX, PDF, CSV and JSON convert here, scanned PDFs with the
+                // bundled OCR model. Slides, spreadsheets and e-books are not read.
                 let result = match quill_core::convert::to_markdown_with_ocr(path, &crate::ocr::pdf_engine()) {
                     Ok(quill_core::convert::Converted::Markdown(markdown)) => Ok(markdown),
-                    Ok(quill_core::convert::Converted::Unsupported) => {
-                        let _ = ctx.ensure_sidecar();
-                        ctx.block(chat::convert_document(&path.to_string_lossy()))
-                    }
+                    Ok(quill_core::convert::Converted::Unsupported) => Err(format!(
+                        "{name} is a format this app can't read yet. Save it as PDF, DOCX, HTML, CSV or text first."
+                    )),
                     Err(reason) => Err(reason),
                 };
                 (name, result)
