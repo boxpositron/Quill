@@ -23,6 +23,7 @@ mod demo;
 mod dialogs;
 mod doc;
 mod editor;
+mod embed;
 mod fonts;
 mod forms;
 mod guided;

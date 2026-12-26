@@ -23,7 +23,7 @@ pub struct Ctx {
     pub outbox: Outbox,
     /// The pipeline sidecar this app starts when a call needs it, as the Tauri app
     /// does; `None` in tests, which talk to mock sidecars and must never launch one.
-    sidecar: Option<Supervisor>,
+    sidecar: Option<std::sync::Arc<Supervisor>>,
     data_dir: PathBuf,
 }
 
@@ -66,7 +66,7 @@ impl Ctx {
                 }
             });
         }
-        let sidecar = sidecar.then(Supervisor::default);
+        let sidecar = sidecar.then(|| std::sync::Arc::new(Supervisor::default()));
         Ok(Ctx { pool, rt, outbox: Outbox::default(), sidecar, data_dir: data_dir.to_path_buf() })
     }
 
@@ -87,6 +87,19 @@ impl Ctx {
         let Some(supervisor) = &self.sidecar else { return Err("the pipeline is not managed by this window".into()) };
         sidecar::configure_bundled(&self.data_dir).map_err(|e| e.to_string())?;
         self.block(supervisor.start(&quill_core::chat::base_url()))
+    }
+
+    /// [`Ctx::ensure_sidecar`] as a future that owns what it needs, for work already
+    /// running on the runtime that finds out partway through that it needs the pipeline
+    /// (a chat turn Rust hands back to it).
+    pub fn start_sidecar(&self) -> impl std::future::Future<Output = Result<(), String>> + Send + 'static {
+        let (supervisor, dir) = (self.sidecar.clone(), self.data_dir.clone());
+        async move {
+            match supervisor {
+                Some(supervisor) => sidecar::ensure_started(&supervisor, &dir).await,
+                None => Ok(()),
+            }
+        }
     }
 
     pub fn ensure_sidecar(&self) -> Result<(), String> {

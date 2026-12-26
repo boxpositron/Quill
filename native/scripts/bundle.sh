@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Bundles the native app with the two programs it ships beside itself, the
-# writing pipeline and the local search server, as `rune bundle` resources:
+# writing pipeline and the local search server, and the sentence-embedding model
+# folder (`minilm/`), as `rune bundle` resources:
 # `Contents/Resources` in the macOS `.app`, `usr/share/quill-native` on Linux
 # and next to the executable on Windows, where `quill_core::sidecar::bundled_tool`
-# finds them.
+# finds the tools and `native/src/embed.rs` the model.
 #
 #   native/scripts/build-tools.sh        # once, or when the Python side changes
 #   native/scripts/bundle.sh app,dmg     # macOS; appimage,deb on Linux; win-dir,win-zip on Windows
@@ -46,6 +47,12 @@ for tool in quill-sidecar quill-searxng; do
   fi
   resources+=(--resource "$found:$(basename "$found")")
 done
+# `rune bundle --resource` copies a directory recursively, so the model folder goes in whole.
+if [ ! -f "$tools/minilm/model.onnx" ]; then
+  echo "bundle.sh: no embedding model in $tools/minilm; run native/scripts/build-tools.sh first" >&2
+  exit 1
+fi
+resources+=(--resource "$tools/minilm:minilm")
 
 "$rune" bundle \
   --manifest-path native/Cargo.toml \

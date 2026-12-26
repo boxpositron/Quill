@@ -50,6 +50,17 @@ ratex-layout = "0.1.16"
 ratex-types = "0.1.16"
 ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
 
+# Local sentence embeddings (src/embed.rs): the same all-MiniLM-L6-v2 ONNX model the Python
+# sidecar's fastembed runs. `download-binaries` makes ort's build script fetch a pinned,
+# checksum-verified static ONNX Runtime for the target, so nothing is shipped beside the
+# executable. That download is a build-script step: tls-native (Security.framework on macOS,
+# SChannel on Windows, OpenSSL headers on Linux) avoids building aws-lc for it. No ndarray:
+# tensors are built from plain vectors.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native"] }
+# The same Rust core as the `tokenizers` 0.23.2 Python wheel fastembed runs, so tokenizer.json
+# is read and applied identically. `unstable_wasm` is the pure-Rust regex backend: no onig.
+tokenizers = { version = "=0.23.2", default-features = false, features = ["unstable_wasm"] }
+
 # keyring's Secret Service backend links libdbus on these targets only (macOS and
 # Windows use their own keychains); building it from source keeps the native app
 # buildable where the dbus development files are absent.

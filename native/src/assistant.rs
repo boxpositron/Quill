@@ -652,8 +652,8 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
     let query = prompt.clone();
     let Some((turn, draft, history)) = begin_turn(app, shown, prompt, tx) else { return };
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let (pool, outbox) = (ctx.pool.clone(), ctx.outbox.clone());
+        let start_pipeline = ctx.start_sidecar();
         // Alongside the turn, never before it: the write does not wait on a card,
         // and a failed readout is simply absent.
         if let Some(prompt) = readout {
@@ -671,14 +671,29 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
             let answered = async {
                 let provider = chat::resolve_provider(&pool).await?;
                 let profile = quill_core::workspace::guidance(&pool, document.as_deref(), &query, &profile).await;
-                let options =
-                    ChatOptions { draft: Some(draft), writing_profile: Some(profile), task, ..Default::default() };
-                let payload = chat::chat_payload(provider, &history, options);
+                let mut options = ChatOptions {
+                    draft: Some(draft.clone()),
+                    writing_profile: Some(profile),
+                    task,
+                    ..Default::default()
+                };
                 let events = outbox.clone();
                 let mut emit = |channel: &str, event: Value| {
                     let channel = channel.to_string();
                     events.post(Box::new(move |app: &mut App| on_event(app, &channel, &event)));
                 };
+                // Rust routes the turn and answers what it can (small talk, explaining or
+                // searching the draft, formatting). Writing and research are handed to the
+                // pipeline with the task already decided, so it never classifies twice.
+                let routed =
+                    quill_core::pipeline::route_turn_tagged(&turn, &provider, &history, &draft, &options, &mut emit)
+                        .await?;
+                match routed {
+                    quill_core::pipeline::Turn::Answered(reply) => return Ok(reply),
+                    quill_core::pipeline::Turn::HandOff { task } => options.task = Some(task),
+                }
+                let _ = start_pipeline.await;
+                let payload = chat::chat_payload(provider, &history, options);
                 match chat::stream_chat(&mut emit, &turn, &payload).await {
                     Ok(Some(reply)) => Ok(reply),
                     Ok(None) => chat::chat_via_sidecar_or_direct(&payload).await,

@@ -752,7 +752,7 @@ fn is_high_impact(quality: &Value) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Python truthiness.
-fn truthy(v: &Value) -> bool {
+pub(crate) fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
         Value::Bool(b) => *b,
@@ -837,7 +837,7 @@ fn round3(x: f64) -> f64 {
 
 /// Python's `str.isspace` / regex `\s` for `str`: `White_Space` plus the four
 /// information separators U+001C..U+001F.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
@@ -853,14 +853,14 @@ const DECIMAL_STARTS: [u32; 76] = [
     0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
 ];
 
-fn decimal_value(c: char) -> Option<u32> {
+pub(crate) fn decimal_value(c: char) -> Option<u32> {
     let cp = c as u32;
     let run = DECIMAL_STARTS.partition_point(|&start| start <= cp);
     let start = *DECIMAL_STARTS.get(run.checked_sub(1)?)?;
     (cp < start + 10).then(|| cp - start)
 }
 
-fn is_decimal(c: char) -> bool {
+pub(crate) fn is_decimal(c: char) -> bool {
     decimal_value(c).is_some()
 }
 
@@ -1010,7 +1010,7 @@ const WORD_RANGES: [u32; 1542] = [
 ];
 
 /// Regex `\w` for `str`.
-fn is_word(c: char) -> bool {
+pub(crate) fn is_word(c: char) -> bool {
     let cp = c as u32;
     let (mut lo, mut hi) = (0, WORD_RANGES.len() / 2);
     while lo < hi {
@@ -1025,7 +1025,7 @@ fn is_word(c: char) -> bool {
 }
 
 /// `\b` at index `i` of `chars`.
-fn at_boundary(chars: &[char], i: usize) -> bool {
+pub(crate) fn at_boundary(chars: &[char], i: usize) -> bool {
     let before = i > 0 && is_word(chars[i - 1]);
     let after = chars.get(i).is_some_and(|&c| is_word(c));
     before != after
@@ -1049,7 +1049,7 @@ fn ci_literal(chars: &[char], at: usize, literal: &str) -> bool {
         .all(|(k, want)| chars.get(at + k).is_some_and(|&c| ci(c, want)))
 }
 
-fn py_strip(s: &str) -> &str {
+pub(crate) fn py_strip(s: &str) -> &str {
     s.trim_matches(is_space)
 }
 
@@ -1058,12 +1058,12 @@ fn take_chars(s: &str, n: usize) -> String {
 }
 
 /// `str.split()`.
-fn words(s: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn words(s: &str) -> impl Iterator<Item = &str> {
     s.split(is_space).filter(|w| !w.is_empty())
 }
 
 /// `str.splitlines()`.
-fn splitlines(text: &str) -> Vec<&str> {
+pub(crate) fn splitlines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
     let mut iter = text.char_indices().peekable();
@@ -1692,7 +1692,7 @@ fn named_entity(name: &str) -> Option<&'static str> {
 /// to BeautifulSoup: the end of the input ends a reference like any other
 /// character, an optional `;` is consumed, and an unknown entity keeps its
 /// name without the semicolon. Only the common named entities are known.
-fn decode_entities(raw: &str) -> String {
+pub(crate) fn decode_entities(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::with_capacity(raw.len());
     let mut i = 0;

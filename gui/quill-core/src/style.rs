@@ -255,7 +255,7 @@ fn word_boundary(chars: &[char], at: usize) -> bool {
 
 /// `c` matches the lowercase ASCII `letter` under `re.IGNORECASE`, which also folds
 /// \u{17f} to s, \u{130} and \u{131} to i, and the Kelvin sign to k.
-fn fold_eq(c: char, letter: char) -> bool {
+pub(crate) fn fold_eq(c: char, letter: char) -> bool {
     c.eq_ignore_ascii_case(&letter)
         || match letter {
             's' => c == '\u{17f}',
@@ -266,12 +266,12 @@ fn fold_eq(c: char, letter: char) -> bool {
 }
 
 /// `[A-Za-z]` under `re.IGNORECASE`.
-fn is_letter_ci(c: char) -> bool {
+pub(crate) fn is_letter_ci(c: char) -> bool {
     c.is_ascii_alphabetic() || matches!(c, '\u{130}' | '\u{131}' | '\u{17f}' | '\u{212a}')
 }
 
 /// `literal` (lowercase) occurs at `at`, ignoring case the way `re.IGNORECASE` does.
-fn matches_ci(chars: &[char], at: usize, literal: &str) -> bool {
+pub(crate) fn matches_ci(chars: &[char], at: usize, literal: &str) -> bool {
     literal
         .chars()
         .enumerate()
@@ -279,7 +279,7 @@ fn matches_ci(chars: &[char], at: usize, literal: &str) -> bool {
 }
 
 /// Python's `round(x, digits)`: the correctly rounded decimal, ties to even.
-fn round_to(x: f64, digits: usize) -> f64 {
+pub(crate) fn round_to(x: f64, digits: usize) -> f64 {
     format!("{x:.digits$}").parse().unwrap_or(x)
 }
 

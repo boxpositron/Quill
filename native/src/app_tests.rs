@@ -543,7 +543,12 @@ fn fake_services(
     replies: &'static [Reply],
 ) -> (std::sync::MutexGuard<'static, ()>, std::sync::mpsc::Receiver<String>) {
     let guard = SIDECAR.lock().unwrap_or_else(|e| e.into_inner());
-    let (url, requests) = mock_sidecar(replies);
+    // Behind the test's own replies, a few classifier answers: every chat turn is routed in
+    // Rust first, and a WRITE is what hands it on to the pipeline's `/chat/stream`.
+    let classified = completion("{\"task\": \"WRITE\", \"confidence\": 0.9}");
+    let mut all = replies.to_vec();
+    all.extend(std::iter::repeat_n(("/chat/completions", "200 OK", "application/json", classified), 4));
+    let (url, requests) = mock_sidecar(Box::leak(all.into_boxed_slice()));
     let rt = tokio::runtime::Runtime::new().expect("runtime");
     rt.block_on(async {
         let pool = quill_core::db::init_pool_at(&dir.join("quill.db")).await.expect("pool");
@@ -569,6 +574,19 @@ fn completion(text: &str) -> &'static str {
     Box::leak(serde_json::json!({ "choices": [{ "message": { "content": text } }] }).to_string().into_boxed_str())
 }
 
+/// The next request the mock received whose request line starts with `start` (`"POST /chat/stream"`),
+/// skipping the provider calls Rust makes on the way (the classifier, the concept card).
+fn next_request(requests: &std::sync::mpsc::Receiver<String>, start: &str) -> String {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let request = requests.recv_timeout(left).unwrap_or_else(|_| panic!("no request starting {start}"));
+        if request.starts_with(start) {
+            return request;
+        }
+    }
+}
+
 /// The JSON body of a request the mock received.
 fn json_body(request: &str) -> Value {
     serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body")
@@ -577,7 +595,15 @@ fn json_body(request: &str) -> Value {
 #[test]
 fn an_assistant_turn_streams_its_stages_and_writes_into_the_document() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+    // Rust classifies the turn; a WRITE is handed to the pipeline with the task decided. The
+    // concept card asks the provider alongside it, so either call may take either reply.
+    let classified = completion("{\"task\": \"WRITE\", \"confidence\": 0.9}");
+    let replies: &'static [Reply] = Box::leak(Box::new([
+        ("/chat/completions", "200 OK", "application/json", classified),
+        ("/chat/completions", "200 OK", "application/json", classified),
+        ("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS),
+    ]));
+    let (_services, request) = fake_services(dir.path(), replies);
 
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
@@ -588,15 +614,22 @@ fn an_assistant_turn_streams_its_stages_and_writes_into_the_document() {
     h.until("the turn to finish", |a| {
         crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
     });
-    let body = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the sidecar was asked");
-    assert!(body.starts_with("POST /chat/stream"), "{body}");
-    assert!(body.contains("\"protocol\":\"cli\"") && body.contains("Write a section on tides"), "{body}");
+    let asked: Vec<String> =
+        (0..3).filter_map(|_| request.recv_timeout(std::time::Duration::from_secs(5)).ok()).collect();
+    assert_eq!(asked.iter().filter(|r| r.starts_with("POST /chat/completions")).count(), 2, "classifier and card");
+    let body = asked.iter().find(|r| r.starts_with("POST /chat/stream")).cloned().expect("the sidecar was asked");
+    let sent = json_body(&body);
+    assert_eq!(sent["task"], "WRITE", "handed over decided, so the pipeline does not classify again");
+    assert!(body.contains("Write a section on tides"), "{body}");
 
     let reply = crate::assistant::messages(&h.rt.state.assistant).last().cloned().expect("reply");
     let labels: Vec<_> = reply.steps.iter().map(|s| s.step.as_str()).collect();
-    assert_eq!(labels, ["Reading the draft", "Writing the section", "Checked “Tides” against its sources"]);
-    assert_eq!(reply.steps[1].took, 1.25);
-    assert_eq!(crate::assistant::evidence_text(&reply.steps[2]), "3 claims · 2 corroborated · 1 unverified");
+    assert_eq!(
+        labels,
+        ["Reading the question", "Reading the draft", "Writing the section", "Checked “Tides” against its sources"]
+    );
+    assert_eq!(reply.steps[2].took, 1.25);
+    assert_eq!(crate::assistant::evidence_text(&reply.steps[3]), "3 claims · 2 corroborated · 1 unverified");
     assert!(!reply.thoughts_open);
     h.click("thoughts-toggle-1");
     assert!(crate::assistant::messages(&h.rt.state.assistant)[1].thoughts_open, "the trace opens");
@@ -1529,8 +1562,8 @@ fn attached_files_reach_the_provider_while_the_transcript_shows_their_names() {
         .expect("an empty message with a file still sends");
     assert_eq!(user.text, "Attached: survey.md, broken.pptx");
     assert!(h.rt.state.assistant.attachments.is_empty(), "the chips clear on send");
-    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("chat asked");
-    let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
+    let turn = next_request(&requests, "POST /chat/stream");
+    let body = json_body(&turn);
     let content = body["messages"][0]["content"].as_str().unwrap_or_default();
     assert_eq!(
         content,
@@ -1578,8 +1611,7 @@ fn clarifying_questions_come_first_and_their_answers_amend_the_request() {
     h.type_text("Diary");
     h.key(Key::Enter, Mods::default());
 
-    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("the write was asked");
-    assert!(turn.starts_with("POST /chat/stream"), "{turn}");
+    let turn = next_request(&requests, "POST /chat/stream");
     let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json body");
     let history = body["messages"].as_array().cloned().unwrap_or_default();
     assert_eq!(
@@ -1599,10 +1631,13 @@ fn clarifying_questions_come_first_and_their_answers_amend_the_request() {
 #[test]
 fn a_write_request_shows_what_was_understood_while_it_runs_and_keeps_it_on_the_reply() {
     let dir = tempfile::tempdir().expect("temp dir");
+    // The concept card and the classifier ask the provider at once and either may take this
+    // reply, so it answers both: a concept with its terms, and a task.
     let concept = completion(
-        "{\"concept\": \"A field note on tidal bands\", \"confidence\": 0.82, \"terms\": [{\"term\": \"Band\", \"definition\": \"A strip of shore the water reaches\"}]}",
+        "{\"task\": \"WRITE\", \"concept\": \"A field note on tidal bands\", \"confidence\": 0.82, \"terms\": [{\"term\": \"Band\", \"definition\": \"A strip of shore the water reaches\"}]}",
     );
     let replies: &'static [Reply] = Box::leak(Box::new([
+        ("/chat/completions", "200 OK", "application/json", concept),
         ("/chat/completions", "200 OK", "application/json", concept),
         (
             "/chat/stream",
@@ -1632,12 +1667,15 @@ fn a_write_request_shows_what_was_understood_while_it_runs_and_keeps_it_on_the_r
         "the orb and the clock run"
     );
     assert!(crate::assistant::messages(&h.rt.state.assistant).last().is_some_and(|m| m.duration.is_none()));
-    let mut asked: Vec<String> =
-        (0..2).filter_map(|_| requests.recv_timeout(std::time::Duration::from_secs(5)).ok()).collect();
-    asked.sort();
-    assert!(asked[0].starts_with("POST /chat/completions") && asked[1].starts_with("POST /chat/stream"), "{asked:?}");
-    let body = json_body(&asked[0]);
-    let request = body["messages"][1]["content"].as_str().unwrap_or_default();
+    let asked: Vec<String> =
+        (0..3).filter_map(|_| requests.recv_timeout(std::time::Duration::from_secs(5)).ok()).collect();
+    assert!(asked.iter().any(|r| r.starts_with("POST /chat/stream")), "{asked:?}");
+    let card = asked
+        .iter()
+        .map(|r| json_body(r))
+        .find(|b| b["messages"][1]["content"].as_str().is_some_and(|c| c.starts_with("REQUEST:\n")))
+        .expect("the concept card was asked");
+    let request = card["messages"][1]["content"].as_str().unwrap_or_default();
     assert!(request.starts_with("REQUEST:\nDraft a section on tides\n"), "{request}");
     let read =
         crate::assistant::messages(&h.rt.state.assistant).last().and_then(|m| m.concept.clone()).expect("readout");
@@ -1760,8 +1798,8 @@ fn the_prompt_inspector_reads_the_request_and_turns_carry_the_writing_profile() 
     assert_eq!(h.rt.state.assistant.composer.text, "  Draft a thesis chapter  ", "opening it sent nothing");
 
     h.click("assistant-send");
-    let turn = requests.recv_timeout(std::time::Duration::from_secs(5)).expect("chat asked");
-    let body: Value = serde_json::from_str(turn.split("\r\n\r\n").nth(1).unwrap_or_default()).expect("json");
+    let turn = next_request(&requests, "POST /chat/stream");
+    let body = json_body(&turn);
     assert_eq!(body["writing_profile"], "Short sentences.", "as dispatch sends writingProfileFor(settings)");
     drop(dir);
 }
@@ -2052,8 +2090,8 @@ fn undo_covers_the_whole_document_and_never_the_seeded_template() {
 #[test]
 fn conversations_are_kept_per_document_and_come_back_after_a_restart() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, _requests) =
-        fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+    let (_services, _requests) =
+        fake_services(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
     let mut h = Harness::new(dir.path(), false);
     h.browse_all();
     h.click("new-doc");
@@ -3618,7 +3656,8 @@ const ONE_STAGE: &str = "event: stage\ndata: {\"step\": \"Searching the web\", \
 #[test]
 fn a_running_turn_draws_its_clock_and_orb_at_the_frame_time() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, _request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", ONE_STAGE)]);
+    let (_services, _request) =
+        fake_services(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", ONE_STAGE)]);
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
     h.click("template-blank");
@@ -4156,15 +4195,30 @@ fn the_menu_bar_aligns_clears_shares_and_trashes_as_the_web_does() {
 #[test]
 fn format_with_the_assistant_asks_for_a_format_turn() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let (_sidecar, request) = fake_sidecar(dir.path(), &[("/chat/stream", "200 OK", "text/event-stream", CHAT_EVENTS)]);
+    let replies: &'static [Reply] = Box::leak(Box::new([(
+        "/chat/completions",
+        "200 OK",
+        "application/json",
+        completion("## Tides\n\nThe band follows the water along the north beach."),
+    )]));
+    let (_services, request) = fake_services(dir.path(), replies);
     let mut h = Harness::new(dir.path(), false);
     h.click("new-doc");
     h.click("template-blank");
     h.until("the document to open", editable);
+    h.rt.update(|app, tx| {
+        crate::editor::insert_markdown(app, "tides   the band follows the water along the north beach", tx)
+    });
     h.menu("menu-tools", "menu-ai-format");
-    let body = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the sidecar was asked");
-    assert!(body.contains("\"task\":\"FORMAT\""), "a FORMAT turn: {body}");
-    assert!(body.contains("Format this document: tidy the Markdown"), "in the web's words: {body}");
+    h.until("the format turn to finish", |a| {
+        crate::assistant::messages(&a.assistant).last().is_some_and(|m| m.live == crate::assistant::Live::Done)
+    });
+    let asked = request.recv_timeout(std::time::Duration::from_secs(5)).expect("the provider was asked");
+    assert!(asked.starts_with("POST /chat/completions"), "formatted in Rust, not by the pipeline: {asked}");
+    assert!(asked.contains("north beach"), "with the draft: {asked}");
+    assert!(request.try_recv().is_err(), "one call, and nothing to /chat/stream");
+    let user = crate::assistant::messages(&h.rt.state.assistant).first().cloned().expect("the request");
+    assert!(user.text.starts_with("Format this document: tidy the Markdown"), "in the web's words: {}", user.text);
     drop(dir);
 }
 
