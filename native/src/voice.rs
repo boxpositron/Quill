@@ -96,10 +96,6 @@ pub fn stop(app: &mut App) {
         let _ = std::fs::remove_file(&path);
         let heard = if bytes.len() <= 44 {
             Err("No audio was captured.".to_string())
-        } else if let Err(reason) = ctx.ensure_sidecar() {
-            Err(format!(
-                "Could not transcribe the voice note because the local writing service did not start: {reason}"
-            ))
         } else {
             ctx.block(chat::transcribe(&ctx.pool, &BASE64.encode(&bytes), "audio/wav", "quill-voice.wav"))
                 .map(|v| v["text"].as_str().unwrap_or_default().trim().to_string())

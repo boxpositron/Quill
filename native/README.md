@@ -154,7 +154,14 @@ RUSTUP_TOOLCHAIN=1.99.1 native/scripts/bundle.sh appimage,deb   # app,dmg on mac
 
 The bundled app starts the search server at launch and the pipeline when the
 assistant first needs it, from the bundle's own resources, and stops both on
-exit. A run from `cargo run` has no bundled tools and uses the project's
+exit. Most assistant helpers no longer need the pipeline at all: inline
+completion, clarifying questions, the concept card, the prompt inspector, voice
+notes, the writing profile, citation checks and attachments in text, Markdown,
+HTML, DOCX, PDF, CSV or JSON run in Rust (`quill_core::assist`, `llm`,
+`doctype`, `style`, `verify`, `convert`) and call the provider directly. The
+pipeline is still what answers research and long-form writing turns, the claim
+audit (it reads the research passages a run stored) and slide, spreadsheet and
+e-book attachments. A run from `cargo run` has no bundled tools and uses the project's
 `.venv` for the pipeline, as the Tauri app does in development.
 
 A push to `main` publishes `native-build-<run>` and refreshes `native-latest`,

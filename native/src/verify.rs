@@ -40,7 +40,6 @@ pub fn open(app: &mut App) {
     let run = RUNS.fetch_add(1, Ordering::Relaxed) + 1;
     app.dialog = Dialog::Verify(Box::new(Check { run, verify: Load::Pending, audit: Load::Pending }));
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let (outbox, audit_box, audit_text) = (ctx.outbox.clone(), ctx.outbox.clone(), text.clone());
         ctx.rt.spawn(async move {
             let got = chat::verify(&text).await.map_err(|e| e.to_string());
@@ -51,7 +50,10 @@ pub fn open(app: &mut App) {
                 }
             }));
         });
-        // Independent of the citation check, so a slow or failing audit never delays it.
+        // Independent of the citation check, so a slow or failing audit never delays it. The
+        // citation check runs in Rust; the claim audit still reads the pipeline's research
+        // passages, so only it waits for the pipeline to start.
+        let _ = ctx.ensure_sidecar();
         ctx.rt.spawn(async move {
             let got = chat::audit(&audit_text, &id).await.map_err(|e| e.to_string());
             audit_box.post(Box::new(move |app: &mut App| {

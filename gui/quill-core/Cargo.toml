@@ -44,5 +44,7 @@ roxmltree = "0.20"
 docx-rs = "0.4"
 zip = { version = "8", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# Splits a CLI provider's command line the way the sidecar did (shlex.split).
+shlex = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2", "stream"] }

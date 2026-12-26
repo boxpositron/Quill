@@ -134,14 +134,23 @@ pub fn attach_paths(app: &mut App, paths: Vec<std::path::PathBuf>, tx: &mut Tx) 
     app.assistant.attaching = true;
     tx.instant();
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let converted: Vec<_> = paths
             .iter()
             .map(|path| {
                 let name = path
                     .file_name()
                     .map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
-                (name, ctx.block(chat::convert_document(&path.to_string_lossy())))
+                // Text, HTML, DOCX, PDF, CSV and JSON convert here; only the formats Rust
+                // does not read (slides, spreadsheets, e-books) wake the pipeline.
+                let result = match quill_core::convert::to_markdown(path) {
+                    Ok(quill_core::convert::Converted::Markdown(markdown)) => Ok(markdown),
+                    Ok(quill_core::convert::Converted::Unsupported) => {
+                        let _ = ctx.ensure_sidecar();
+                        ctx.block(chat::convert_document(&path.to_string_lossy()))
+                    }
+                    Err(reason) => Err(reason),
+                };
+                (name, result)
             })
             .collect();
         Box::new(move |app: &mut App| {
@@ -704,7 +713,6 @@ fn open_inspector(app: &mut App) {
     let document = app.editor.as_ref().map(|e| e.id.clone());
     app.dialog = crate::dialogs::Dialog::Prompt(Box::new(Inspect { prompt: prompt.clone(), state: Ok(None) }));
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let profile = ctx.block(quill_core::workspace::guidance(&ctx.pool, document.as_deref(), &prompt, &profile));
         let got = ctx.block(chat::prompt_info(&prompt, "auto", "", &profile)).map_err(|e| e.to_string());
         Box::new(move |app: &mut App| {
@@ -786,7 +794,6 @@ pub fn inspector_view(t: &Theme, inspect: &Inspect) -> El {
 fn ask_questions(app: &mut App, shown: String, prompt: String, tx: &mut Tx) {
     let Some((turn, draft, history)) = begin_turn(app, shown, prompt, tx) else { return };
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let asked = ctx
             .block(chat::questionnaire(&ctx.pool, &history, &draft, false))
             .map_err(|e| e.to_string())

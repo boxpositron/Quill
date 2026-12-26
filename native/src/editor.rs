@@ -2877,7 +2877,6 @@ fn request_completion(app: &mut App, now: f64, manual: bool) {
     ed.completion_seq += 1;
     let seq = ed.completion_seq;
     app.run(move |ctx| {
-        let _ = ctx.ensure_sidecar();
         let got = ctx.block(chat::complete_text(&ctx.pool, &before, &after)).unwrap_or_default();
         Box::new(move |app: &mut App| {
             let Some(ed) = app.editor.as_mut().filter(|ed| ed.completion_seq == seq) else { return };
