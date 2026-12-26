@@ -7,28 +7,34 @@
 //! `/chat/stream` sent and returning the same reply; otherwise it names the task for the
 //! caller to hand to the sidecar, so a turn is classified exactly once.
 //!
-//! Answered here: SMALLTALK, EXPLAIN (over the open draft), SEARCH (inside the open draft,
-//! `components/documentSearch.py`) and FORMAT (the edit of the open draft).
+//! Answered by a model call and nothing else: SMALLTALK, EXPLAIN (over the open draft),
+//! SEARCH (inside the open draft, `components/documentSearch.py`) and FORMAT (the edit of the
+//! open draft).
 //!
-//! Handed off, with the dependency that forces it:
-//! * WRITE, and REWRITE and CRITIQUE (which write the draft first; a template rewrite runs
-//!   the section writer): long-form generation (`writingEngine`), web research and
-//!   embeddings.
-//! * RESEARCH: `researchEngine` (search, crawling).
-//! * SURVEY (a forced WRITE in survey mode): the same writer, plus the concept engine's
-//!   embeddings.
-//! * EXPLAIN with no draft: it falls back to `ResearchEngine`.
+//! The long tasks (WRITE, REWRITE with its template form, CRITIQUE, RESEARCH, a forced SURVEY
+//! and EXPLAIN with no draft) are composed from the engines in [`long`]. They need an
+//! embedder, a gate for pause, resume and cancel, and optionally the store the research
+//! records go to, so they run only through [`answer_turn`], which takes those as
+//! [`Services`] and answers every task. [`route_turn`] and [`route_turn_tagged`] have none
+//! of that to offer (the Tauri shell keeps the sidecar and has no embedder) and still name a
+//! long task for the caller to hand to the sidecar, so a turn is classified exactly once.
+//! [`turns`] holds the live turns by id, so the pause, play and stop buttons reach a turn
+//! that runs here.
 //!
 //! The draft is only ever a string here. The sidecar parked it in a throwaway `chat:` row
 //! and deleted the row afterwards; nothing of that exists to leave behind.
 
 mod attachments;
 mod intent;
+mod long;
 mod pattern;
 mod search;
 mod tasks;
 mod text;
+mod turns;
 
+#[cfg(test)]
+mod long_tests;
 #[cfg(test)]
 mod tests;
 
@@ -42,7 +48,10 @@ use self::intent::{
     is_new_work_request, normalize_task_type,
 };
 pub use self::intent::{is_document_edit_request, is_format_request};
+use self::long::Args;
+pub use self::long::Services;
 use self::tasks::Model;
+pub use self::turns::{begin_turn, control_turn, LiveTurn, CONTROL_CHANNEL};
 use crate::assist::head;
 use crate::chat::{ChatOptions, ChatReply, ChatTurn, ResolvedProvider};
 use crate::doctype::strip_attachments;
@@ -52,11 +61,16 @@ use crate::error::{AppError, AppResult};
 pub enum Turn {
     /// Answered here, in the reply the sidecar's `reply` event carried.
     Answered(ChatReply),
-    /// A task this module does not run. `task` is the value to put in the sidecar request's
-    /// `task` field (`WRITE`, `REWRITE`, `CRITIQUE`, `RESEARCH`, `EXPLAIN` or `SURVEY`), so
-    /// the sidecar skips classification and runs exactly this.
+    /// A long task, for a caller that gave no [`Services`] to run it with. `task` is the value
+    /// to put in the sidecar request's `task` field (`WRITE`, `REWRITE`, `CRITIQUE`,
+    /// `RESEARCH`, `EXPLAIN` or `SURVEY`), so the sidecar skips classification and runs
+    /// exactly this. [`answer_turn`] never returns it.
     HandOff { task: String },
 }
+
+/// The outcome of a turn the reader stopped: what `/chat/stream` ended with when its turn was
+/// cancelled (no reply and no error, which the stream reports as a failed turn).
+pub const CANCELLED: &str = "the turn failed";
 
 /// The event channel and the live turn's bookkeeping behind it.
 struct Emitter<'a> {
@@ -97,6 +111,27 @@ impl Emitter<'_> {
 
     /// A `draft` event: the document so far, as `stream_chat` forwards it to
     /// `quill://chat-draft`.
+    /// A typed verdict (`grounding`, `section`, `structure`, `write_gate`, `drift`,
+    /// `entity`), which rides the stage channel with its event name and numbers
+    /// (`stream_chat`'s mapping): the panel composes the sentence from the numbers.
+    fn evidence(&mut self, event: &str, value: &Value) {
+        let data = value.get("data").cloned().unwrap_or_else(|| {
+            let mut rest = value.clone();
+            if let Some(map) = rest.as_object_mut() {
+                map.remove("step");
+            }
+            rest
+        });
+        let payload = json!({
+            "event": event,
+            "source": event,
+            "step": value.get("step").and_then(Value::as_str).unwrap_or(""),
+            "data": data,
+            "t": self.elapsed(),
+        });
+        self.send("quill://chat-stage", payload);
+    }
+
     fn draft(&mut self, markdown: &str, task: &str) {
         if markdown.trim().is_empty() {
             return;
@@ -111,14 +146,17 @@ impl Emitter<'_> {
 /// What a turn asks for besides its messages, after the sidecar's own defaulting
 /// (`_concept_mode`, `str(body.get(..) or default)`).
 ///
-/// `concept_mode`, `natural_voice`, `writing_profile` and `document_type` shape only the
-/// writer, which stays in the sidecar, so they are not read here: the caller keeps them in
-/// the request it hands the turn to. The sidecar's `research_mode` flag has no field in
-/// [`ChatOptions`] (no client sends it); `task: Some("research")` is the same request.
+/// The sidecar's `research_mode` flag has no field in [`ChatOptions`] (no client sends it);
+/// `task: Some("research")` is the same request.
 struct Request {
     token_saving: bool,
     variant: String,
     forced_task: String,
+    /// `reference`, or `survey`; anything else is `reference` (`_concept_mode`).
+    concept_mode: String,
+    natural_voice: bool,
+    writing_profile: String,
+    document_type: String,
 }
 
 fn non_blank(value: &Option<String>, default: &str) -> String {
@@ -135,6 +173,17 @@ impl Request {
             token_saving: options.token_saving.unwrap_or(false),
             variant: non_blank(&options.variant, "balanced"),
             forced_task: non_blank(&options.task, "auto"),
+            concept_mode: match non_blank(&options.concept_mode, "reference")
+                .trim()
+                .to_lowercase()
+                .as_str()
+            {
+                "survey" => "survey".into(),
+                _ => "reference".into(),
+            },
+            natural_voice: options.natural_voice.unwrap_or(false),
+            writing_profile: options.writing_profile.clone().unwrap_or_default(),
+            document_type: non_blank(&options.document_type, "auto"),
         }
     }
 }
@@ -200,6 +249,86 @@ pub async fn route_turn_tagged(
     options: &ChatOptions,
     emit: &mut (dyn FnMut(&str, Value) + Send),
 ) -> AppResult<Turn> {
+    route_with(turn_id, provider, messages, draft, options, None, emit).await
+}
+
+/// One assistant turn, answered whole: the tasks a model call answers, and the long tasks
+/// composed from the engines ([`long`]), with `services` for the embedder, the turn's
+/// [`Control`](crate::writing::Control) and the store.
+///
+/// Events go to `emit` as for [`route_turn_tagged`], plus the typed verdicts of the writer and
+/// the research engine on `quill://chat-stage`. A turn stopped through [`control_turn`] ends at
+/// once with [`CANCELLED`], wherever it is, and removes its scratch records.
+pub async fn answer_turn(
+    turn_id: &str,
+    provider: &ResolvedProvider,
+    messages: &[ChatTurn],
+    draft: &str,
+    options: &ChatOptions,
+    services: &mut Services<'_>,
+    emit: &mut (dyn FnMut(&str, Value) + Send),
+) -> AppResult<ChatReply> {
+    let control = services.control.clone();
+    let pool = services.pool;
+    let scratch = format!("chat:{}", uuid::Uuid::new_v4().simple());
+    let lane = Lane {
+        services: Some(services),
+        scratch: &scratch,
+    };
+    let routed = tokio::select! {
+        routed = route_lane(turn_id, provider, messages, draft, options, lane, emit) => routed,
+        () = control.cancelled() => Err(AppError::Other(CANCELLED.into())),
+    };
+    if let Some(pool) = pool {
+        // Every record derived from the turn's scratch document, whatever the outcome.
+        if let Err(error) = sqlx::query("DELETE FROM workspace_research WHERE document_id = ?1")
+            .bind(&scratch)
+            .execute(pool)
+            .await
+        {
+            tracing::warn!("could not remove the turn's scratch records: {error}");
+        }
+    }
+    match routed {
+        Ok(Turn::Answered(reply)) => Ok(reply),
+        Ok(Turn::HandOff { task }) => Err(AppError::Other(format!("no engine runs {task}"))),
+        Err(_) if control.is_cancelled() => Err(AppError::Other(CANCELLED.into())),
+        Err(error) => Err(error),
+    }
+}
+
+/// How a turn reaches its long tasks: with `services` it runs them (under the scratch
+/// document id), without it names them for the sidecar.
+struct Lane<'a, 'b> {
+    services: Option<&'a mut Services<'b>>,
+    scratch: &'a str,
+}
+
+async fn route_with(
+    turn_id: &str,
+    provider: &ResolvedProvider,
+    messages: &[ChatTurn],
+    draft: &str,
+    options: &ChatOptions,
+    services: Option<&mut Services<'_>>,
+    emit: &mut (dyn FnMut(&str, Value) + Send),
+) -> AppResult<Turn> {
+    let lane = Lane {
+        services,
+        scratch: "",
+    };
+    route_lane(turn_id, provider, messages, draft, options, lane, emit).await
+}
+
+async fn route_lane(
+    turn_id: &str,
+    provider: &ResolvedProvider,
+    messages: &[ChatTurn],
+    draft: &str,
+    options: &ChatOptions,
+    mut lane: Lane<'_, '_>,
+    emit: &mut (dyn FnMut(&str, Value) + Send),
+) -> AppResult<Turn> {
     let transcript = transcript(messages)?;
     let request = Request::from(options);
     let mut out = Emitter {
@@ -212,7 +341,15 @@ pub async fn route_turn_tagged(
         provider,
         max_tokens: request.token_saving.then_some(900),
     };
-    route(&model, &request, &transcript, draft.trim(), &mut out).await
+    route(
+        &model,
+        &request,
+        &transcript,
+        draft.trim(),
+        &mut out,
+        &mut lane,
+    )
+    .await
 }
 
 /// `_route_chat_turn`.
@@ -222,6 +359,7 @@ async fn route(
     transcript: &[(String, String)],
     draft: &str,
     out: &mut Emitter<'_>,
+    lane: &mut Lane<'_, '_>,
 ) -> AppResult<Turn> {
     let (_, raw_question) = transcript.last().expect("a transcript has a last turn");
     let question = raw_question.as_str();
@@ -258,17 +396,24 @@ async fn route(
         } else {
             "REWRITE"
         };
-        return dispatch(model, out, target, &task, draft, question).await;
+        let args = Args::new(
+            request,
+            &request.concept_mode,
+            &template_outline,
+            lane.scratch,
+        );
+        return dispatch(model, out, target, &task, draft, request_text, &args, lane).await;
     }
 
     // A format or rewrite request is an edit of the open draft, not a new subject, and a
     // question about the draft is not a request for a new one. Both are settled before
     // classification, which has read each of them as a request to write.
+    let plain = Args::new(request, &request.concept_mode, "", lane.scratch);
     if draft_has_text && is_document_transform_request(request_text) {
-        return dispatch(model, out, "FORMAT", &task, draft, question).await;
+        return dispatch(model, out, "FORMAT", &task, draft, question, &plain, lane).await;
     }
     if draft_has_text && is_document_question(request_text) {
-        return dispatch(model, out, "SEARCH", &task, draft, question).await;
+        return dispatch(model, out, "SEARCH", &task, draft, question, &plain, lane).await;
     }
 
     let mut draft = draft;
@@ -284,29 +429,48 @@ async fn route(
     let mut forced = request.forced_task.trim().to_lowercase();
     if forced == "search" {
         if draft_has_text {
-            return dispatch(model, out, "SEARCH", &task, draft, question).await;
+            return dispatch(model, out, "SEARCH", &task, draft, question, &plain, lane).await;
         }
         // No draft to search: fall back to web research rather than refusing.
         forced = "research".into();
     }
+    let mut concept_mode = request.concept_mode.as_str();
     if forced == "survey" {
-        return Ok(Turn::HandOff {
-            task: "SURVEY".into(),
-        });
+        if lane.services.is_none() {
+            return Ok(Turn::HandOff {
+                task: "SURVEY".into(),
+            });
+        }
+        // A survey is a write whose concept is extracted from every section.
+        concept_mode = "survey";
+        forced = "write".into();
     }
+    let args = Args::new(request, concept_mode, "", lane.scratch);
     if matches!(
         forced.as_str(),
         "write" | "rewrite" | "research" | "critique" | "explain"
     ) {
-        return dispatch(model, out, &forced.to_uppercase(), &task, draft, question).await;
+        return dispatch(
+            model,
+            out,
+            &forced.to_uppercase(),
+            &task,
+            draft,
+            question,
+            &args,
+            lane,
+        )
+        .await;
     }
 
     let label = tasks::classify(model, out, &clean_task).await?;
     let task_type = normalize_task_type(&label, request_text, draft_has_text, draft_has_text);
-    dispatch(model, out, task_type, &task, draft, question).await
+    dispatch(model, out, task_type, &task, draft, question, &args, lane).await
 }
 
-/// `_chat_dispatch`, for the tasks that run here. The rest are named for the sidecar.
+/// `_chat_dispatch`: the task runs here, or, for a long one with no services to run it with,
+/// is named for the sidecar.
+#[allow(clippy::too_many_arguments)]
 async fn dispatch(
     model: &Model<'_>,
     out: &mut Emitter<'_>,
@@ -314,6 +478,8 @@ async fn dispatch(
     task: &str,
     draft: &str,
     question: &str,
+    args: &Args<'_>,
+    lane: &mut Lane<'_, '_>,
 ) -> AppResult<Turn> {
     let answer = match task_type {
         "SMALLTALK" => tasks::small_talk(model, task).await?,
@@ -324,9 +490,16 @@ async fn dispatch(
             return Ok(Turn::Answered(format_reply(formatted)?));
         }
         other => {
-            return Ok(Turn::HandOff {
-                task: other.to_string(),
-            })
+            let Some(services) = lane.services.as_mut() else {
+                return Ok(Turn::HandOff {
+                    task: other.to_string(),
+                });
+            };
+            let mut run = long::Run::new(model, &mut **services, args);
+            return run
+                .run(out, other, task, draft, question)
+                .await
+                .map(Turn::Answered);
         }
     };
     Ok(Turn::Answered(reply(task_type, answer, false)))

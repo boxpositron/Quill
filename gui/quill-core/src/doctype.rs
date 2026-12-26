@@ -159,7 +159,7 @@ const TYPE_HINTS: [(&str, &[&[&str]]); 7] = [
 ];
 
 /// `_KIND_TO_TYPE`: the open document's kind as a document type.
-fn kind_to_type(kind: &str) -> Option<&'static str> {
+pub(crate) fn kind_to_type(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "thesis" => "thesis",
         "paper" => "paper",

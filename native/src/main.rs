@@ -38,6 +38,7 @@ mod maps;
 mod math;
 mod mcp;
 mod mention;
+mod ocr;
 mod onboarding;
 mod orb;
 #[cfg(test)]

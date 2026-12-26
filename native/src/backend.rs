@@ -25,6 +25,8 @@ pub struct Ctx {
     /// does; `None` in tests, which talk to mock sidecars and must never launch one.
     sidecar: Option<std::sync::Arc<Supervisor>>,
     data_dir: PathBuf,
+    /// What turns embed with: the bundled MiniLM, as the sidecar's fastembed does.
+    pub embed: &'static dyn quill_core::embed::Embed,
 }
 
 /// Where work that outlives a job (a streaming assistant turn on the runtime)
@@ -44,6 +46,19 @@ impl Outbox {
             w();
         }
     }
+}
+
+/// What a test's turns embed with: fixed vectors, since no model is installed where the tests run.
+#[cfg(test)]
+pub(crate) static TEST_EMBED: std::sync::OnceLock<&'static dyn quill_core::embed::Embed> = std::sync::OnceLock::new();
+
+/// What turns embed with: the bundled MiniLM.
+fn embedder() -> &'static dyn quill_core::embed::Embed {
+    #[cfg(test)]
+    if let Some(embed) = TEST_EMBED.get() {
+        return *embed;
+    }
+    crate::embed::local()
 }
 
 impl Ctx {
@@ -67,7 +82,7 @@ impl Ctx {
             });
         }
         let sidecar = sidecar.then(|| std::sync::Arc::new(Supervisor::default()));
-        Ok(Ctx { pool, rt, outbox: Outbox::default(), sidecar, data_dir: data_dir.to_path_buf() })
+        Ok(Ctx { pool, rt, outbox: Outbox::default(), sidecar, data_dir: data_dir.to_path_buf(), embed: embedder() })
     }
 
     /// Starts the sidecar unless something already answers, as the Tauri app's
@@ -87,19 +102,6 @@ impl Ctx {
         let Some(supervisor) = &self.sidecar else { return Err("the pipeline is not managed by this window".into()) };
         sidecar::configure_bundled(&self.data_dir).map_err(|e| e.to_string())?;
         self.block(supervisor.start(&quill_core::chat::base_url()))
-    }
-
-    /// [`Ctx::ensure_sidecar`] as a future that owns what it needs, for work already
-    /// running on the runtime that finds out partway through that it needs the pipeline
-    /// (a chat turn Rust hands back to it).
-    pub fn start_sidecar(&self) -> impl std::future::Future<Output = Result<(), String>> + Send + 'static {
-        let (supervisor, dir) = (self.sidecar.clone(), self.data_dir.clone());
-        async move {
-            match supervisor {
-                Some(supervisor) => sidecar::ensure_started(&supervisor, &dir).await,
-                None => Ok(()),
-            }
-        }
     }
 
     pub fn ensure_sidecar(&self) -> Result<(), String> {

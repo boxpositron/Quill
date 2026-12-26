@@ -4,8 +4,10 @@
 //! Python sidecar: text, Markdown, HTML, DOCX, PDF text, CSV and JSON. DOCX
 //! goes through the same `docx_xml_to_html` the import path uses (so headings,
 //! lists, tables and equations behave identically), then HTML becomes
-//! Markdown. Anything else is reported as [`Converted::Unsupported`] so the
-//! caller can still ask the sidecar.
+//! Markdown. Slides, spreadsheets and e-books (PPTX, XLSX, EPUB, and the
+//! OpenDocument ODT, ODS, ODP) are zipped XML and are read in the submodules,
+//! laid out as the sidecar's MarkItDown prints them. Anything else is reported
+//! as [`Converted::Unsupported`] so the caller can still ask the sidecar.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -15,6 +17,14 @@ use std::path::Path;
 use zip::ZipArchive;
 
 use crate::import::{docx_xml_to_html, normalise_text};
+
+mod epub;
+mod odf;
+mod package;
+#[cfg(test)]
+mod package_tests;
+mod pptx;
+mod xlsx;
 
 /// What [`to_markdown`] made of a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +54,12 @@ pub fn to_markdown(path: &Path) -> Result<Converted, String> {
         "html" | "htm" => html_to_markdown(&read_text(path)?),
         "docx" => docx_to_markdown(path)?,
         "pdf" => pdf_to_markdown(path)?,
+        "pptx" => pptx::to_markdown(path)?,
+        "xlsx" => xlsx::to_markdown(path)?,
+        "epub" => epub::to_markdown(path)?,
+        "odt" => odf::text_to_markdown(path)?,
+        "ods" => odf::sheet_to_markdown(path)?,
+        "odp" => odf::presentation_to_markdown(path)?,
         "csv" => pipe_table(&parse_csv(&read_text(path)?)),
         "json" => fenced(&read_text(path)?, "json"),
         other if PLAIN_TEXT.contains(&other) => read_text(path)?,
@@ -53,6 +69,35 @@ pub fn to_markdown(path: &Path) -> Result<Converted, String> {
         return Err("conversion produced no text".into());
     }
     Ok(Converted::Markdown(markdown))
+}
+
+/// [`to_markdown`], with a scanned PDF read by `ocr` when its text layer is
+/// missing or too thin. Every other file, and a PDF OCR could not improve, comes
+/// back exactly as [`to_markdown`] returns it.
+pub fn to_markdown_with_ocr(path: &Path, ocr: &crate::ocr::PdfOcr) -> Result<Converted, String> {
+    let converted = to_markdown(path);
+    let is_pdf = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+    if !is_pdf {
+        return converted;
+    }
+    let text = match &converted {
+        Ok(Converted::Markdown(text)) => text.clone(),
+        _ => String::new(),
+    };
+    if !crate::ocr::needs_ocr(&text) {
+        return converted;
+    }
+    let Ok(data) = std::fs::read(path) else {
+        return converted;
+    };
+    let outcome = crate::ocr::read_if_thin(text, &data, Some(ocr));
+    if outcome.ocr {
+        Ok(Converted::Markdown(outcome.text))
+    } else {
+        converted
+    }
 }
 
 fn failed(reason: impl std::fmt::Display) -> String {
@@ -1143,7 +1188,7 @@ mod tests {
 
     #[test]
     fn other_formats_are_left_to_the_sidecar() {
-        for name in ["deck.pptx", "sheet.XLSX", "book.epub", "photo.png", "noext"] {
+        for name in ["old.xls", "old.PPT", "old.doc", "photo.png", "noext"] {
             assert_eq!(
                 to_markdown(Path::new(name)),
                 Ok(Converted::Unsupported),

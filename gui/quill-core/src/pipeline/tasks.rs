@@ -37,7 +37,7 @@ const SEARCH_SYSTEM: &str =
 /// Which of the provider's model slots a persona uses (`Agent._resolve_thinking` and
 /// `_resolve_writing`; everything else runs on the default model).
 #[derive(Clone, Copy)]
-enum Slot {
+pub(super) enum Slot {
     Default,
     Thinking,
     Writing,
@@ -51,7 +51,7 @@ pub struct Model<'a> {
 }
 
 impl Model<'_> {
-    async fn ask(&self, slot: Slot, system: &str, prompt: &str) -> AppResult<String> {
+    pub(super) async fn ask(&self, slot: Slot, system: &str, prompt: &str) -> AppResult<String> {
         let model = match slot {
             Slot::Default => None,
             Slot::Thinking => Some(self.provider.thinking_model.as_str()),

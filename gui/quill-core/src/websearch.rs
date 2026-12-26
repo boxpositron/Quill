@@ -35,7 +35,8 @@ use crate::verify::{decode_entities, py_strip};
 
 /// The scrapers' identity: DuckDuckGo and Bing answer a bot-looking agent with
 /// a challenge page (`_HTTP_DEFAULT_HEADERS`).
-const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0";
+pub(crate) const BROWSER_UA: &str =
+    "Mozilla/5.0 (X11; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0";
 /// The APIs' identity: Wikipedia and OpenAlex ask clients to say who they are.
 const API_UA: &str = concat!(
     "Quill/",
@@ -55,7 +56,7 @@ const SNIPPET_CHARS: usize = 300;
 /// Origin of every provider. The default points at the real hosts; tests point
 /// each one at a local mock server.
 #[derive(Debug, Clone)]
-struct Endpoints {
+pub(crate) struct Endpoints {
     duckduckgo: String,
     bing: String,
     wikipedia: String,
@@ -75,7 +76,7 @@ impl Default for Endpoints {
 
 impl Endpoints {
     /// Every provider under one base: `{base}/duckduckgo`, `{base}/bing`, ...
-    fn under(base: &str) -> Self {
+    pub(crate) fn under(base: &str) -> Self {
         let base = base.trim().trim_end_matches('/');
         Self {
             duckduckgo: format!("{base}/duckduckgo"),
@@ -86,7 +87,7 @@ impl Endpoints {
     }
 
     /// The real hosts, or everything under `QUILL_WEBSEARCH_BASE` when it is set.
-    fn configured() -> Self {
+    pub(crate) fn configured() -> Self {
         match std::env::var("QUILL_WEBSEARCH_BASE") {
             Ok(base) if !base.trim().is_empty() => Self::under(&base),
             _ => Self::default(),
@@ -161,12 +162,12 @@ const API: Profile = Profile {
 };
 
 /// The one outbound path of every provider.
-struct Http {
-    client: Client,
+pub(crate) struct Http {
+    pub(crate) client: Client,
 }
 
 impl Http {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let builder = Client::builder().connect_timeout(CONNECT_TIMEOUT);
         // Tests talk to a loopback mock; a proxy in the environment must not
         // sit in between.
@@ -296,7 +297,7 @@ const BLOCKED_HOST_LABELS: &[&str] = &[
 
 /// Why the engine would refuse to fetch `url`, or `None` when it would not.
 /// Only http and https with a host pass, as in the Python gate.
-fn blocked_reason(url: &str) -> Option<String> {
+pub(crate) fn blocked_reason(url: &str) -> Option<String> {
     let raw = url.trim();
     if raw.is_empty() {
         return Some("empty-url".into());
@@ -793,7 +794,12 @@ pub async fn openalex(query: &str, limit: usize) -> Vec<Hit> {
     openalex_with(&Http::new(), &Endpoints::configured(), query, limit).await
 }
 
-async fn openalex_with(http: &Http, endpoints: &Endpoints, query: &str, limit: usize) -> Vec<Hit> {
+pub(crate) async fn openalex_with(
+    http: &Http,
+    endpoints: &Endpoints,
+    query: &str,
+    limit: usize,
+) -> Vec<Hit> {
     let url = format!("{}/works", endpoints.openalex);
     let params = [
         ("search", query.to_string()),
@@ -983,7 +989,12 @@ pub async fn search(query: &str, limit: usize) -> Vec<Value> {
     search_with(&Http::new(), &Endpoints::configured(), query, limit).await
 }
 
-async fn search_with(http: &Http, endpoints: &Endpoints, query: &str, limit: usize) -> Vec<Value> {
+pub(crate) async fn search_with(
+    http: &Http,
+    endpoints: &Endpoints,
+    query: &str,
+    limit: usize,
+) -> Vec<Value> {
     if query.trim().is_empty() || limit == 0 {
         return Vec::new();
     }

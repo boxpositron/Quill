@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Bundles the native app with the two programs it ships beside itself, the
-# writing pipeline and the local search server, and the sentence-embedding model
-# folder (`minilm/`), as `rune bundle` resources:
+# writing pipeline and the local search server, the sentence-embedding model
+# folder (`minilm/`) and the OCR model folder (`ocr/`), as `rune bundle` resources:
 # `Contents/Resources` in the macOS `.app`, `usr/share/quill-native` on Linux
 # and next to the executable on Windows, where `quill_core::sidecar::bundled_tool`
-# finds the tools and `native/src/embed.rs` the model.
+# finds the tools and `native/src/embed.rs` and `native/src/ocr.rs` the models.
 #
 #   native/scripts/build-tools.sh        # once, or when the Python side changes
 #   native/scripts/bundle.sh app,dmg     # macOS; appimage,deb on Linux; win-dir,win-zip on Windows
@@ -53,6 +53,13 @@ if [ ! -f "$tools/minilm/model.onnx" ]; then
   exit 1
 fi
 resources+=(--resource "$tools/minilm:minilm")
+for model in PP-OCRv6_det_small PP-OCRv6_rec_small ch_ppocr_mobile_v2.0_cls_mobile; do
+  if [ ! -f "$tools/ocr/$model.onnx" ]; then
+    echo "bundle.sh: no OCR model $model.onnx in $tools/ocr; run native/scripts/build-tools.sh first" >&2
+    exit 1
+  fi
+done
+resources+=(--resource "$tools/ocr:ocr")
 
 "$rune" bundle \
   --manifest-path native/Cargo.toml \

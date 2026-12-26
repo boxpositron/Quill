@@ -21,9 +21,6 @@
 //! Loading and inference take a while: call it from `App::run`, not from a
 //! view or an event handler.
 
-// The embedder is a seam for the pipeline port; its callers land with it.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -128,8 +125,9 @@ fn max_context(config: &Path) -> Result<usize, String> {
 }
 
 /// ONNX Runtime allows one environment per process: every session borrows this one, so a
-/// second embedder (or two loading at once) cannot fail with "only one environment".
-fn environment() -> Result<&'static Environment, String> {
+/// second embedder (or two loading at once) cannot fail with "only one environment". The OCR
+/// engine (`ocr.rs`) shares it.
+pub(crate) fn environment() -> Result<&'static Environment, String> {
     static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
     ENVIRONMENT
         .get_or_init(|| ort::init().build().map_err(|e| format!("ONNX Runtime could not start: {e}")))
@@ -245,6 +243,7 @@ impl LocalEmbedder {
     }
 
     /// Uses the model in `dir` instead of searching.
+    #[cfg(test)]
     pub fn from_dir(dir: impl Into<PathBuf>) -> Self {
         LocalEmbedder { dir: Some(dir.into()), engine: Mutex::new(None) }
     }

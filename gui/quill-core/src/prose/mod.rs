@@ -36,7 +36,7 @@ use crate::llm::{self, Call};
 use crate::verify::{decimal_value, is_space};
 
 /// `Agent.Quill`'s system prompt (its `skill` is empty), word for word.
-const QUILL_SYSTEM: &str = r#"You are a writing agent. Your job is to produce high-quality, effective writing
+pub(crate) const QUILL_SYSTEM: &str = r#"You are a writing agent. Your job is to produce high-quality, effective writing
         even when running on a low-tier model.
 
         

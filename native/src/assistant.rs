@@ -142,7 +142,8 @@ pub fn attach_paths(app: &mut App, paths: Vec<std::path::PathBuf>, tx: &mut Tx) 
                     .map_or_else(|| path.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
                 // Text, HTML, DOCX, PDF, CSV and JSON convert here; only the formats Rust
                 // does not read (slides, spreadsheets, e-books) wake the pipeline.
-                let result = match quill_core::convert::to_markdown(path) {
+                // Scanned PDFs are read with the bundled OCR model.
+                let result = match quill_core::convert::to_markdown_with_ocr(path, &crate::ocr::pdf_engine()) {
                     Ok(quill_core::convert::Converted::Markdown(markdown)) => Ok(markdown),
                     Ok(quill_core::convert::Converted::Unsupported) => {
                         let _ = ctx.ensure_sidecar();
@@ -653,7 +654,7 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
     let Some((turn, draft, history)) = begin_turn(app, shown, prompt, tx) else { return };
     app.run(move |ctx| {
         let (pool, outbox) = (ctx.pool.clone(), ctx.outbox.clone());
-        let start_pipeline = ctx.start_sidecar();
+        let embed = ctx.embed;
         // Alongside the turn, never before it: the write does not wait on a card,
         // and a failed readout is simply absent.
         if let Some(prompt) = readout {
@@ -671,7 +672,7 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
             let answered = async {
                 let provider = chat::resolve_provider(&pool).await?;
                 let profile = quill_core::workspace::guidance(&pool, document.as_deref(), &query, &profile).await;
-                let mut options = ChatOptions {
+                let options = ChatOptions {
                     draft: Some(draft.clone()),
                     writing_profile: Some(profile),
                     task,
@@ -682,23 +683,33 @@ fn dispatch_task(app: &mut App, shown: String, prompt: String, task: Option<Stri
                     let channel = channel.to_string();
                     events.post(Box::new(move |app: &mut App| on_event(app, &channel, &event)));
                 };
-                // Rust routes the turn and answers what it can (small talk, explaining or
-                // searching the draft, formatting). Writing and research are handed to the
-                // pipeline with the task already decided, so it never classifies twice.
-                let routed =
-                    quill_core::pipeline::route_turn_tagged(&turn, &provider, &history, &draft, &options, &mut emit)
-                        .await?;
-                match routed {
-                    quill_core::pipeline::Turn::Answered(reply) => return Ok(reply),
-                    quill_core::pipeline::Turn::HandOff { task } => options.task = Some(task),
-                }
-                let _ = start_pipeline.await;
-                let payload = chat::chat_payload(provider, &history, options);
-                match chat::stream_chat(&mut emit, &turn, &payload).await {
-                    Ok(Some(reply)) => Ok(reply),
-                    Ok(None) => chat::chat_via_sidecar_or_direct(&payload).await,
-                    Err(e) => Err(e),
-                }
+                // Rust routes the turn and runs its task: small talk, explaining or searching the
+                // draft and formatting are one model call; writing, rewriting, critiquing and
+                // research are composed from the engines. The turn is registered under its id so
+                // the pause, play and stop buttons reach it.
+                let events = outbox.clone();
+                let live = quill_core::pipeline::begin_turn(&turn, move |channel, event| {
+                    let channel = channel.to_string();
+                    events.post(Box::new(move |app: &mut App| on_event(app, &channel, &event)));
+                });
+                let mut services = quill_core::pipeline::Services {
+                    embed,
+                    control: live.control(),
+                    pool: Some(&pool),
+                    answerer: None,
+                    search_base: None,
+                    ocr: Some(crate::ocr::pdf_engine()),
+                };
+                quill_core::pipeline::answer_turn(
+                    &turn,
+                    &provider,
+                    &history,
+                    &draft,
+                    &options,
+                    &mut services,
+                    &mut emit,
+                )
+                .await
             }
             .await
             .map_err(|e| e.to_string());
@@ -1059,6 +1070,8 @@ fn finish_reply(app: &mut App, turn: &str, answered: Result<ChatReply, String>) 
             message.text = reply.reply;
             message.sources = reply.sources.into_iter().map(|s| (s.title, s.url)).collect();
         }
+        // The stop button has already said so.
+        Err(e) if e == quill_core::pipeline::CANCELLED => {}
         Err(e) => {
             message.text = e;
             message.error = true;
@@ -1067,22 +1080,17 @@ fn finish_reply(app: &mut App, turn: &str, answered: Result<ChatReply, String>) 
 }
 
 fn control(app: &mut App, turn: String, action: &'static str) {
-    app.run(move |ctx| {
-        let done = ctx.block(chat::post_chat_control(&turn, action)).map_err(|e| e.to_string());
-        Box::new(move |app: &mut App| {
-            let now = app.now;
-            if let Err(e) = done {
-                app.toast(format!("Could not {action} the assistant: {e}"), true);
-            } else if action == "cancel"
-                && let Some(m) = find_turn(app, &turn)
-            {
-                settle(m, now);
-                m.error = true;
-                m.text = "Stopped.".into();
-                save_chats(app, Some(&turn));
-            }
-        })
-    });
+    // A turn that just ended is no longer registered; the button then has nothing to do.
+    quill_core::pipeline::control_turn(&turn, action);
+    if action == "cancel" {
+        let now = app.now;
+        if let Some(m) = find_turn(app, &turn) {
+            settle(m, now);
+            m.error = true;
+            m.text = "Stopped.".into();
+            save_chats(app, Some(&turn));
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

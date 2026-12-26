@@ -1645,7 +1645,7 @@ pub fn dangling_citations(text: &str) -> Vec<u32> {
 // the two things verification reads: a page's `<title>` and a search snippet)
 // ---------------------------------------------------------------------------
 
-enum Piece {
+pub(crate) enum Piece {
     Text(String),
     Open(String),
     Close(String),
@@ -1668,30 +1668,13 @@ fn numeric_reference(code: u32) -> char {
 }
 
 fn named_entity(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "amp" => "&",
-        "lt" => "<",
-        "gt" => ">",
-        "quot" => "\"",
-        "apos" => "'",
-        "nbsp" => "\u{a0}",
-        "copy" => "\u{a9}",
-        "reg" => "\u{ae}",
-        "ndash" => "\u{2013}",
-        "mdash" => "\u{2014}",
-        "hellip" => "\u{2026}",
-        "lsquo" => "\u{2018}",
-        "rsquo" => "\u{2019}",
-        "ldquo" => "\u{201c}",
-        "rdquo" => "\u{201d}",
-        _ => return None,
-    })
+    crate::html_entities::lookup(name)
 }
 
 /// Decode character and entity references the way `html.parser` hands them
 /// to BeautifulSoup: the end of the input ends a reference like any other
 /// character, an optional `;` is consumed, and an unknown entity keeps its
-/// name without the semicolon. Only the common named entities are known.
+/// name without the semicolon. Every named entity BeautifulSoup knows is decoded.
 pub(crate) fn decode_entities(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = String::with_capacity(raw.len());
@@ -1756,7 +1739,7 @@ fn flush_text(text: &mut String, pieces: &mut Vec<Piece>) {
     }
 }
 
-fn scan_html(html: &str) -> Vec<Piece> {
+pub(crate) fn scan_html(html: &str) -> Vec<Piece> {
     let chars: Vec<char> = html.chars().collect();
     let mut pieces = Vec::new();
     let mut text = String::new();

@@ -17,3 +17,13 @@ Apache-2.0) in the ONNX export published at
 https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx, and a statically linked
 ONNX Runtime (Microsoft, https://github.com/microsoft/onnxruntime, MIT License)
 through the `ort` crate (MIT OR Apache-2.0) and `tokenizers` (Apache-2.0).
+
+Packaged native builds also read scanned PDFs locally with the PP-OCRv6 small text
+detector and recogniser and the PP-OCR mobile text-direction classifier: PaddleOCR
+models (Baidu and the PaddleOCR authors, https://github.com/PaddlePaddle/PaddleOCR,
+Apache-2.0) in the ONNX files RapidOCR publishes (https://github.com/RapidAI/RapidOCR,
+Apache-2.0; their licence record ships beside them as ocr/MODEL_LICENSES.md), run on
+the same ONNX Runtime. The pages are rendered by `hayro` (Laurenz Stampfl and
+contributors, https://github.com/LaurenzV/hayro, MIT OR Apache-2.0) and the crates it
+builds on, among them vello_cpu, kurbo, skrifa, zune-jpeg and the hayro-jpeg2000,
+hayro-jbig2 and hayro-ccitt decoders, all permissively licensed.
