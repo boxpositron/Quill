@@ -104,8 +104,17 @@ fn dev_cache() -> Option<PathBuf> {
     cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/fastembed-cache"))
 }
 
+/// The model `native/scripts/build-tools.sh` staged in `native/target/tools/minilm`, when it is there.
+fn staged_model() -> Option<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tools").join(MODEL_DIR);
+    is_model_dir(&dir).then_some(dir)
+}
+
 fn find_model_dir() -> Result<PathBuf, String> {
-    let explicit = std::env::var_os(MODEL_DIR_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let explicit = std::env::var_os(MODEL_DIR_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| cfg!(debug_assertions).then(staged_model).flatten());
     let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
     locate(explicit, exe_dir.as_deref(), dev_cache().as_deref())
 }
@@ -387,10 +396,12 @@ mod tests {
         value.as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect()
     }
 
-    /// The model directory for the parity tests: `QUILL_EMBED_MODEL_DIR`, else the
-    /// repository's build cache. A machine without either cannot run them.
+    /// The model directory for the parity tests: `QUILL_EMBED_MODEL_DIR`, else the model
+    /// `build-tools.sh` staged, else the repository's build cache. A machine with none of them
+    /// cannot run them.
     fn model_for_tests() -> Option<PathBuf> {
-        let explicit = std::env::var_os(MODEL_DIR_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let explicit =
+            std::env::var_os(MODEL_DIR_ENV).filter(|v| !v.is_empty()).map(PathBuf::from).or_else(staged_model);
         let cache = Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/fastembed-cache");
         match locate(explicit, None, Some(&cache)) {
             Ok(dir) => Some(dir),
