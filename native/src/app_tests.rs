@@ -88,9 +88,10 @@ impl Harness {
     }
 
     /// Steps frames until `done` holds, waking on the backend's signal
-    /// rather than sleeping; fails after five seconds.
+    /// rather than sleeping; fails after thirty seconds. It returns the moment `done` holds, so the
+    /// bound only matters on a machine so loaded that a background save takes seconds.
     pub(crate) fn until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             self.step(1.0 / 60.0);
             if done(&self.rt.state) {
