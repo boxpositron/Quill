@@ -16,6 +16,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 formats=${1:?which formats, for example app,dmg or appimage,deb}
 out=${2:-$root/dist}
 tools=${TOOLS_DIR:-$root/native/target/tools}
+# Git Bash on Windows spells paths /d/a/...; the Windows rune binary needs D:/a/...
+command -v cygpath >/dev/null 2>&1 && tools=$(cygpath -m "$tools")
 cd "$root"
 
 exe=native/target/release/quill-native
