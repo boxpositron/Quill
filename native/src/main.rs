@@ -21,11 +21,13 @@ mod connectors;
 mod contrast;
 mod demo;
 mod dialogs;
+mod diff;
 mod doc;
 mod editor;
 mod embed;
 mod fonts;
 mod forms;
+mod ghost;
 mod guided;
 mod icons;
 mod images;
@@ -67,6 +69,7 @@ mod window_state;
 use rune::AppSpec;
 
 fn main() {
+    quill_core::sidecar::set_build_info(env!("CARGO_PKG_VERSION"), "native");
     let args: Vec<String> = std::env::args().collect();
     updates::handle_cli(&args);
     mcp::handle_cli(&args);
