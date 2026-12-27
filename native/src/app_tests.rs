@@ -123,6 +123,17 @@ impl Harness {
         self.step(1.0 / 60.0);
     }
 
+    /// Moves the caret to the end of its line, extending the selection when `select`, with the
+    /// platform's chord: Cmd+Right on macOS (where End goes to the end of the document), End
+    /// elsewhere.
+    pub(crate) fn move_to_line_end(&mut self, select: bool) {
+        if MAC_KEYS {
+            self.key(Key::Right, Mods { cmd: true, shift: select, ..Mods::default() });
+        } else {
+            self.key(Key::End, Mods { shift: select, ..Mods::default() });
+        }
+    }
+
     /// Opens the menu bar's `menu` and chooses `item` from it.
     pub(crate) fn menu(&mut self, menu: &str, item: &str) {
         self.click(&format!("{menu}-trigger"));
@@ -394,6 +405,9 @@ fn export_and_import_go_through_the_file_dialog() {
     );
     drop(dir);
 }
+
+/// Whether the harness presses macOS chords (the platform the tests are built for).
+const MAC_KEYS: bool = cfg!(target_os = "macos");
 
 /// Tests that change the process environment (a mock server's address, a model folder) take
 /// this first: the variables are process-wide.
@@ -942,7 +956,7 @@ fn undo_and_rich_paste_reach_the_document() {
     h.until("the document to open", editable);
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
-    h.key(Key::End, Mods::default());
+    h.move_to_line_end(false);
     h.type_text(" Draft");
     let typed = h.body();
     assert_eq!(typed["content"][0]["content"][0]["text"], "New section Draft");
@@ -1620,7 +1634,7 @@ fn suggesting_marks_typing_and_viewing_changes_nothing() {
     let to_end = |h: &mut Harness| {
         h.click("seg-0");
         h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
-        h.key(Key::End, Mods::default());
+        h.move_to_line_end(false);
     };
 
     h.click("mode-suggesting");
@@ -1663,7 +1677,7 @@ fn ghost_text_waits_for_a_pause_and_tab_takes_it_into_the_document() {
     h.until("the document to open", editable);
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
-    h.key(Key::End, Mods::default());
+    h.move_to_line_end(false);
     h.type_text(": the band ");
     let typed = h.body();
     h.until("a suggestion after the pause", |a| a.editor.as_ref().is_some_and(|e| e.ghost.is_some()));
@@ -2164,7 +2178,7 @@ fn a_comment_marks_its_selection_keeps_its_thread_and_reads_back_after_reopening
 
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
-    h.key(Key::End, Mods { shift: true, ..Mods::default() });
+    h.move_to_line_end(true);
     h.menu("menu-edit", "doc-comments");
     assert!(matches!(&h.rt.state.dialog, crate::dialogs::Dialog::Comments { quote, .. } if quote == "New section"));
     h.click("comment-text");
@@ -2298,7 +2312,7 @@ fn undo_covers_the_whole_document_and_never_the_seeded_template() {
     assert_ne!(written, seeded);
     h.click("seg-0");
     h.key(Key::Home, Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() });
-    h.key(Key::End, Mods::default());
+    h.move_to_line_end(false);
     h.type_text(" here");
     assert_eq!(h.body()["content"][0]["content"][0]["text"], "New section here");
 
